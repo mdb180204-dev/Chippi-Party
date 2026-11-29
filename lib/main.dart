@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
-import 'main_navigation.dart';
+import 'screens/login_screen.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
   runApp(const ChippiPartyApp());
 }
 
@@ -22,7 +23,7 @@ class ChippiPartyApp extends StatelessWidget {
         ),
         useMaterial3: true,
       ),
-      home: const MainNavigation(),
+      home: const LoginScreen(),
     );
   }
 }
