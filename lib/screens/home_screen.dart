@@ -1,4 +1,6 @@
+
 import 'package:flutter/material.dart';
+import 'room_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -37,9 +39,18 @@ class HomeScreen extends StatelessWidget {
               child: ListTile(
                 leading: const Icon(Icons.mic, color: Colors.purple),
                 title: const Text('Audio Live Room'),
-                subtitle: const Text('Join a 16-seat voice room'),
+                subtitle: const Text(
+                  'Choose 3, 5, 10, 16 or 20 microphone seats',
+                ),
                 trailing: const Icon(Icons.arrow_forward_ios),
-                onTap: () {},
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => const RoomScreen(),
+                    ),
+                  );
+                },
               ),
             ),
             Card(
