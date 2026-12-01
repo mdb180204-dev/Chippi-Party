@@ -1,19 +1,6 @@
 
 import 'package:flutter/material.dart';
 
-import 'audio_room.dart';
-import 'wallet_screen.dart';
-import 'gift_screen.dart';
-import 'profile_screen.dart';
-import 'notification_screen.dart';
-import 'login_screen.dart';
-import 'video_room.dart';
-import 'chat_screen.dart';
-import 'vip_screen.dart';
-import 'search_screen.dart';
-import 'agency_screen.dart';
-import 'settings_screen.dart';
-
 void main() {
   runApp(const ChippiPartyApp());
 }
@@ -51,10 +38,10 @@ class _MainNavigationState extends State<MainNavigation> {
   int selectedIndex = 0;
 
   final List<Widget> screens = const [
-    HomeTab(),
+    HomeScreen(),
     SearchScreen(),
-    AudioRoomScreen(),
-    ChatScreen(),
+    LiveScreen(),
+    MessagesScreen(),
     ProfileScreen(),
   ];
 
@@ -63,14 +50,12 @@ class _MainNavigationState extends State<MainNavigation> {
     return Scaffold(
       body: screens[selectedIndex],
       bottomNavigationBar: NavigationBar(
-        selectedIndex: selectedIndex,
-        onDestinationSelected: (index) {
-          setState(() {
-            selectedIndex = index;
-          });
-        },
         backgroundColor: const Color(0xFF24143B),
         indicatorColor: Colors.purple,
+        selectedIndex: selectedIndex,
+        onDestinationSelected: (index) {
+          setState(() => selectedIndex = index);
+        },
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.home),
@@ -98,10 +83,173 @@ class _MainNavigationState extends State<MainNavigation> {
   }
 }
 
-class HomeTab extends StatelessWidget {
-  const HomeTab({super.key});
+class HomeScreen extends StatelessWidget {
+  const HomeScreen({super.key});
 
-  void openScreen(BuildContext context, Widget screen) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(build
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Chippi Party 💜'),
+        actions: const [
+          Icon(Icons.notifications),
+          SizedBox(width: 20),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          const Text(
+            'Welcome to Chippi Party!',
+            style: TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 20),
+          const Card(
+            color: Color(0xFF39205B),
+            child: ListTile(
+              leading: Icon(Icons.monetization_on,
+                  color: Colors.amber, size: 35),
+              title: Text('Chippi Coin (CC)'),
+              subtitle: Text('Your wallet balance'),
+              trailing: Text('0 CC'),
+            ),
+          ),
+          const SizedBox(height: 20),
+          const Text(
+            'Live Rooms',
+            style: TextStyle(fontSize: 20,
+                fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 12),
+          roomCard('Audio Live Room', Icons.mic),
+          roomCard('Video Live Room', Icons.videocam),
+          roomCard('Friends Room', Icons.people),
+          const SizedBox(height: 20),
+          const Text(
+            'Popular Features',
+            style: TextStyle(fontSize: 20,
+                fontWeight: FontWeight.bold),
+          ),
+          const ListTile(
+            leading: Icon(Icons.card_giftcard),
+            title: Text('Gifts'),
+          ),
+          const ListTile(
+            leading: Icon(Icons.workspace_premium),
+            title: Text('VIP Membership'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget roomCard(String title, IconData icon) {
+    return Card(
+      color: const Color(0xFF291943),
+      child: ListTile(
+        leading: Icon(icon, color: Colors.purpleAccent),
+        title: Text(title),
+        trailing: const Icon(Icons.arrow_forward_ios),
+      ),
+    );
+  }
+}
+
+class SearchScreen extends StatelessWidget {
+  const SearchScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Search')),
+      body: const Padding(
+        padding: EdgeInsets.all(16),
+        child: TextField(
+          decoration: InputDecoration(
+            hintText: 'Search users and rooms',
+            prefixIcon: Icon(Icons.search),
+            border: OutlineInputBorder(),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class LiveScreen extends StatelessWidget {
+  const LiveScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Live Rooms')),
+      body: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.mic, size: 70,
+                color: Colors.purpleAccent),
+            const SizedBox(height: 15),
+            const Text('Choose Your Live Room',
+                style: TextStyle(fontSize: 20)),
+            const SizedBox(height: 20),
+            Wrap(
+              spacing: 10,
+              children: [3, 5, 10, 16, 20].map((seats) {
+                return Chip(label: Text('$seats Seats'));
+              }).toList(),
+            ),
+            const SizedBox(height: 15),
+            ElevatedButton(
+              onPressed: () {},
+              child: const Text('Create Live Room'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class MessagesScreen extends StatelessWidget {
+  const MessagesScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Messages')),
+      body: const Center(
+        child: Text('Your messages will appear here'),
+      ),
+    );
+  }
+}
+
+class ProfileScreen extends StatelessWidget {
+  const ProfileScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('My Profile')),
+      body: const Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            CircleAvatar(
+              radius: 45,
+              child: Icon(Icons.person, size: 50),
+            ),
+            SizedBox(height: 15),
+            Text('Chippi Party User',
+                style: TextStyle(fontSize: 20)),
+            Text('User ID: 100001'),
+          ],
+        ),
+      ),
+    );
+  }
+}
