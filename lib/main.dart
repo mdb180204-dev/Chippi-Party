@@ -1,7 +1,8 @@
-
 import 'package:flutter/material.dart';
 import 'audio_room.dart';
 import 'video_room.dart';
+import 'gift_screen.dart';
+import 'wallet_screen.dart';
 
 void main() {
   runApp(const ChippiPartyApp());
@@ -78,9 +79,19 @@ class HomeScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Chippi Party 💜'),
-        actions: const [
-          Icon(Icons.notifications),
-          SizedBox(width: 20),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.account_balance_wallet),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const WalletScreen(),
+                ),
+              );
+            },
+          ),
+          const SizedBox(width: 8),
         ],
       ),
       body: ListView(
@@ -142,13 +153,28 @@ class HomeScreen extends StatelessWidget {
             'Popular Features',
             style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
           ),
-          const ListTile(
-            leading: Icon(Icons.card_giftcard),
-            title: Text('Gifts'),
+          Card(
+            color: const Color(0xFF291943),
+            child: ListTile(
+              leading: const Icon(Icons.card_giftcard),
+              title: const Text('Gifts'),
+              trailing: const Icon(Icons.arrow_forward_ios),
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const GiftScreen(),
+                  ),
+                );
+              },
+            ),
           ),
-          const ListTile(
-            leading: Icon(Icons.workspace_premium),
-            title: Text('VIP Membership'),
+          Card(
+            color: const Color(0xFF291943),
+            child: const ListTile(
+              leading: Icon(Icons.workspace_premium),
+              title: Text('VIP Membership'),
+            ),
           ),
         ],
       ),
