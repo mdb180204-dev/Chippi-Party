@@ -47,19 +47,13 @@ class AudioRoomScreen extends StatelessWidget {
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            const Icon(
-                              Icons.mic,
-                              color: Colors.pinkAccent,
-                              size: 38,
-                            ),
+                            const Icon(Icons.mic,
+                                color: Colors.pinkAccent, size: 38),
                             const SizedBox(height: 12),
-                            Text(
-                              '$seats Seats',
-                              style: const TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
+                            Text('$seats Seats',
+                                style: const TextStyle(
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.bold)),
                           ],
                         ),
                       ),
@@ -89,13 +83,16 @@ class RoomSeatsScreen extends StatefulWidget {
 
 class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   late List<String?> seats;
+  late List<bool> lockedSeats;
 
   final String myName = 'Chippi User';
+  final bool isHost = true;
 
   @override
   void initState() {
     super.initState();
     seats = List<String?>.filled(widget.seatCount, null);
+    lockedSeats = List<bool>.filled(widget.seatCount, false);
   }
 
   void toggleSeat(int index) {
@@ -103,9 +100,31 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
       if (seats[index] == myName) {
         seats[index] = null;
       } else if (seats[index] == null &&
+          !lockedSeats[index] &&
           !seats.contains(myName)) {
         seats[index] = myName;
       }
+    });
+  }
+
+  void toggleLock(int index) {
+    if (!isHost) return;
+
+    setState(() {
+      if (lockedSeats[index]) {
+        lockedSeats[index] = false;
+      } else {
+        lockedSeats[index] = true;
+        seats[index] = null;
+      }
+    });
+  }
+
+  void removeUser(int index) {
+    if (!isHost) return;
+
+    setState(() {
+      seats[index] = null;
     });
   }
 
@@ -127,37 +146,69 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
         ),
         itemBuilder: (context, index) {
           final occupied = seats[index] != null;
+          final locked = lockedSeats[index];
 
-          return InkWell(
-            onTap: () => toggleSeat(index),
-            child: Container(
-              decoration: BoxDecoration(
-                color: occupied
-                    ? const Color(0xFF633B83)
-                    : const Color(0xFF302047),
-                borderRadius: BorderRadius.circular(15),
-                border: Border.all(
-                  color: occupied
-                      ? Colors.pinkAccent
-                      : Colors.purpleAccent,
+          return Container(
+            decoration: BoxDecoration(
+              color: locked
+                  ? Colors.grey.shade800
+                  : occupied
+                      ? const Color(0xFF633B83)
+                      : const Color(0xFF302047),
+              borderRadius: BorderRadius.circular(15),
+              border: Border.all(
+                color: locked
+                    ? Colors.grey
+                    : Colors.purpleAccent,
+              ),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  locked
+                      ? Icons.lock
+                      : occupied
+                          ? Icons.mic
+                          : Icons.mic_none,
+                  color: Colors.pinkAccent,
+                  size: 25,
                 ),
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    occupied ? Icons.mic : Icons.mic_none,
-                    color: Colors.pinkAccent,
-                    size: 28,
+                const SizedBox(height: 4),
+                Text(
+                  locked
+                      ? 'Locked'
+                      : occupied
+                          ? seats[index]!
+                          : 'Seat ${index + 1}',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 10),
+                ),
+                if (isHost) ...[
+                  IconButton(
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                    icon: Icon(
+                      locked ? Icons.lock_open : Icons.lock,
+                      size: 17,
+                    ),
+                    onPressed: () => toggleLock(index),
                   ),
-                  const SizedBox(height: 5),
-                  Text(
-                    occupied ? seats[index]! : 'Seat ${index + 1}',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 11),
+                  if (occupied)
+                    IconButton(
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                      icon: const Icon(Icons.person_remove,
+                          size: 17),
+                      onPressed: () => removeUser(index),
+                    ),
+                ] else
+                  TextButton(
+                    onPressed:
+                        locked ? null : () => toggleSeat(index),
+                    child: Text(occupied ? 'Busy' : 'Join'),
                   ),
-                ],
-              ),
+              ],
             ),
           );
         },
