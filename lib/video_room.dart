@@ -1,8 +1,16 @@
 
 import 'package:flutter/material.dart';
 
-class VideoRoomScreen extends StatelessWidget {
+class VideoRoomScreen extends StatefulWidget {
   const VideoRoomScreen({super.key});
+
+  @override
+  State<VideoRoomScreen> createState() => _VideoRoomScreenState();
+}
+
+class _VideoRoomScreenState extends State<VideoRoomScreen> {
+  bool micMuted = false;
+  bool cameraOff = false;
 
   @override
   Widget build(BuildContext context) {
@@ -13,7 +21,7 @@ class VideoRoomScreen extends StatelessWidget {
         backgroundColor: const Color(0xFF24143B),
         actions: [
           IconButton(
-            onPressed: () {},
+            onPressed: () => Navigator.pop(context),
             icon: const Icon(Icons.close),
           ),
         ],
@@ -36,11 +44,23 @@ class VideoRoomScreen extends StatelessWidget {
               padding: const EdgeInsets.all(12),
               crossAxisSpacing: 12,
               mainAxisSpacing: 12,
-              children: const [
-                VideoSeat(name: 'Host', icon: Icons.person),
-                VideoSeat(name: 'Guest 1', icon: Icons.person),
-                VideoSeat(name: 'Guest 2', icon: Icons.person),
-                VideoSeat(name: 'Guest 3', icon: Icons.person),
+              children: [
+                VideoSeat(
+                  name: 'Host',
+                  icon: cameraOff ? Icons.videocam_off : Icons.person,
+                ),
+                const VideoSeat(
+                  name: 'Guest 1',
+                  icon: Icons.person,
+                ),
+                const VideoSeat(
+                  name: 'Guest 2',
+                  icon: Icons.person,
+                ),
+                const VideoSeat(
+                  name: 'Guest 3',
+                  icon: Icons.person,
+                ),
               ],
             ),
           ),
@@ -50,10 +70,42 @@ class VideoRoomScreen extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
-                controlButton(Icons.mic, 'Mic'),
-                controlButton(Icons.videocam, 'Camera'),
-                controlButton(Icons.card_giftcard, 'Gift'),
-                controlButton(Icons.call_end, 'Leave'),
+                controlButton(
+                  micMuted ? Icons.mic_off : Icons.mic,
+                  micMuted ? 'Unmute' : 'Mic',
+                  () {
+                    setState(() {
+                      micMuted = !micMuted;
+                    });
+                  },
+                ),
+                controlButton(
+                  cameraOff ? Icons.videocam_off : Icons.videocam,
+                  cameraOff ? 'Camera On' : 'Camera',
+                  () {
+                    setState(() {
+                      cameraOff = !cameraOff;
+                    });
+                  },
+                ),
+                controlButton(
+                  Icons.card_giftcard,
+                  'Gift',
+                  () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Gift feature coming soon!'),
+                      ),
+                    );
+                  },
+                ),
+                controlButton(
+                  Icons.call_end,
+                  'Leave',
+                  () {
+                    Navigator.pop(context);
+                  },
+                ),
               ],
             ),
           ),
@@ -62,13 +114,23 @@ class VideoRoomScreen extends StatelessWidget {
     );
   }
 
-  static Widget controlButton(IconData icon, String label) {
+  Widget controlButton(
+    IconData icon,
+    String label,
+    VoidCallback onPressed,
+  ) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         IconButton(
-          onPressed: () {},
-          icon: Icon(icon, color: Colors.pinkAccent, size: 28),
+          onPressed: onPressed,
+          icon: Icon(
+            icon,
+            color: label == 'Leave'
+                ? Colors.red
+                : Colors.pinkAccent,
+            size: 28,
+          ),
         ),
         Text(label),
       ],
@@ -92,12 +154,18 @@ class VideoSeat extends StatelessWidget {
       decoration: BoxDecoration(
         color: const Color(0xFF302047),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.purpleAccent),
+        border: Border.all(
+          color: Colors.purpleAccent,
+        ),
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(icon, size: 55, color: Colors.pinkAccent),
+          Icon(
+            icon,
+            size: 55,
+            color: Colors.pinkAccent,
+          ),
           const SizedBox(height: 10),
           Text(name),
         ],
