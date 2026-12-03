@@ -1,8 +1,14 @@
-
 import 'package:flutter/material.dart';
 
-class GiftScreen extends StatelessWidget {
+class GiftScreen extends StatefulWidget {
   const GiftScreen({super.key});
+
+  @override
+  State<GiftScreen> createState() => _GiftScreenState();
+}
+
+class _GiftScreenState extends State<GiftScreen> {
+  int selectedGift = 0;
 
   static const List<Map<String, dynamic>> gifts = [
     {'name': 'Rose', 'emoji': '🌹', 'price': 100},
@@ -19,73 +25,131 @@ class GiftScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final gift = gifts[selectedGift];
+    final int price = gift['price'] as int;
+    final int cashback = (price * 0.20).round();
+
     return Scaffold(
       backgroundColor: const Color(0xFF120B24),
       appBar: AppBar(
-        title: const Text('Chippi Party Gifts 🎁'),
+        title: const Text('Chippi Party Gifts'),
         backgroundColor: const Color(0xFF24143B),
       ),
-      body: GridView.builder(
-        padding: const EdgeInsets.all(16),
-        itemCount: gifts.length,
-        gridDelegate:
-            const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2,
-          crossAxisSpacing: 12,
-          mainAxisSpacing: 12,
-          childAspectRatio: 0.85,
-        ),
-        itemBuilder: (context, index) {
-          final gift = gifts[index];
-          final int price = gift['price'];
-          final int cashback = (price * 0.20).round();
-
-          return Card(
-            color: const Color(0xFF302047),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(18),
+      body: Column(
+        children: [
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: Text(
+              'Choose Your Gift',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 22,
+                fontWeight: FontWeight.bold,
+              ),
             ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  gift['emoji'],
-                  style: const TextStyle(fontSize: 42),
-                ),
-                const SizedBox(height: 8),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  child: Text(
-                    gift['name'],
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
+          ),
+          Expanded(
+            child: GridView.builder(
+              padding: const EdgeInsets.all(12),
+              gridDelegate:
+                  const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                childAspectRatio: 1.15,
+                crossAxisSpacing: 12,
+                mainAxisSpacing: 12,
+              ),
+              itemCount: gifts.length,
+              itemBuilder: (context, index) {
+                final item = gifts[index];
+                final bool isSelected = selectedGift == index;
+
+                return GestureDetector(
+                  onTap: () {
+                    setState(() {
+                      selectedGift = index;
+                    });
+                  },
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF24143B),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: isSelected
+                            ? Colors.pinkAccent
+                            : Colors.white24,
+                        width: isSelected ? 2 : 1,
+                      ),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          item['emoji'] as String,
+                          style: const TextStyle(fontSize: 35),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          item['name'] as String,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                        Text(
+                          '${item['price']} CC',
+                          style: const TextStyle(
+                            color: Colors.amber,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ),
-                const SizedBox(height: 8),
+                );
+              },
+            ),
+          ),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(18),
+            color: const Color(0xFF24143B),
+            child: Column(
+              children: [
                 Text(
-                  '$price CC',
+                  'Selected: ${gift['name']}',
                   style: const TextStyle(
-                    color: Colors.pinkAccent,
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                    fontSize: 17,
                   ),
                 ),
-                const SizedBox(height: 5),
+                Text(
+                  'Price: $price CC',
+                  style: const TextStyle(color: Colors.amber),
+                ),
                 Text(
                   'Receiver Cashback: $cashback CC',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Colors.greenAccent,
-                    fontSize: 11,
+                  style: const TextStyle(color: Colors.greenAccent),
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: () {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Gift sending will be connected to Wallet soon!',
+                          ),
+                        ),
+                      );
+                    },
+                    child: const Text('Send Gift'),
                   ),
                 ),
               ],
             ),
-          );
-        },
+          ),
+        ],
       ),
     );
   }
