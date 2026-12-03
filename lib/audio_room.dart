@@ -38,29 +38,30 @@ class AudioRoomScreen extends StatelessWidget {
                         Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (_) => RoomSeatsScreen(
-                              seatCount: seats,
-                            ),
+                            builder: (_) =>
+                                RoomSeatsScreen(seatCount: seats),
                           ),
                         );
                       },
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Icon(
-                            Icons.mic,
-                            color: Colors.pinkAccent,
-                            size: 38,
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            '$seats Seats',
-                            style: const TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.bold,
+                      child: Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(
+                              Icons.mic,
+                              color: Colors.pinkAccent,
+                              size: 38,
                             ),
-                          ),
-                        ],
+                            const SizedBox(height: 12),
+                            Text(
+                              '$seats Seats',
+                              style: const TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   );
@@ -74,7 +75,7 @@ class AudioRoomScreen extends StatelessWidget {
   }
 }
 
-class RoomSeatsScreen extends StatelessWidget {
+class RoomSeatsScreen extends StatefulWidget {
   final int seatCount;
 
   const RoomSeatsScreen({
@@ -83,38 +84,80 @@ class RoomSeatsScreen extends StatelessWidget {
   });
 
   @override
+  State<RoomSeatsScreen> createState() => _RoomSeatsScreenState();
+}
+
+class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
+  late List<String?> seats;
+
+  final String myName = 'Chippi User';
+
+  @override
+  void initState() {
+    super.initState();
+    seats = List<String?>.filled(widget.seatCount, null);
+  }
+
+  void toggleSeat(int index) {
+    setState(() {
+      if (seats[index] == myName) {
+        seats[index] = null;
+      } else if (seats[index] == null &&
+          !seats.contains(myName)) {
+        seats[index] = myName;
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFF120B24),
       appBar: AppBar(
-        title: Text('$seatCount Microphone Seats'),
+        title: Text('${widget.seatCount} Microphone Seats'),
       ),
       body: GridView.builder(
         padding: const EdgeInsets.all(16),
-        itemCount: seatCount,
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        itemCount: widget.seatCount,
+        gridDelegate:
+            const SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: 4,
           mainAxisSpacing: 15,
           crossAxisSpacing: 15,
         ),
         itemBuilder: (context, index) {
-          return Container(
-            decoration: BoxDecoration(
-              color: const Color(0xFF302047),
-              borderRadius: BorderRadius.circular(15),
-              border: Border.all(color: Colors.purpleAccent),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(
-                  Icons.mic_none,
-                  color: Colors.pinkAccent,
-                  size: 28,
+          final occupied = seats[index] != null;
+
+          return InkWell(
+            onTap: () => toggleSeat(index),
+            child: Container(
+              decoration: BoxDecoration(
+                color: occupied
+                    ? const Color(0xFF633B83)
+                    : const Color(0xFF302047),
+                borderRadius: BorderRadius.circular(15),
+                border: Border.all(
+                  color: occupied
+                      ? Colors.pinkAccent
+                      : Colors.purpleAccent,
                 ),
-                const SizedBox(height: 5),
-                Text('Seat ${index + 1}'),
-              ],
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    occupied ? Icons.mic : Icons.mic_none,
+                    color: Colors.pinkAccent,
+                    size: 28,
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    occupied ? seats[index]! : 'Seat ${index + 1}',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 11),
+                  ),
+                ],
+              ),
             ),
           );
         },
