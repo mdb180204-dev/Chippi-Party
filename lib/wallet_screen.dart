@@ -1,8 +1,12 @@
-
 import 'package:flutter/material.dart';
 
 class WalletScreen extends StatelessWidget {
   const WalletScreen({super.key});
+
+  static const int coinBalance = 0;
+  static const int diamondBalance = 0;
+  static const double bdtBalance = 0.00;
+  static const double usdBalance = 0.00;
 
   @override
   Widget build(BuildContext context) {
@@ -28,22 +32,22 @@ class WalletScreen extends StatelessWidget {
             const SizedBox(height: 25),
             walletCard(
               'Chippi Coin (CC)',
-              '0 CC',
+              '$coinBalance CC',
               Icons.monetization_on,
             ),
             walletCard(
               'Diamonds',
-              '0 Diamonds',
+              '$diamondBalance Diamonds',
               Icons.diamond,
             ),
             walletCard(
               'BDT Balance',
-              '৳ 0.00',
+              '৳ ${bdtBalance.toStringAsFixed(2)}',
               Icons.account_balance_wallet,
             ),
             walletCard(
               'USD Balance',
-              '\$ 0.00',
+              '\$ ${usdBalance.toStringAsFixed(2)}',
               Icons.attach_money,
             ),
           ],
@@ -62,7 +66,10 @@ class WalletScreen extends StatelessWidget {
           color: Colors.pinkAccent,
           size: 32,
         ),
-        title: Text(title),
+        title: Text(
+          title,
+          style: const TextStyle(color: Colors.white),
+        ),
         trailing: Text(
           balance,
           style: const TextStyle(
