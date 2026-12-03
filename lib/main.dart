@@ -1,6 +1,7 @@
 
 import 'package:flutter/material.dart';
 import 'audio_room.dart';
+import 'video_room.dart';
 
 void main() {
   runApp(const ChippiPartyApp());
@@ -58,26 +59,11 @@ class _MainNavigationState extends State<MainNavigation> {
           setState(() => selectedIndex = index);
         },
         destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home),
-            label: 'Home',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.search),
-            label: 'Search',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.mic),
-            label: 'Live',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.message),
-            label: 'Messages',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person),
-            label: 'Profile',
-          ),
+          NavigationDestination(icon: Icon(Icons.home), label: 'Home'),
+          NavigationDestination(icon: Icon(Icons.search), label: 'Search'),
+          NavigationDestination(icon: Icon(Icons.mic), label: 'Live'),
+          NavigationDestination(icon: Icon(Icons.message), label: 'Messages'),
+          NavigationDestination(icon: Icon(Icons.person), label: 'Profile'),
         ],
       ),
     );
@@ -102,10 +88,7 @@ class HomeScreen extends StatelessWidget {
         children: [
           const Text(
             'Welcome to Chippi Party!',
-            style: TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-            ),
+            style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 20),
           const Card(
@@ -124,13 +107,9 @@ class HomeScreen extends StatelessWidget {
           const SizedBox(height: 20),
           const Text(
             'Live Rooms',
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-            ),
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 12),
-
           roomCard(
             context,
             'Audio Live Room',
@@ -144,26 +123,24 @@ class HomeScreen extends StatelessWidget {
               );
             },
           ),
-
           roomCard(
             context,
             'Video Live Room',
             Icons.videocam,
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const VideoRoomScreen(),
+                ),
+              );
+            },
           ),
-
-          roomCard(
-            context,
-            'Friends Room',
-            Icons.people,
-          ),
-
+          roomCard(context, 'Friends Room', Icons.people),
           const SizedBox(height: 20),
           const Text(
             'Popular Features',
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-            ),
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
           ),
           const ListTile(
             leading: Icon(Icons.card_giftcard),
@@ -188,10 +165,7 @@ class HomeScreen extends StatelessWidget {
       color: const Color(0xFF291943),
       child: ListTile(
         onTap: onTap,
-        leading: Icon(
-          icon,
-          color: Colors.purpleAccent,
-        ),
+        leading: Icon(icon, color: Colors.purpleAccent),
         title: Text(title),
         trailing: const Icon(Icons.arrow_forward_ios),
       ),
@@ -245,9 +219,7 @@ class LiveScreen extends StatelessWidget {
             Wrap(
               spacing: 10,
               children: [3, 5, 10, 16, 20].map((seats) {
-                return Chip(
-                  label: Text('$seats Seats'),
-                );
+                return Chip(label: Text('$seats Seats'));
               }).toList(),
             ),
             const SizedBox(height: 15),
