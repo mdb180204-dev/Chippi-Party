@@ -39,6 +39,7 @@ class AudioRoomScreen extends StatelessWidget {
                       MaterialPageRoute(
                         builder: (_) => RoomSeatsScreen(
                           seatCount: count,
+                          isHost: true,
                         ),
                       ),
                     );
@@ -56,10 +57,12 @@ class AudioRoomScreen extends StatelessWidget {
 
 class RoomSeatsScreen extends StatefulWidget {
   final int seatCount;
+  final bool isHost;
 
   const RoomSeatsScreen({
     super.key,
     required this.seatCount,
+    required this.isHost,
   });
 
   @override
@@ -73,9 +76,6 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
 
   final String myName = 'Chippi User';
 
-  // Prototype only: real host permission needs Firebase authentication.
-  final bool isHost = true;
-
   @override
   void initState() {
     super.initState();
@@ -85,26 +85,31 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   }
 
   void toggleSeat(int index) {
-    if (seats[index] == myName) {
-      setState(() {
+    setState(() {
+      if (seats[index] == myName) {
         seats[index] = null;
         mutedSeats[index] = false;
-      });
-    } else if (seats[index] == null && !lockedSeats[index]) {
-      setState(() {
+      } else if (seats[index] == null && !lockedSeats[index]) {
         seats[index] = myName;
-      });
-    }
+      }
+    });
   }
 
   void toggleLock(int index) {
+    if (!widget.isHost) return;
+
     setState(() {
       lockedSeats[index] = !lockedSeats[index];
+
+      if (lockedSeats[index]) {
+        seats[index] = null;
+        mutedSeats[index] = false;
+      }
     });
   }
 
   void toggleMute(int index) {
-    if (seats[index] == null) return;
+    if (!widget.isHost || seats[index] == null) return;
 
     setState(() {
       mutedSeats[index] = !mutedSeats[index];
@@ -112,6 +117,8 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   }
 
   void removeUser(int index) {
+    if (!widget.isHost) return;
+
     setState(() {
       seats[index] = null;
       mutedSeats[index] = false;
@@ -126,130 +133,137 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
         title: Text('${widget.seatCount} Seat Audio Room'),
         backgroundColor: const Color(0xFF24123D),
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(12),
-        child: GridView.builder(
-          itemCount: widget.seatCount,
-          gridDelegate:
-              const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            mainAxisExtent: 165,
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text(
+              widget.isHost ? 'HOST ROOM' : 'USER ROOM',
+              style: const TextStyle(
+                color: Colors.pinkAccent,
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
           ),
-          itemBuilder: (context, index) {
-            final occupied = seats[index] != null;
-            final isMuted = mutedSeats[index];
-            final isLocked = lockedSeats[index];
+          Expanded(
+            child: GridView.builder(
+              padding: const EdgeInsets.all(12),
+              itemCount: widget.seatCount,
+              gridDelegate:
+                  const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                mainAxisExtent: 165,
+                crossAxisSpacing: 12,
+                mainAxisSpacing: 12,
+              ),
+              itemBuilder: (context, index) {
+                final occupied = seats[index] != null;
+                final isMuted = mutedSeats[index];
+                final isLocked = lockedSeats[index];
 
-            return Card(
-              color: const Color(0xFF2A1745),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-                side: BorderSide(
-                  color: occupied
-                      ? Colors.pinkAccent
-                      : Colors.deepPurpleAccent,
-                ),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(8),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: [
-                    Icon(
-                      isMuted
-                          ? Icons.mic_off
-                          : isLocked
-                              ? Icons.lock
-                              : occupied
-                                  ? Icons.mic
-                                  : Icons.mic_none,
-                      color: isMuted
-                          ? Colors.redAccent
-                          : Colors.white,
-                      size: 28,
+                return Card(
+                  color: const Color(0xFF2A1745),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    side: BorderSide(
+                      color: occupied
+                          ? Colors.pinkAccent
+                          : Colors.deepPurpleAccent,
                     ),
-                    Text(
-                      isLocked
-                          ? 'Locked'
-                          : seats[index] ?? 'Seat ${index + 1}',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () => toggleSeat(index),
-                      child: Text(
-                        seats[index] == myName
-                            ? 'Leave'
-                            : occupied
-                                ? 'Occupied'
-                                : isLocked
-                                    ? 'Locked'
-                                    : 'Join Seat',
-                      ),
-                    ),
-                    if (isHost)
-                      Wrap(
-                        alignment: WrapAlignment.center,
-                        spacing: 2,
-                        children: [
-                          IconButton(
-                            visualDensity: VisualDensity.compact,
-                            constraints: const BoxConstraints(
-                              minWidth: 32,
-                              minHeight: 32,
-                            ),
-                            onPressed: () => toggleLock(index),
-                            icon: Icon(
-                              isLocked
-                                  ? Icons.lock_open
-                                  : Icons.lock,
-                              color: Colors.orangeAccent,
-                              size: 20,
-                            ),
-                            tooltip: isLocked ? 'Unlock' : 'Lock',
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        Icon(
+                          isMuted
+                              ? Icons.mic_off
+                              : isLocked
+                                  ? Icons.lock
+                                  : occupied
+                                      ? Icons.mic
+                                      : Icons.mic_none,
+                          color: isMuted
+                              ? Colors.redAccent
+                              : Colors.white,
+                          size: 28,
+                        ),
+                        Text(
+                          isLocked
+                              ? 'Locked'
+                              : seats[index] ?? 'Seat ${index + 1}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
                           ),
-                          if (occupied) ...[
-                            IconButton(
-                              visualDensity: VisualDensity.compact,
-                              constraints: const BoxConstraints(
-                                minWidth: 32,
-                                minHeight: 32,
+                        ),
+                        TextButton(
+                          onPressed: occupied && seats[index] != myName
+                              ? null
+                              : isLocked
+                                  ? null
+                                  : () => toggleSeat(index),
+                          child: Text(
+                            seats[index] == myName
+                                ? 'Leave'
+                                : occupied
+                                    ? 'Occupied'
+                                    : isLocked
+                                        ? 'Locked'
+                                        : 'Join Seat',
+                          ),
+                        ),
+                        if (widget.isHost)
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            spacing: 2,
+                            children: [
+                              IconButton(
+                                visualDensity: VisualDensity.compact,
+                                onPressed: () => toggleLock(index),
+                                icon: Icon(
+                                  isLocked
+                                      ? Icons.lock_open
+                                      : Icons.lock,
+                                  color: Colors.orangeAccent,
+                                  size: 20,
+                                ),
+                                tooltip: isLocked ? 'Unlock' : 'Lock',
                               ),
-                              onPressed: () => toggleMute(index),
-                              icon: Icon(
-                                isMuted ? Icons.mic : Icons.mic_off,
-                                color: Colors.amber,
-                                size: 20,
-                              ),
-                              tooltip: isMuted ? 'Unmute' : 'Mute',
-                            ),
-                            IconButton(
-                              visualDensity: VisualDensity.compact,
-                              constraints: const BoxConstraints(
-                                minWidth: 32,
-                                minHeight: 32,
-                              ),
-                              onPressed: () => removeUser(index),
-                              icon: const Icon(
-                                Icons.person_remove,
-                                color: Colors.redAccent,
-                                size: 20,
-                              ),
-                              tooltip: 'Remove User',
-                            ),
-                          ],
-                        ],
-                      ),
-                  ],
-                ),
-              ),
-            );
-          },
-        ),
+                              if (occupied) ...[
+                                IconButton(
+                                  visualDensity: VisualDensity.compact,
+                                  onPressed: () => toggleMute(index),
+                                  icon: Icon(
+                                    isMuted ? Icons.mic : Icons.mic_off,
+                                    color: Colors.amber,
+                                    size: 20,
+                                  ),
+                                  tooltip: isMuted ? 'Unmute' : 'Mute',
+                                ),
+                                IconButton(
+                                  visualDensity: VisualDensity.compact,
+                                  onPressed: () => removeUser(index),
+                                  icon: const Icon(
+                                    Icons.person_remove,
+                                    color: Colors.redAccent,
+                                    size: 20,
+                                  ),
+                                  tooltip: 'Remove User',
+                                ),
+                              ],
+                            ],
+                          ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }
