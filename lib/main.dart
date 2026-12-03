@@ -204,9 +204,16 @@ class LiveScreen extends StatelessWidget {
             ),
             const SizedBox(height: 15),
             ElevatedButton(
-              onPressed: () {},
-              child: const Text('Create Live Room'),
-            ),
+  onPressed: () {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const AudioRoomScreen(),
+      ),
+    );
+  },
+  child: const Text('Create Live Room'),
+),
           ],
         ),
       ),
