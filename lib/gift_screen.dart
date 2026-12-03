@@ -10,6 +10,11 @@ class GiftScreen extends StatelessWidget {
     {'name': 'Love Gift', 'emoji': '💝', 'price': 1000},
     {'name': 'Crown', 'emoji': '👑', 'price': 5000},
     {'name': 'Premium Gift', 'emoji': '🎁', 'price': 10000},
+    {'name': 'Chippi Gift', 'emoji': '🎁', 'price': 50000},
+    {'name': 'Chippi Gift Premium', 'emoji': '💜', 'price': 100000},
+    {'name': 'Mega Gift', 'emoji': '💎', 'price': 500000},
+    {'name': 'Royal Gift', 'emoji': '👑', 'price': 1000000},
+    {'name': 'Legendary Gift', 'emoji': '🚀', 'price': 2000000},
   ];
 
   @override
@@ -28,33 +33,53 @@ class GiftScreen extends StatelessWidget {
           crossAxisCount: 2,
           crossAxisSpacing: 12,
           mainAxisSpacing: 12,
+          childAspectRatio: 0.85,
         ),
         itemBuilder: (context, index) {
           final gift = gifts[index];
+          final int price = gift['price'];
+          final int cashback = (price * 0.20).round();
 
           return Card(
             color: const Color(0xFF302047),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+            ),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Text(
                   gift['emoji'],
-                  style: const TextStyle(fontSize: 45),
+                  style: const TextStyle(fontSize: 42),
                 ),
-                const SizedBox(height: 10),
-                Text(
-                  gift['name'],
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.bold,
+                const SizedBox(height: 8),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Text(
+                    gift['name'],
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  '${gift['price']} CC',
+                  '$price CC',
                   style: const TextStyle(
                     color: Colors.pinkAccent,
-                    fontSize: 16,
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  'Receiver Cashback: $cashback CC',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.greenAccent,
+                    fontSize: 11,
                   ),
                 ),
               ],
