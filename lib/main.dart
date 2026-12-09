@@ -1,10 +1,15 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'audio_room.dart';
 import 'video_room.dart';
 import 'gift_screen.dart';
 import 'wallet_screen.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  await Firebase.initializeApp();
+
   runApp(const ChippiPartyApp());
 }
 
