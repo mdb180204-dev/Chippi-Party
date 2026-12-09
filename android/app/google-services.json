@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "1078382988762",
+    "project_id": "chippi-party",
+    "storage_bucket": "chippi-party.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1078382988762:android:b4b3f0f96bf0a1232984e3",
+        "android_client_info": {
+          "package_name": "com.chippiparty.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1078382988762-oqfm5eerr7ftre5ce17on66a9vv3vqfj.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA9xaOZUJzERLSbAxu28ru12J8QHdN1c0E"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1078382988762-oqfm5eerr7ftre5ce17on66a9vv3vqfj.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
