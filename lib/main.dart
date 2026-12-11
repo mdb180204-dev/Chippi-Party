@@ -1,7 +1,8 @@
+
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+
 import 'audio_room.dart';
-import 'video_room.dart';
 import 'gift_screen.dart';
 import 'wallet_screen.dart';
 
@@ -62,14 +63,31 @@ class _MainNavigationState extends State<MainNavigation> {
         indicatorColor: Colors.purple,
         selectedIndex: selectedIndex,
         onDestinationSelected: (index) {
-          setState(() => selectedIndex = index);
+          setState(() {
+            selectedIndex = index;
+          });
         },
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.home), label: 'Home'),
-          NavigationDestination(icon: Icon(Icons.search), label: 'Search'),
-          NavigationDestination(icon: Icon(Icons.mic), label: 'Live'),
-          NavigationDestination(icon: Icon(Icons.message), label: 'Messages'),
-          NavigationDestination(icon: Icon(Icons.person), label: 'Profile'),
+          NavigationDestination(
+            icon: Icon(Icons.home),
+            label: 'Home',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.search),
+            label: 'Search',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.mic),
+            label: 'Live',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.message),
+            label: 'Messages',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person),
+            label: 'Profile',
+          ),
         ],
       ),
     );
@@ -84,6 +102,7 @@ class HomeScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Chippi Party 💜'),
+        backgroundColor: const Color(0xFF24143B),
         actions: [
           IconButton(
             icon: const Icon(Icons.account_balance_wallet),
@@ -96,7 +115,6 @@ class HomeScreen extends StatelessWidget {
               );
             },
           ),
-          const SizedBox(width: 8),
         ],
       ),
       body: ListView(
@@ -104,9 +122,13 @@ class HomeScreen extends StatelessWidget {
         children: [
           const Text(
             'Welcome to Chippi Party!',
-            style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+            style: TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.bold,
+            ),
           ),
           const SizedBox(height: 20),
+
           const Card(
             color: Color(0xFF39205B),
             child: ListTile(
@@ -120,15 +142,22 @@ class HomeScreen extends StatelessWidget {
               trailing: Text('0 CC'),
             ),
           ),
+
           const SizedBox(height: 20),
+
           const Text(
-            'Live Rooms',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+            'Audio Live Room',
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+            ),
           ),
+
           const SizedBox(height: 12),
+
           roomCard(
             context,
-            'Audio Live Room',
+            'Create Audio Room',
             Icons.mic,
             onTap: () {
               Navigator.push(
@@ -139,25 +168,17 @@ class HomeScreen extends StatelessWidget {
               );
             },
           ),
-          roomCard(
-            context,
-            'Video Live Room',
-            Icons.videocam,
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const VideoRoomScreen(),
-                ),
-              );
-            },
-          ),
-          roomCard(context, 'Friends Room', Icons.people),
+
           const SizedBox(height: 20),
+
           const Text(
             'Popular Features',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+            ),
           ),
+
           Card(
             color: const Color(0xFF291943),
             child: ListTile(
@@ -174,9 +195,10 @@ class HomeScreen extends StatelessWidget {
               },
             ),
           ),
-          Card(
-            color: const Color(0xFF291943),
-            child: const ListTile(
+
+          const Card(
+            color: Color(0xFF291943),
+            child: ListTile(
               leading: Icon(Icons.workspace_premium),
               title: Text('VIP Membership'),
             ),
@@ -196,7 +218,10 @@ class HomeScreen extends StatelessWidget {
       color: const Color(0xFF291943),
       child: ListTile(
         onTap: onTap,
-        leading: Icon(icon, color: Colors.purpleAccent),
+        leading: Icon(
+          icon,
+          color: Colors.purpleAccent,
+        ),
         title: Text(title),
         trailing: const Icon(Icons.arrow_forward_ios),
       ),
@@ -231,7 +256,7 @@ class LiveScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Live Rooms')),
+      appBar: AppBar(title: const Text('Audio Live Rooms')),
       body: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -243,18 +268,23 @@ class LiveScreen extends StatelessWidget {
             ),
             const SizedBox(height: 15),
             const Text(
-              'Choose Your Live Room',
+              'Choose Your Audio Room',
               style: TextStyle(fontSize: 20),
             ),
             const SizedBox(height: 20),
-            Wrap(
+            const Wrap(
               spacing: 10,
-              children: [3, 5, 10, 16, 20].map((seats) {
-                return Chip(label: Text('$seats Seats'));
-              }).toList(),
+              children: [
+                Chip(label: Text('3 Seats')),
+                Chip(label: Text('5 Seats')),
+                Chip(label: Text('10 Seats')),
+                Chip(label: Text('16 Seats')),
+                Chip(label: Text('20 Seats')),
+              ],
             ),
             const SizedBox(height: 15),
-            ElevatedButton(
+            ElevatedButton.icon(
+              icon: const Icon(Icons.mic),
               onPressed: () {
                 Navigator.push(
                   context,
@@ -263,7 +293,7 @@ class LiveScreen extends StatelessWidget {
                   ),
                 );
               },
-              child: const Text('Create Live Room'),
+              label: const Text('Create Audio Room'),
             ),
           ],
         ),
