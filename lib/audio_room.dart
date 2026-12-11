@@ -1,10 +1,16 @@
 
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:agora_rtc_engine/agora_rtc_engine.dart';
+import 'package:permission_handler/permission_handler.dart';
+
+import 'agora_config.dart';
+import 'services/agora_token_service.dart';
 
 class AudioRoomScreen extends StatelessWidget {
   const AudioRoomScreen({super.key});
 
-  static const List<int> seatOptions = [3, 5, 10, 16, 20];
+  static const List<int> seatOptions = [3, 5, 10, 16, 20, 30];
 
   @override
   Widget build(BuildContext context) {
@@ -34,11 +40,15 @@ class AudioRoomScreen extends StatelessWidget {
               children: seatOptions.map((count) {
                 return ElevatedButton(
                   onPressed: () {
+                    final channelName =
+                        'chippi_${DateTime.now().millisecondsSinceEpoch}';
+
                     Navigator.push(
                       context,
                       MaterialPageRoute(
                         builder: (_) => RoomSeatsScreen(
                           seatCount: count,
+                          channelName: channelName,
                           isHost: true,
                         ),
                       ),
@@ -57,11 +67,13 @@ class AudioRoomScreen extends StatelessWidget {
 
 class RoomSeatsScreen extends StatefulWidget {
   final int seatCount;
+  final String channelName;
   final bool isHost;
 
   const RoomSeatsScreen({
     super.key,
     required this.seatCount,
+    required this.channelName,
     required this.isHost,
   });
 
@@ -76,23 +88,116 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
 
   final String myName = 'Chippi User';
 
+  late RtcEngine _engine;
+  bool _engineInitialized = false;
+  bool _joined = false;
+  bool _connecting = true;
+  String _connectionMessage = 'Connecting to audio room...';
+
+  int _myUid = 0;
+
   @override
   void initState() {
     super.initState();
+
     seats = List<String?>.filled(widget.seatCount, null);
     lockedSeats = List<bool>.filled(widget.seatCount, false);
     mutedSeats = List<bool>.filled(widget.seatCount, false);
+
+    _connectAgora();
   }
 
-  void toggleSeat(int index) {
-    setState(() {
-      if (seats[index] == myName) {
+  Future<void> _connectAgora() async {
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+
+      if (user == null) {
+        throw Exception('Please login first');
+      }
+
+      final permission = await Permission.microphone.request();
+
+      if (!permission.isGranted) {
+        throw Exception('Microphone permission is required');
+      }
+
+      _myUid = user.uid.hashCode & 0x7fffffff;
+      if (_myUid == 0) _myUid = 1;
+
+      final tokenData = await AgoraTokenService.getToken(
+        channelName: widget.channelName,
+        uid: _myUid,
+      );
+
+      _engine = createAgoraRtcEngine();
+
+      await _engine.initialize(
+        RtcEngineContext(appId: AgoraConfig.appId),
+      );
+
+      _engineInitialized = true;
+
+      await _engine.enableAudio();
+      await _engine.muteLocalAudioStream(true);
+
+      await _engine.joinChannel(
+        token: tokenData['token'] as String,
+        channelId: widget.channelName,
+        uid: _myUid,
+        options: const ChannelMediaOptions(
+          channelProfile:
+              ChannelProfileType.channelProfileLiveBroadcasting,
+          clientRoleType: ClientRoleType.clientRoleBroadcaster,
+        ),
+      );
+
+      if (!mounted) return;
+
+      setState(() {
+        _joined = true;
+        _connecting = false;
+        _connectionMessage = 'Connected to audio room';
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _connecting = false;
+        _connectionMessage = 'Connection failed: $e';
+      });
+    }
+  }
+
+  Future<void> _leaveAgora() async {
+    if (!_engineInitialized) return;
+
+    try {
+      if (_joined) {
+        await _engine.leaveChannel();
+      }
+      await _engine.release();
+    } catch (_) {}
+  }
+
+  Future<void> toggleSeat(int index) async {
+    if (seats[index] == myName) {
+      setState(() {
         seats[index] = null;
         mutedSeats[index] = false;
-      } else if (seats[index] == null && !lockedSeats[index]) {
-        seats[index] = myName;
+      });
+
+      if (_joined) {
+        await _engine.muteLocalAudioStream(true);
       }
-    });
+    } else if (seats[index] == null && !lockedSeats[index]) {
+      setState(() {
+        seats[index] = myName;
+      });
+
+      if (_joined) {
+        await _engine.muteLocalAudioStream(false);
+      }
+    }
   }
 
   void toggleLock(int index) {
@@ -102,27 +207,44 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
       lockedSeats[index] = !lockedSeats[index];
 
       if (lockedSeats[index]) {
+        if (seats[index] == myName && _joined) {
+          _engine.muteLocalAudioStream(true);
+        }
         seats[index] = null;
         mutedSeats[index] = false;
       }
     });
   }
 
-  void toggleMute(int index) {
+  Future<void> toggleMute(int index) async {
     if (!widget.isHost || seats[index] == null) return;
 
     setState(() {
       mutedSeats[index] = !mutedSeats[index];
     });
+
+    if (seats[index] == myName && _joined) {
+      await _engine.muteLocalAudioStream(mutedSeats[index]);
+    }
   }
 
-  void removeUser(int index) {
+  Future<void> removeUser(int index) async {
     if (!widget.isHost) return;
+
+    if (seats[index] == myName && _joined) {
+      await _engine.muteLocalAudioStream(true);
+    }
 
     setState(() {
       seats[index] = null;
       mutedSeats[index] = false;
     });
+  }
+
+  @override
+  void dispose() {
+    _leaveAgora();
+    super.dispose();
   }
 
   @override
@@ -137,13 +259,30 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.all(12),
-            child: Text(
-              widget.isHost ? 'HOST ROOM' : 'USER ROOM',
-              style: const TextStyle(
-                color: Colors.pinkAccent,
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
+            child: Column(
+              children: [
+                Text(
+                  widget.isHost ? 'HOST ROOM' : 'USER ROOM',
+                  style: const TextStyle(
+                    color: Colors.pinkAccent,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  _connectionMessage,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: _joined ? Colors.greenAccent : Colors.orangeAccent,
+                  ),
+                ),
+                if (_connecting)
+                  const Padding(
+                    padding: EdgeInsets.all(8),
+                    child: CircularProgressIndicator(),
+                  ),
+              ],
             ),
           ),
           Expanded(
@@ -230,7 +369,6 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
                                   color: Colors.orangeAccent,
                                   size: 20,
                                 ),
-                                tooltip: isLocked ? 'Unlock' : 'Lock',
                               ),
                               if (occupied) ...[
                                 IconButton(
@@ -241,7 +379,6 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
                                     color: Colors.amber,
                                     size: 20,
                                   ),
-                                  tooltip: isMuted ? 'Unmute' : 'Mute',
                                 ),
                                 IconButton(
                                   visualDensity: VisualDensity.compact,
@@ -251,7 +388,6 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
                                     color: Colors.redAccent,
                                     size: 20,
                                   ),
-                                  tooltip: 'Remove User',
                                 ),
                               ],
                             ],
