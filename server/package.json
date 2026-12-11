@@ -1,0 +1,13 @@
+
+{
+  "name": "chippi-party-token-server",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "agora-access-token": "^2.0.4",
+    "express": "^4.21.2"
+  }
+}
