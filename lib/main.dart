@@ -1,10 +1,12 @@
 
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import 'audio_room.dart';
 import 'gift_screen.dart';
 import 'wallet_screen.dart';
+import 'services/auth_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -31,7 +33,126 @@ class ChippiPartyApp extends StatelessWidget {
         ),
         useMaterial3: true,
       ),
-      home: const MainNavigation(),
+      home: const AuthGate(),
+    );
+  }
+}
+
+class AuthGate extends StatelessWidget {
+  const AuthGate({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<User?>(
+      stream: FirebaseAuth.instance.authStateChanges(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+
+        if (snapshot.hasData) {
+          return const MainNavigation();
+        }
+
+        return const GoogleLoginScreen();
+      },
+    );
+  }
+}
+
+class GoogleLoginScreen extends StatefulWidget {
+  const GoogleLoginScreen({super.key});
+
+  @override
+  State<GoogleLoginScreen> createState() => _GoogleLoginScreenState();
+}
+
+class _GoogleLoginScreenState extends State<GoogleLoginScreen> {
+  bool loading = false;
+  String? errorMessage;
+
+  Future<void> _signIn() async {
+    setState(() {
+      loading = true;
+      errorMessage = null;
+    });
+
+    try {
+      final result = await AuthService().signInWithGoogle();
+
+      if (result == null && mounted) {
+        setState(() {
+          errorMessage = 'Login বাতিল করা হয়েছে।';
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          errorMessage = e.toString();
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          loading = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(
+                Icons.mic,
+                size: 85,
+                color: Colors.purpleAccent,
+              ),
+              const SizedBox(height: 20),
+              const Text(
+                'Chippi Party 💜',
+                style: TextStyle(
+                  fontSize: 30,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 12),
+              const Text('Login with your Google Account'),
+              const SizedBox(height: 25),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: loading ? null : _signIn,
+                  icon: const Icon(Icons.login),
+                  label: Text(
+                    loading ? 'Please wait...' : 'Continue with Google',
+                  ),
+                ),
+              ),
+              if (loading) ...[
+                const SizedBox(height: 20),
+                const CircularProgressIndicator(),
+              ],
+              if (errorMessage != null) ...[
+                const SizedBox(height: 15),
+                Text(
+                  errorMessage!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.redAccent),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -128,7 +249,6 @@ class HomeScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 20),
-
           const Card(
             color: Color(0xFF39205B),
             child: ListTile(
@@ -142,9 +262,7 @@ class HomeScreen extends StatelessWidget {
               trailing: Text('0 CC'),
             ),
           ),
-
           const SizedBox(height: 20),
-
           const Text(
             'Audio Live Room',
             style: TextStyle(
@@ -152,9 +270,7 @@ class HomeScreen extends StatelessWidget {
               fontWeight: FontWeight.bold,
             ),
           ),
-
           const SizedBox(height: 12),
-
           roomCard(
             context,
             'Create Audio Room',
@@ -168,9 +284,7 @@ class HomeScreen extends StatelessWidget {
               );
             },
           ),
-
           const SizedBox(height: 20),
-
           const Text(
             'Popular Features',
             style: TextStyle(
@@ -178,7 +292,6 @@ class HomeScreen extends StatelessWidget {
               fontWeight: FontWeight.bold,
             ),
           ),
-
           Card(
             color: const Color(0xFF291943),
             child: ListTile(
@@ -195,7 +308,6 @@ class HomeScreen extends StatelessWidget {
               },
             ),
           ),
-
           const Card(
             color: Color(0xFF291943),
             child: ListTile(
@@ -218,10 +330,7 @@ class HomeScreen extends StatelessWidget {
       color: const Color(0xFF291943),
       child: ListTile(
         onTap: onTap,
-        leading: Icon(
-          icon,
-          color: Colors.purpleAccent,
-        ),
+        leading: Icon(icon, color: Colors.purpleAccent),
         title: Text(title),
         trailing: const Icon(Icons.arrow_forward_ios),
       ),
@@ -274,12 +383,15 @@ class LiveScreen extends StatelessWidget {
             const SizedBox(height: 20),
             const Wrap(
               spacing: 10,
+              runSpacing: 10,
+              alignment: WrapAlignment.center,
               children: [
                 Chip(label: Text('3 Seats')),
                 Chip(label: Text('5 Seats')),
                 Chip(label: Text('10 Seats')),
                 Chip(label: Text('16 Seats')),
                 Chip(label: Text('20 Seats')),
+                Chip(label: Text('30 Seats')),
               ],
             ),
             const SizedBox(height: 15),
@@ -321,22 +433,45 @@ class ProfileScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+
     return Scaffold(
       appBar: AppBar(title: const Text('My Profile')),
-      body: const Center(
+      body: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             CircleAvatar(
               radius: 45,
-              child: Icon(Icons.person, size: 50),
+              backgroundImage: user?.photoURL != null
+                  ? NetworkImage(user!.photoURL!)
+                  : null,
+              child: user?.photoURL == null
+                  ? const Icon(Icons.person, size: 50)
+                  : null,
             ),
-            SizedBox(height: 15),
+            const SizedBox(height: 15),
             Text(
-              'Chippi Party User',
-              style: TextStyle(fontSize: 20),
+              user?.displayName ?? 'Chippi Party User',
+              style: const TextStyle(fontSize: 20),
             ),
-            Text('User ID: 100001'),
+            Text(user?.email ?? ''),
+            const SizedBox(height: 25),
+            ElevatedButton.icon(
+              icon: const Icon(Icons.logout),
+              label: const Text('Sign Out'),
+              onPressed: () async {
+                try {
+                  await AuthService().signOut();
+                } catch (e) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Sign out failed: $e')),
+                    );
+                  }
+                }
+              },
+            ),
           ],
         ),
       ),
