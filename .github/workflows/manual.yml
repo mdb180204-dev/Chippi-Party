@@ -18,6 +18,11 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -26,8 +31,10 @@ jobs:
       - name: Get Flutter packages
         run: flutter pub get
 
+      - name: Configure Flutter SDK path
+        run: echo "flutter.sdk=$FLUTTER_ROOT" > android/local.properties
+
       - name: Generate SHA-1 and SHA-256
         run: |
           cd android
-          chmod +x gradlew
-          ./gradlew signingReport
+          gradle signingReport
