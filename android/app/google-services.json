@@ -14,6 +14,22 @@
       },
       "oauth_client": [
         {
+          "client_id": "1078382988762-7pb2ojd9susbs0d44rb4e7usdr3dnakj.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.chippiparty.app",
+            "certificate_hash": "0ad732420796f23dabf4bebdd251d1ca32fa5a86"
+          }
+        },
+        {
+          "client_id": "1078382988762-ieltaeg3k2ctrhspfufji78dqujg1u6n.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.chippiparty.app",
+            "certificate_hash": "c81b088d491a0e8f01a3cef4a6a3787b8cf828aa"
+          }
+        },
+        {
           "client_id": "1078382988762-oqfm5eerr7ftre5ce17on66a9vv3vqfj.apps.googleusercontent.com",
           "client_type": 3
         }
