@@ -30,6 +30,14 @@
           }
         },
         {
+          "client_id": "1078382988762-vq4fn04u0327dpbefj4j6ahrl252tvhq.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.chippiparty.app",
+            "certificate_hash": "489461c079ae89f042195f5d00b626f97659d472"
+          }
+        },
+        {
           "client_id": "1078382988762-oqfm5eerr7ftre5ce17on66a9vv3vqfj.apps.googleusercontent.com",
           "client_type": 3
         }
