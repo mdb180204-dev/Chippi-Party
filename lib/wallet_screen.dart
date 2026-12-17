@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 
 class WalletScreen extends StatelessWidget {
@@ -5,7 +6,6 @@ class WalletScreen extends StatelessWidget {
 
   static const int coinBalance = 0;
   static const int diamondBalance = 0;
-  static const double bdtBalance = 0.00;
   static const double usdBalance = 0.00;
 
   @override
@@ -39,11 +39,6 @@ class WalletScreen extends StatelessWidget {
               'Diamonds',
               '$diamondBalance Diamonds',
               Icons.diamond,
-            ),
-            walletCard(
-              'BDT Balance',
-              '৳ ${bdtBalance.toStringAsFixed(2)}',
-              Icons.account_balance_wallet,
             ),
             walletCard(
               'USD Balance',
