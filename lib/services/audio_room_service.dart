@@ -33,6 +33,33 @@ class AudioRoomService {
   Stream<QuerySnapshot<Map<String, dynamic>>> watchParticipants(String roomId) =>
       participants(roomId).orderBy('name').snapshots();
 
+  CollectionReference<Map<String, dynamic>> admins(String roomId) =>
+      room(roomId).collection('admins');
+
+  Stream<QuerySnapshot<Map<String, dynamic>>> watchAdmins(String roomId) =>
+      admins(roomId).orderBy('name').snapshots();
+
+  Future<void> assignRoomAdmin(String roomId, String targetUid, String targetName) async {
+    await _verifyHost(roomId);
+    final uid = targetUid.trim();
+    final name = targetName.trim();
+    if (uid.isEmpty || uid.length > 128) throw ArgumentError('Invalid member ID.');
+    if (name.isEmpty || name.length > 40) throw ArgumentError('Invalid member name.');
+    if (uid == _uid) throw ArgumentError('The room host is already the owner.');
+    await admins(roomId).doc(uid).set({
+      'uid': uid,
+      'name': name,
+      'assignedBy': _uid,
+      'assignedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  Future<void> removeRoomAdmin(String roomId, String targetUid) async {
+    await _verifyHost(roomId);
+    if (targetUid == _uid) throw ArgumentError('The room host cannot be removed.');
+    await admins(roomId).doc(targetUid).delete();
+  }
+
   Future<void> joinRoomPresence(String roomId) async {
     final uid = _uid;
     final ref = participants(roomId).doc(uid);
