@@ -72,7 +72,44 @@ class RoomToolsBar extends StatelessWidget {
                           subtitle: const Text('In this room', style: TextStyle(color: Colors.greenAccent)),
                           trailing: isMe
                               ? const Text('You', style: TextStyle(color: Colors.pinkAccent))
-                              : null,
+                              : isHost
+                                  ? StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                                      stream: service.watchAdmins(roomId),
+                                      builder: (context, adminSnapshot) {
+                                        final isAdmin = adminSnapshot.data?.docs
+                                                .any((admin) => admin.id == data['uid']) ??
+                                            false;
+                                        return IconButton(
+                                          tooltip: isAdmin ? 'Remove room admin' : 'Make room admin',
+                                          icon: Icon(
+                                            isAdmin ? Icons.admin_panel_settings : Icons.admin_panel_settings_outlined,
+                                            color: isAdmin ? Colors.amber : Colors.white70,
+                                          ),
+                                          onPressed: adminSnapshot.hasError
+                                              ? null
+                                              : () async {
+                                                  try {
+                                                    if (isAdmin) {
+                                                      await service.removeRoomAdmin(roomId, data['uid'] as String);
+                                                    } else {
+                                                      await service.assignRoomAdmin(
+                                                        roomId,
+                                                        data['uid'] as String,
+                                                        data['name'] as String? ?? 'Chippi User',
+                                                      );
+                                                    }
+                                                  } catch (error) {
+                                                    if (context.mounted) {
+                                                      ScaffoldMessenger.of(context).showSnackBar(
+                                                        SnackBar(content: Text('Admin update failed: $error')),
+                                                      );
+                                                    }
+                                                  }
+                                                },
+                                        );
+                                      },
+                                    )
+                                  : null,
                         );
                       }).toList(),
                     );
