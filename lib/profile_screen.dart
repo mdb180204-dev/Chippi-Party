@@ -65,6 +65,7 @@ class ProfileScreen extends StatelessWidget{
    return Scaffold(appBar:AppBar(title:const Text('My Profile')),body:ListView(padding:const EdgeInsets.all(20),children:[
     Center(child:CircleAvatar(radius:48,backgroundImage:d?['photoUrl']!=null?NetworkImage(d!['photoUrl'] as String):null,child:d?['photoUrl']==null?const Icon(Icons.person,size:48):null)),
     Center(child:Text(d?['name'] as String? ?? u.displayName ?? 'Chippi User',style:const TextStyle(fontSize:22,fontWeight:FontWeight.bold))),
+    if (d?['chippiId'] != null) Center(child: SelectableText('Chippi ID: ${d!['chippiId']}', style: const TextStyle(color: Colors.pinkAccent, fontWeight: FontWeight.bold))),
     if(d!=null)...[ListTile(title:const Text('Country'),subtitle:Text(d['country']??'')),ListTile(title:const Text('Age'),subtitle:Text('${d['age']??''}')),ListTile(title:const Text('Gender'),subtitle:Text(d['gender']??'')),ListTile(title:const Text('Description'),subtitle:Text(d['description']??''))],
     ElevatedButton.icon(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const ProfileSetupScreen())),icon:const Icon(Icons.edit),label:const Text('Edit Profile')),
     ElevatedButton.icon(onPressed:()=>AuthService().signOut(),icon:const Icon(Icons.logout),label:const Text('Sign Out'))
