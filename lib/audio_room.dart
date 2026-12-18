@@ -245,9 +245,7 @@ class RoomSeatsScreen extends StatefulWidget {
 }
 
 class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
-  late List<String?> seats;
-  late List<bool> lockedSeats;
-  late List<bool> mutedSeats;
+  final AudioRoomService _roomService = AudioRoomService();
 
   String get myName =>
       FirebaseAuth.instance.currentUser?.displayName ?? 'Chippi User';
@@ -263,9 +261,6 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   @override
   void initState() {
     super.initState();
-    seats = List<String?>.filled(widget.seatCount, null);
-    lockedSeats = List<bool>.filled(widget.seatCount, false);
-    mutedSeats = List<bool>.filled(widget.seatCount, false);
     _connectAgora();
   }
 
@@ -330,50 +325,63 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
     } catch (_) {}
   }
 
-  Future<void> toggleSeat(int index) async {
-    if (seats[index] == myName) {
-      setState(() {
-        seats[index] = null;
-        mutedSeats[index] = false;
-      });
-      if (_joined) await _engine.muteLocalAudioStream(true);
-    } else if (seats[index] == null && !lockedSeats[index]) {
-      setState(() => seats[index] = myName);
-      if (_joined) await _engine.muteLocalAudioStream(false);
-    }
-  }
-
-  void toggleLock(int index) {
-    if (!widget.isHost) return;
-    setState(() {
-      lockedSeats[index] = !lockedSeats[index];
-      if (lockedSeats[index]) {
-        if (seats[index] == myName && _joined) {
-          _engine.muteLocalAudioStream(true);
-        }
-        seats[index] = null;
-        mutedSeats[index] = false;
+  Future<void> toggleSeat(AudioRoomSeat seat) async {
+    try {
+      if (seat.occupantUid == FirebaseAuth.instance.currentUser?.uid) {
+        await _roomService.leaveSeat(widget.roomId, seat.seatIndex);
+        if (_joined) await _engine.muteLocalAudioStream(true);
+      } else if (seat.occupantUid == null && !seat.isLocked) {
+        await _roomService.claimSeat(widget.roomId, seat.seatIndex);
+        if (_joined) await _engine.muteLocalAudioStream(false);
       }
-    });
-  }
-
-  Future<void> toggleMute(int index) async {
-    if (!widget.isHost || seats[index] == null) return;
-    setState(() => mutedSeats[index] = !mutedSeats[index]);
-    if (seats[index] == myName && _joined) {
-      await _engine.muteLocalAudioStream(mutedSeats[index]);
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('সিট নেওয়া যায়নি: $error')),
+      );
     }
   }
 
-  Future<void> removeUser(int index) async {
+  Future<void> toggleLock(AudioRoomSeat seat) async {
     if (!widget.isHost) return;
-    if (seats[index] == myName && _joined) {
-      await _engine.muteLocalAudioStream(true);
+    try {
+      await _roomService.setSeatLocked(widget.roomId, seat.seatIndex, !seat.isLocked);
+      if (seat.occupantUid == FirebaseAuth.instance.currentUser?.uid && _joined) {
+        await _engine.muteLocalAudioStream(true);
+      }
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('সিট লক করা যায়নি: $error')),
+      );
     }
-    setState(() {
-      seats[index] = null;
-      mutedSeats[index] = false;
-    });
+  }
+
+  Future<void> toggleMute(AudioRoomSeat seat) async {
+    if (!widget.isHost || seat.occupantUid == null) return;
+    try {
+      final muted = !seat.isMuted;
+      await _roomService.setSeatMuted(widget.roomId, seat.seatIndex, muted);
+      if (seat.occupantUid == FirebaseAuth.instance.currentUser?.uid && _joined) {
+        await _engine.muteLocalAudioStream(muted);
+      }
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('মিউট পরিবর্তন করা যায়নি: $error')),
+      );
+    }
+  }
+
+  Future<void> removeUser(AudioRoomSeat seat) async {
+    if (!widget.isHost) return;
+    try {
+      await _roomService.removeSeatOccupant(widget.roomId, seat.seatIndex);
+      if (seat.occupantUid == FirebaseAuth.instance.currentUser?.uid && _joined) {
+        await _engine.muteLocalAudioStream(true);
+      }
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('ব্যবহারকারী সরানো যায়নি: $error')),
+      );
+    }
   }
 
   @override
@@ -421,7 +429,17 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
             ),
           ),
           Expanded(
-            child: GridView.builder(
+            child: StreamBuilder<List<AudioRoomSeat>>(
+              stream: _roomService.watchSeats(widget.roomId),
+              builder: (context, snapshot) {
+                if (snapshot.hasError) return const Center(child: Text('সিট লোড করা যায়নি'));
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final seatMap = <int, AudioRoomSeat>{
+                  for (final seat in snapshot.data ?? []) seat.seatIndex: seat,
+                };
+                return GridView.builder(
               padding: const EdgeInsets.all(12),
               itemCount: widget.seatCount,
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
@@ -431,9 +449,14 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
                 mainAxisSpacing: 12,
               ),
               itemBuilder: (context, index) {
-                final occupied = seats[index] != null;
-                final isMuted = mutedSeats[index];
-                final isLocked = lockedSeats[index];
+                final seat = seatMap[index] ?? AudioRoomSeat(
+                  seatIndex: index, occupantUid: null, occupantName: null,
+                  isMuted: false, isLocked: false,
+                );
+                final isMine = seat.occupantUid == FirebaseAuth.instance.currentUser?.uid;
+                final occupied = seat.occupantUid != null;
+                final isMuted = seat.isMuted;
+                final isLocked = seat.isLocked;
                 return Card(
                   color: const Color(0xFF2A1745),
                   shape: RoundedRectangleBorder(
@@ -463,20 +486,18 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
                         Text(
                           isLocked
                               ? 'Locked'
-                              : seats[index] ?? 'Seat ${index + 1}',
+                              : seat.occupantName ?? 'Seat ${index + 1}',
                           style: const TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
                         TextButton(
-                          onPressed: occupied && seats[index] != myName
+                          onPressed: (occupied && !isMine) || (isLocked && !isMine)
                               ? null
-                              : isLocked
-                                  ? null
-                                  : () => toggleSeat(index),
+                              : () => toggleSeat(seat),
                           child: Text(
-                            seats[index] == myName
+                            isMine
                                 ? 'Leave'
                                 : occupied
                                     ? 'Occupied'
@@ -492,7 +513,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
                             children: [
                               IconButton(
                                 visualDensity: VisualDensity.compact,
-                                onPressed: () => toggleLock(index),
+                                onPressed: () => toggleLock(seat),
                                 icon: Icon(
                                   isLocked ? Icons.lock_open : Icons.lock,
                                   color: Colors.orangeAccent,
@@ -502,7 +523,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
                               if (occupied) ...[
                                 IconButton(
                                   visualDensity: VisualDensity.compact,
-                                  onPressed: () => toggleMute(index),
+                                  onPressed: () => toggleMute(seat),
                                   icon: Icon(
                                     isMuted ? Icons.mic : Icons.mic_off,
                                     color: Colors.amber,
@@ -511,7 +532,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
                                 ),
                                 IconButton(
                                   visualDensity: VisualDensity.compact,
-                                  onPressed: () => removeUser(index),
+                                  onPressed: () => removeUser(seat),
                                   icon: const Icon(
                                     Icons.person_remove,
                                     color: Colors.redAccent,
@@ -524,6 +545,8 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
                       ],
                     ),
                   ),
+                );
+              },
                 );
               },
             ),
