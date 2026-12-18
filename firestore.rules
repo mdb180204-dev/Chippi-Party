@@ -150,6 +150,23 @@ service cloud.firestore {
           && (participantId == request.auth.uid || isRoomHost(roomId));
       }
 
+      // Only the room owner/host can grant or revoke room-admin status.
+      match /admins/{adminUid} {
+        allow read: if signedIn();
+        allow create: if isRoomHost(roomId)
+          && adminUid == request.resource.data.uid
+          && request.resource.data.keys().hasOnly(['uid', 'name', 'assignedBy', 'assignedAt'])
+          && request.resource.data.uid is string
+          && request.resource.data.uid.size() > 0
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 40
+          && request.resource.data.assignedBy == request.auth.uid
+          && request.resource.data.assignedAt == request.time;
+        allow update: if false;
+        allow delete: if isRoomHost(roomId);
+      }
+
       match /messages/{messageId} {
         allow read: if signedIn();
         allow create: if isActiveRoom(roomId)
