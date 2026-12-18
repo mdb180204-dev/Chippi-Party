@@ -312,17 +312,50 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
     }
   }
 
+  // Leaving the room screen only disconnects this device.
+  // The Firestore room stays active so the host can re-enter later.
   Future<void> _leaveAgora() async {
-    if (widget.isHost && widget.roomId.isNotEmpty) {
-      try {
-        await AudioRoomService().closeRoom(widget.roomId);
-      } catch (_) {}
-    }
     if (!_engineInitialized) return;
     try {
       if (_joined) await _engine.leaveChannel();
       await _engine.release();
     } catch (_) {}
+  }
+
+  Future<void> _endRoom() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: const Color(0xFF24143B),
+        title: const Text('End this room?'),
+        content: const Text(
+          'রুমটি বন্ধ করলে এটি আর Live Audio Rooms তালিকায় দেখা যাবে না।',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('End Room'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+
+    try {
+      await _roomService.closeRoom(widget.roomId);
+      await _leaveAgora();
+      if (mounted) Navigator.pop(context);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('রুম বন্ধ করা যায়নি: $error')),
+        );
+      }
+    }
   }
 
   Future<void> toggleSeat(AudioRoomSeat seat) async {
@@ -410,6 +443,14 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
       appBar: AppBar(
         title: Text('${widget.seatCount} Seat Audio Room'),
         backgroundColor: const Color(0xFF24123D),
+        actions: [
+          if (widget.isHost)
+            IconButton(
+              tooltip: 'End Room',
+              onPressed: _endRoom,
+              icon: const Icon(Icons.stop_circle_outlined, color: Colors.redAccent),
+            ),
+        ],
       ),
       body: Column(
         children: [
