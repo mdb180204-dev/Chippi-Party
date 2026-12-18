@@ -102,7 +102,7 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
             decoration: BoxDecoration(
               color: const Color(0xFF24143B),
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: Colors.purpleAccent.withOpacity(0.5)),
+              border: Border.all(color: Colors.purpleAccent.withValues(alpha: 0.5)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
