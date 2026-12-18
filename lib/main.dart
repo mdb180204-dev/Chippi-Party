@@ -170,7 +170,7 @@ class _MainNavigationState extends State<MainNavigation> {
   final List<Widget> screens = const [
     HomeScreen(),
     GameScreen(),
-    SearchScreen(),
+    DiscoverScreen(),
     MessagesScreen(),
     ProfileScreen(),
   ];
@@ -194,11 +194,11 @@ class _MainNavigationState extends State<MainNavigation> {
             label: 'Room',
           ),
           NavigationDestination(
-            icon: Icon(Icons.search),
+            icon: Icon(Icons.sports_esports),
             label: 'Game',
           ),
           NavigationDestination(
-            icon: Icon(Icons.mic),
+            icon: Icon(Icons.explore),
             label: 'Discover',
           ),
           NavigationDestination(
@@ -221,7 +221,6 @@ class HomeScreen extends StatelessWidget {
   static const Color _panel = Color(0xFF24143B);
   static const Color _card = Color(0xFF2D1948);
   static const Color _pink = Color(0xFFFF4FA3);
-  static const Color _purple = Color(0xFF9B5CFF);
 
   @override
   Widget build(BuildContext context) {
@@ -379,8 +378,8 @@ class GameScreen extends StatelessWidget {
   }
 }
 
-class SearchScreen extends StatelessWidget {
-  const SearchScreen({super.key});
+class DiscoverScreen extends StatelessWidget {
+  const DiscoverScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
