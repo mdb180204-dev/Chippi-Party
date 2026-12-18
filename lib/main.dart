@@ -86,7 +86,7 @@ class _GoogleLoginScreenState extends State<GoogleLoginScreen> {
 
       if (result == null && mounted) {
         setState(() {
-          errorMessage = 'Login বাতিল করা হয়েছে।';
+          errorMessage = 'Login was cancelled.';
         });
       }
     } catch (e) {
