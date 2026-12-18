@@ -76,6 +76,10 @@ class AudioRoomService {
     }
     final maxSeats = (roomSnap.data()?['seatCount'] as num?)?.toInt() ?? 0;
     if (seatNumber > maxSeats) throw ArgumentError('Invalid seat number.');
+    final existingSeats = await seats(roomId).where('uid', isEqualTo: _uid).get();
+    if (existingSeats.docs.any((doc) => doc.id != '$seatNumber')) {
+      throw StateError('You are already sitting on another seat.');
+    }
     final ref = seats(roomId).doc('$seatNumber');
     await _firestore.runTransaction((tx) async {
       final snap = await tx.get(ref);
@@ -83,12 +87,6 @@ class AudioRoomService {
       if (data?['locked'] == true) throw StateError('This seat is locked.');
       if (data?['uid'] != null && data?['uid'] != _uid) {
         throw StateError('This seat is occupied.');
-      }
-      final allSeats = await tx.get(seats(roomId));
-      for (final doc in allSeats.docs) {
-        if (doc.id != '$seatNumber' && doc.data()['uid'] == _uid) {
-          throw StateError('You are already sitting on another seat.');
-        }
       }
       tx.set(ref, {
         'seatNumber': seatNumber,
