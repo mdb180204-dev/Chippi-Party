@@ -355,6 +355,19 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
     }
   }
 
+  Future<void> toggleMyMute(AudioRoomSeat seat) async {
+    if (seat.occupantUid != FirebaseAuth.instance.currentUser?.uid) return;
+    try {
+      final muted = !seat.isMuted;
+      await _roomService.setMySeatMuted(widget.roomId, seat.seatIndex, muted);
+      if (_joined) await _engine.muteLocalAudioStream(muted);
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('মাইক্রোফোন পরিবর্তন করা যায়নি: $error')),
+      );
+    }
+  }
+
   Future<void> toggleMute(AudioRoomSeat seat) async {
     if (!widget.isHost || seat.occupantUid == null) return;
     try {
@@ -506,6 +519,17 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
                                         : 'Join Seat',
                           ),
                         ),
+                        if (isMine)
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => toggleMyMute(seat),
+                            icon: Icon(
+                              isMuted ? Icons.mic_off : Icons.mic,
+                              color: isMuted ? Colors.redAccent : Colors.greenAccent,
+                              size: 22,
+                            ),
+                            tooltip: isMuted ? 'Unmute my microphone' : 'Mute my microphone',
+                          ),
                         if (widget.isHost)
                           Wrap(
                             alignment: WrapAlignment.center,
