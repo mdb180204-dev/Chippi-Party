@@ -82,16 +82,23 @@ service cloud.firestore {
 
         // Members may create only their own initially muted, unlocked seat.
         allow create: if signedIn()
-          && !isRoomHost(roomId)
-          && request.resource.data.keys().hasOnly([
+          && (
+            (isRoomHost(roomId)
+              && request.resource.data.keys().hasOnly(['seatNumber', 'uid', 'name', 'muted', 'locked'])
+              && request.resource.data.uid == null
+              && request.resource.data.locked == true)
+            ||
+            (!isRoomHost(roomId)
+              && request.resource.data.keys().hasOnly([
             'seatNumber', 'uid', 'name', 'muted', 'locked', 'joinedAt'
           ])
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.seatNumber is int
           && request.resource.data.seatNumber >= 1
           && request.resource.data.seatNumber <= get(roomPath(roomId)).data.seatCount
-          && request.resource.data.muted == true
-          && request.resource.data.locked == false;
+              && request.resource.data.muted == true
+              && request.resource.data.locked == false)
+          );
 
         // A seated member can change only their own mute flag.
         allow update: if signedIn()
