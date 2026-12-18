@@ -4,7 +4,7 @@ import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import 'agora_config.dart';
-import 'services/agora_room_service.dart';
+import 'services/audio_room_service.dart';
 import 'services/agora_token_service.dart';
 
 class AudioRoomScreen extends StatefulWidget {
