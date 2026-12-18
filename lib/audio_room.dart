@@ -1,65 +1,226 @@
-
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import 'agora_config.dart';
+import 'services/agora_room_service.dart';
 import 'services/agora_token_service.dart';
 
-class AudioRoomScreen extends StatelessWidget {
+class AudioRoomScreen extends StatefulWidget {
   const AudioRoomScreen({super.key});
 
   static const List<int> seatOptions = [3, 5, 10, 16, 20, 30];
+
+  @override
+  State<AudioRoomScreen> createState() => _AudioRoomScreenState();
+}
+
+class _AudioRoomScreenState extends State<AudioRoomScreen> {
+  final AudioRoomService _roomService = AudioRoomService();
+  final TextEditingController _titleController = TextEditingController();
+  int _selectedSeatCount = 16;
+  bool _creatingRoom = false;
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _createRoom() async {
+    if (_creatingRoom) return;
+    final title = _titleController.text.trim();
+    if (title.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('রুমের একটি নাম লিখুন।')),
+      );
+      return;
+    }
+
+    setState(() => _creatingRoom = true);
+    try {
+      final room = await _roomService.createRoom(
+        title: title,
+        seatCount: _selectedSeatCount,
+      );
+      if (!mounted) return;
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => RoomSeatsScreen(
+            seatCount: room.seatCount,
+            channelName: room.channelName,
+            roomId: room.id,
+            isHost: true,
+          ),
+        ),
+      );
+      _titleController.clear();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('রুম তৈরি করা যায়নি: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _creatingRoom = false);
+    }
+  }
+
+  void _joinRoom(AudioRoomInfo room) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => RoomSeatsScreen(
+          seatCount: room.seatCount,
+          channelName: room.channelName,
+          roomId: room.id,
+          isHost: room.hostUid == FirebaseAuth.instance.currentUser?.uid,
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFF120B24),
       appBar: AppBar(
-        title: const Text('Create Audio Room'),
+        title: const Text('Audio Rooms'),
         backgroundColor: const Color(0xFF24123D),
       ),
-      body: Padding(
+      body: ListView(
         padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Select Microphone Seats',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-              ),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: const Color(0xFF24143B),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: Colors.purpleAccent.withOpacity(0.5)),
             ),
-            const SizedBox(height: 20),
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: seatOptions.map((count) {
-                return ElevatedButton(
-                  onPressed: () {
-                    final channelName =
-                        'chippi_${DateTime.now().millisecondsSinceEpoch}';
-
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => RoomSeatsScreen(
-                          seatCount: count,
-                          channelName: channelName,
-                          isHost: true,
-                        ),
-                      ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Create Your Audio Room',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _titleController,
+                  maxLength: 40,
+                  decoration: const InputDecoration(
+                    hintText: 'রুমের নাম লিখুন',
+                    counterText: '',
+                    filled: true,
+                    fillColor: Color(0xFF170D29),
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const Text('Select Microphone Seats'),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: AudioRoomScreen.seatOptions.map((count) {
+                    return ChoiceChip(
+                      label: Text('$count Seats'),
+                      selected: _selectedSeatCount == count,
+                      onSelected: (_) =>
+                          setState(() => _selectedSeatCount = count),
                     );
-                  },
-                  child: Text('$count Seats'),
-                );
-              }).toList(),
+                  }).toList(),
+                ),
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: _creatingRoom ? null : _createRoom,
+                    icon: _creatingRoom
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.add),
+                    label: Text(_creatingRoom ? 'Creating...' : 'Create Room'),
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 22),
+          const Text(
+            'Live Audio Rooms',
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 10),
+          StreamBuilder<List<AudioRoomInfo>>(
+            stream: _roomService.watchActiveRooms(),
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return _roomMessage(
+                  'রুমের তালিকা লোড করা যায়নি। Firebase Firestore access rules পরীক্ষা করুন।',
+                );
+              }
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(child: CircularProgressIndicator()),
+                );
+              }
+              final rooms = snapshot.data ?? [];
+              if (rooms.isEmpty) {
+                return _roomMessage('এখনো কোনো চালু অডিও রুম নেই।');
+              }
+              return Column(
+                children: rooms.map((room) {
+                  return Card(
+                    color: const Color(0xFF2D1948),
+                    margin: const EdgeInsets.only(bottom: 10),
+                    child: ListTile(
+                      leading: const CircleAvatar(
+                        backgroundColor: Color(0xFF4A2674),
+                        child: Icon(Icons.mic, color: Colors.pinkAccent),
+                      ),
+                      title: Text(
+                        room.title,
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      subtitle: Text(
+                        '${room.hostName} • ${room.seatCount} seats',
+                      ),
+                      trailing: const Icon(
+                        Icons.arrow_forward_ios,
+                        size: 16,
+                        color: Colors.pinkAccent,
+                      ),
+                      onTap: () => _joinRoom(room),
+                    ),
+                  );
+                }).toList(),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _roomMessage(String message) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: const Color(0xFF24143B),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Text(
+        message,
+        textAlign: TextAlign.center,
+        style: const TextStyle(color: Colors.white70),
       ),
     );
   }
@@ -68,12 +229,14 @@ class AudioRoomScreen extends StatelessWidget {
 class RoomSeatsScreen extends StatefulWidget {
   final int seatCount;
   final String channelName;
+  final String roomId;
   final bool isHost;
 
   const RoomSeatsScreen({
     super.key,
     required this.seatCount,
     required this.channelName,
+    this.roomId = '',
     required this.isHost,
   });
 
@@ -86,7 +249,8 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   late List<bool> lockedSeats;
   late List<bool> mutedSeats;
 
-  final String myName = 'Chippi User';
+  String get myName =>
+      FirebaseAuth.instance.currentUser?.displayName ?? 'Chippi User';
 
   late RtcEngine _engine;
   bool _engineInitialized = false;
@@ -99,24 +263,18 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   @override
   void initState() {
     super.initState();
-
     seats = List<String?>.filled(widget.seatCount, null);
     lockedSeats = List<bool>.filled(widget.seatCount, false);
     mutedSeats = List<bool>.filled(widget.seatCount, false);
-
     _connectAgora();
   }
 
   Future<void> _connectAgora() async {
     try {
       final user = FirebaseAuth.instance.currentUser;
-
-      if (user == null) {
-        throw Exception('Please login first');
-      }
+      if (user == null) throw Exception('Please login first');
 
       final permission = await Permission.microphone.request();
-
       if (!permission.isGranted) {
         throw Exception('Microphone permission is required');
       }
@@ -130,51 +288,44 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
       );
 
       _engine = createAgoraRtcEngine();
-
-      await _engine.initialize(
-        RtcEngineContext(appId: AgoraConfig.appId),
-      );
-
+      await _engine.initialize(RtcEngineContext(appId: AgoraConfig.appId));
       _engineInitialized = true;
-
       await _engine.enableAudio();
       await _engine.muteLocalAudioStream(true);
-
       await _engine.joinChannel(
         token: tokenData['token'] as String,
         channelId: widget.channelName,
         uid: _myUid,
         options: const ChannelMediaOptions(
-          channelProfile:
-              ChannelProfileType.channelProfileLiveBroadcasting,
+          channelProfile: ChannelProfileType.channelProfileLiveBroadcasting,
           clientRoleType: ClientRoleType.clientRoleBroadcaster,
         ),
       );
 
       if (!mounted) return;
-
       setState(() {
         _joined = true;
         _connecting = false;
         _connectionMessage = 'Connected to audio room';
       });
-    } catch (e) {
+    } catch (error) {
       if (!mounted) return;
-
       setState(() {
         _connecting = false;
-        _connectionMessage = 'Connection failed: $e';
+        _connectionMessage = 'Connection failed: $error';
       });
     }
   }
 
   Future<void> _leaveAgora() async {
+    if (widget.isHost && widget.roomId.isNotEmpty) {
+      try {
+        await AudioRoomService().closeRoom(widget.roomId);
+      } catch (_) {}
+    }
     if (!_engineInitialized) return;
-
     try {
-      if (_joined) {
-        await _engine.leaveChannel();
-      }
+      if (_joined) await _engine.leaveChannel();
       await _engine.release();
     } catch (_) {}
   }
@@ -185,27 +336,17 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
         seats[index] = null;
         mutedSeats[index] = false;
       });
-
-      if (_joined) {
-        await _engine.muteLocalAudioStream(true);
-      }
+      if (_joined) await _engine.muteLocalAudioStream(true);
     } else if (seats[index] == null && !lockedSeats[index]) {
-      setState(() {
-        seats[index] = myName;
-      });
-
-      if (_joined) {
-        await _engine.muteLocalAudioStream(false);
-      }
+      setState(() => seats[index] = myName);
+      if (_joined) await _engine.muteLocalAudioStream(false);
     }
   }
 
   void toggleLock(int index) {
     if (!widget.isHost) return;
-
     setState(() {
       lockedSeats[index] = !lockedSeats[index];
-
       if (lockedSeats[index]) {
         if (seats[index] == myName && _joined) {
           _engine.muteLocalAudioStream(true);
@@ -218,11 +359,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
 
   Future<void> toggleMute(int index) async {
     if (!widget.isHost || seats[index] == null) return;
-
-    setState(() {
-      mutedSeats[index] = !mutedSeats[index];
-    });
-
+    setState(() => mutedSeats[index] = !mutedSeats[index]);
     if (seats[index] == myName && _joined) {
       await _engine.muteLocalAudioStream(mutedSeats[index]);
     }
@@ -230,11 +367,9 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
 
   Future<void> removeUser(int index) async {
     if (!widget.isHost) return;
-
     if (seats[index] == myName && _joined) {
       await _engine.muteLocalAudioStream(true);
     }
-
     setState(() {
       seats[index] = null;
       mutedSeats[index] = false;
@@ -289,8 +424,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
             child: GridView.builder(
               padding: const EdgeInsets.all(12),
               itemCount: widget.seatCount,
-              gridDelegate:
-                  const SliverGridDelegateWithFixedCrossAxisCount(
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 2,
                 mainAxisExtent: 165,
                 crossAxisSpacing: 12,
@@ -300,7 +434,6 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
                 final occupied = seats[index] != null;
                 final isMuted = mutedSeats[index];
                 final isLocked = lockedSeats[index];
-
                 return Card(
                   color: const Color(0xFF2A1745),
                   shape: RoundedRectangleBorder(
@@ -324,9 +457,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
                                   : occupied
                                       ? Icons.mic
                                       : Icons.mic_none,
-                          color: isMuted
-                              ? Colors.redAccent
-                              : Colors.white,
+                          color: isMuted ? Colors.redAccent : Colors.white,
                           size: 28,
                         ),
                         Text(
@@ -363,9 +494,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
                                 visualDensity: VisualDensity.compact,
                                 onPressed: () => toggleLock(index),
                                 icon: Icon(
-                                  isLocked
-                                      ? Icons.lock_open
-                                      : Icons.lock,
+                                  isLocked ? Icons.lock_open : Icons.lock,
                                   color: Colors.orangeAccent,
                                   size: 20,
                                 ),
