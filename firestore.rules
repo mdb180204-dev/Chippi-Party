@@ -105,7 +105,7 @@ service cloud.firestore {
           );
 
         // A seated member can change only their own mute flag.
-        allow update: if signedIn()
+        allow update: if isActiveRoom(roomId)
           && (
             (resource.data.uid == request.auth.uid
               && request.resource.data.uid == request.auth.uid
@@ -156,10 +156,12 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['uid', 'name', 'text', 'createdAt'])
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
           && request.resource.data.name.size() <= 40
           && request.resource.data.text is string
           && request.resource.data.text.size() > 0
-          && request.resource.data.text.size() <= 300;
+          && request.resource.data.text.size() <= 300
+          && request.resource.data.createdAt == request.time;
         allow update, delete: if false;
       }
     }
