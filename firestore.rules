@@ -22,7 +22,7 @@ service cloud.firestore {
       allow update: if request.auth != null
         && request.auth.uid == userId
         && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['name', 'country', 'gender', 'birthDate', 'updatedAt'])
+          .hasOnly(['name', 'country', 'gender', 'birthDate', 'imageBase64', 'updatedAt'])
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
         && request.resource.data.name.size() <= 30
