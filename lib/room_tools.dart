@@ -24,43 +24,63 @@ class RoomToolsBar extends StatelessWidget {
 
   void _members(BuildContext context) {
     showModalBottomSheet(
-      context: context, isScrollControlled: true,
+      context: context,
+      isScrollControlled: true,
       backgroundColor: const Color(0xFF24143B),
       builder: (context) => SafeArea(
         child: SizedBox(
           height: MediaQuery.of(context).size.height * .65,
-          child: Column(children: [
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Text('Room Members', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
-            ),
-            Expanded(
-              child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                stream: service.watchSeats(roomId),
-                builder: (context, snapshot) {
-                  if (snapshot.hasError) return const Center(child: Text('Could not load members'));
-                  if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-                  final docs = snapshot.data!.docs.where((d) => d.data()['uid'] != null).toList();
-                  if (docs.isEmpty) return const Center(child: Text('No one is on a microphone seat yet', style: TextStyle(color: Colors.white70)));
-                  return ListView(children: docs.map((doc) {
-                    final data = doc.data();
-                    final isMuted = data['muted'] == true;
-                    return ListTile(
-                      leading: CircleAvatar(
-                        backgroundColor: const Color(0xFF69349A),
-                        child: Icon(isMuted ? Icons.mic_off : Icons.mic, color: Colors.white),
-                      ),
-                      title: Text(data['name'] as String? ?? 'Chippi User', style: const TextStyle(color: Colors.white)),
-                      subtitle: Text('Seat ' + (data['seatNumber']?.toString() ?? '-') + (isMuted ? ' • Muted' : ' • Speaking'),
-                        style: const TextStyle(color: Colors.white60)),
-                      trailing: data['uid'] == FirebaseAuth.instance.currentUser?.uid
-                        ? const Text('You', style: TextStyle(color: Colors.pinkAccent)) : null,
-                    );
-                  }).toList());
-                },
+          child: Column(
+            children: [
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text(
+                  'Room Members',
+                  style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                ),
               ),
-            ),
-          ]),
+              Expanded(
+                child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                  stream: service.watchParticipants(roomId),
+                  builder: (context, snapshot) {
+                    if (snapshot.hasError) return const Center(child: Text('Could not load members'));
+                    if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+                    final now = DateTime.now();
+                    final docs = snapshot.data!.docs.where((doc) {
+                      final lastSeen = doc.data()['lastSeen'];
+                      return lastSeen is Timestamp &&
+                          now.difference(lastSeen.toDate()) <= const Duration(minutes: 2);
+                    }).toList();
+                    if (docs.isEmpty) {
+                      return const Center(
+                        child: Text('No members in this room yet', style: TextStyle(color: Colors.white70)),
+                      );
+                    }
+                    return ListView(
+                      children: docs.map((doc) {
+                        final data = doc.data();
+                        final isMe = data['uid'] == FirebaseAuth.instance.currentUser?.uid;
+                        return ListTile(
+                          leading: const CircleAvatar(
+                            backgroundColor: Color(0xFF69349A),
+                            child: Icon(Icons.person, color: Colors.white),
+                          ),
+                          title: Text(
+                            data['name'] as String? ?? 'Chippi User',
+                            style: const TextStyle(color: Colors.white),
+                          ),
+                          subtitle: const Text('In this room', style: TextStyle(color: Colors.greenAccent)),
+                          trailing: isMe
+                              ? const Text('You', style: TextStyle(color: Colors.pinkAccent))
+                              : null,
+                        );
+                      }).toList(),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
