@@ -18,7 +18,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen>{
  @override void initState(){super.initState();_load();}
  @override void dispose(){name.dispose();description.dispose();super.dispose();}
  Future<void> _load() async {
-  final u=FirebaseAuth.instance.currentUser; if(u==null)return;
+  final u=FirebaseAuth.instance.currentUser; if(u==null){if(mounted)setState(()=>loaded=true);return;}
   try {
    final d=(await ProfileService().ref(u.uid).get()).data();
    if(d!=null&&mounted){name.text=d['name']??'';description.text=d['description']??'';country=d['country'];gender=d['gender'];if(d['dateOfBirth'] is Timestamp)dob=(d['dateOfBirth'] as Timestamp).toDate();}
@@ -32,13 +32,10 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen>{
   if(country==null||gender==null||dob==null){setState(()=>error='দেশ, জন্মতারিখ ও Gender নির্বাচন করুন।');return;}
   final u=FirebaseAuth.instance.currentUser!;setState(() { saving = true; error = null; });
   try{
-   final service=ProfileService();String url='';
-   if(photo!=null) {
-    url=await service.uploadPhoto(u,photo!);
-   } else {
-    final existing=(await service.ref(u.uid).get()).data()?['photoUrl'] as String?;
-    url=(existing != null && existing.isNotEmpty)?existing:(u.photoURL??'');
-   }
+   final service=ProfileService();
+   // Firebase Storage is not enabled on this project; save text profile without uploading a photo.
+   final existing=(await service.ref(u.uid).get()).data()?['photoUrl'] as String?;
+   final url=(existing != null && existing.isNotEmpty)?existing:(u.photoURL??'');
    await service.save(user:u,name:name.text,photoUrl:url,country:country!,dob:dob!,gender:gender!,description:description.text);
    if(mounted)Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder:(_)=>const app.MainNavigation()),(_)=>false);
   }catch(e){if(mounted)setState(() { error = 'সেভ হয়নি: $e'; saving = false; });}
@@ -51,7 +48,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen>{
    const Text('Chippi Party-তে স্বাগতম 💜',style:TextStyle(fontSize:22,fontWeight:FontWeight.bold)),
    const SizedBox(height:16),
    Center(child:InkWell(onTap:pickPhoto,child:CircleAvatar(radius:50,backgroundImage:photo!=null?FileImage(File(photo!.path)):currentPhoto,child:currentPhoto==null?const Icon(Icons.add_a_photo):null))),
-   const Center(child:Text('প্রোফাইল ছবি ঐচ্ছিক — চাইলে পরে যোগ করতে পারবেন')),
+   const Center(child:Text('ছবি আপলোড আপাতত বন্ধ — ছবি ছাড়াই প্রোফাইল সেভ হবে')),
    TextFormField(controller:name,maxLength:30,decoration:const InputDecoration(labelText:'নাম'),validator:(v)=>v==null||v.trim().isEmpty?'নাম লিখুন':null),
    DropdownButtonFormField<String>(value:country,decoration:const InputDecoration(labelText:'দেশ'),items:countries.map((x)=>DropdownMenuItem(value:x,child:Text(x))).toList(),onChanged:(v)=>setState(()=>country=v)),
    OutlinedButton.icon(onPressed:pickDob,icon:const Icon(Icons.calendar_month),label:Text(dob==null?'জন্মতারিখ নির্বাচন করুন':'${dob!.day}/${dob!.month}/${dob!.year}')),
