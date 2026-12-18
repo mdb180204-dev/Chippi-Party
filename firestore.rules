@@ -10,9 +10,14 @@ service cloud.firestore {
       return /databases/$(database)/documents/audioRooms/$(roomId);
     }
 
-    function isRoomHost(roomId) {
+    function isActiveRoom(roomId) {
       return signedIn()
         && exists(roomPath(roomId))
+        && get(roomPath(roomId)).data.isActive == true;
+    }
+
+    function isRoomHost(roomId) {
+      return isActiveRoom(roomId)
         && get(roomPath(roomId)).data.hostUid == request.auth.uid;
     }
 
@@ -81,7 +86,10 @@ service cloud.firestore {
         allow read: if signedIn();
 
         // Members may create only their own initially muted, unlocked seat.
-        allow create: if signedIn()
+        allow create: if isActiveRoom(roomId)
+          && request.resource.data.seatNumber is int
+          && request.resource.data.seatNumber >= 1
+          && request.resource.data.seatNumber <= get(roomPath(roomId)).data.seatCount
           && (
             (isRoomHost(roomId)
               && request.resource.data.keys().hasOnly(['seatNumber', 'uid', 'name', 'muted', 'locked'])
@@ -92,9 +100,6 @@ service cloud.firestore {
             'seatNumber', 'uid', 'name', 'muted', 'locked', 'joinedAt'
           ])
           && request.resource.data.uid == request.auth.uid
-          && request.resource.data.seatNumber is int
-          && request.resource.data.seatNumber >= 1
-          && request.resource.data.seatNumber <= get(roomPath(roomId)).data.seatCount
               && request.resource.data.muted == true
               && request.resource.data.locked == false)
           );
@@ -147,7 +152,7 @@ service cloud.firestore {
 
       match /messages/{messageId} {
         allow read: if signedIn();
-        allow create: if signedIn()
+        allow create: if isActiveRoom(roomId)
           && request.resource.data.keys().hasOnly(['uid', 'name', 'text', 'createdAt'])
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.name is string
