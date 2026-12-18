@@ -1,70 +1,222 @@
-
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'services/auth_service.dart';
+import 'wallet_screen.dart';
 
-class ProfileScreen extends StatelessWidget {
+class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFF120B24),
-      appBar: AppBar(
-        title: const Text('My Profile'),
-        backgroundColor: const Color(0xFF24143B),
-      ),
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            children: [
-              const CircleAvatar(
-                radius: 55,
-                backgroundColor: Color(0xFF9C27B0),
-                child: Icon(
-                  Icons.person,
-                  size: 65,
-                  color: Colors.white,
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  static const Color _bg = Color(0xFF120B24);
+  static const Color _panel = Color(0xFF24143B);
+  static const Color _card = Color(0xFF302047);
+  static const Color _pink = Color(0xFFFF4FA3);
+  final _db = FirebaseFirestore.instance;
+
+  DocumentReference<Map<String, dynamic>> get _profileRef {
+    final uid = FirebaseAuth.instance.currentUser!.uid;
+    return _db.collection('users').doc(uid);
+  }
+
+  Future<void> _editProfile(Map<String, dynamic> data) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    final name = TextEditingController(text: (data['name'] ?? user.displayName ?? '').toString());
+    final country = TextEditingController(text: (data['country'] ?? 'Bangladesh').toString());
+    final gender = ValueNotifier<String>((data['gender'] ?? 'Not selected').toString());
+    DateTime? birthDate;
+    final rawDate = data['birthDate'];
+    if (rawDate is Timestamp) birthDate = rawDate.toDate();
+    if (rawDate is String && rawDate.isNotEmpty) birthDate = DateTime.tryParse(rawDate);
+    DateTime? selectedDate = birthDate;
+    bool saving = false;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: _panel,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) => Padding(
+          padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(context).viewInsets.bottom + 24),
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('Edit Profile', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 18),
+                TextField(controller: name, maxLength: 30, decoration: const InputDecoration(labelText: 'Name', prefixIcon: Icon(Icons.person))),
+                const SizedBox(height: 10),
+                TextField(controller: country, maxLength: 40, decoration: const InputDecoration(labelText: 'Country', prefixIcon: Icon(Icons.public))),
+                const SizedBox(height: 12),
+                ValueListenableBuilder<String>(
+                  valueListenable: gender,
+                  builder: (_, value, __) => DropdownButtonFormField<String>(
+                    value: ['Male', 'Female', 'Other', 'Not selected'].contains(value) ? value : 'Not selected',
+                    decoration: const InputDecoration(labelText: 'Gender', prefixIcon: Icon(Icons.wc)),
+                    items: const ['Male', 'Female', 'Other', 'Not selected'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+                    onChanged: (v) { if (v != null) gender.value = v; },
+                  ),
                 ),
-              ),
-              const SizedBox(height: 15),
-              const Text(
-                'Chippi Party User',
-                style: TextStyle(
-                  fontSize: 23,
-                  fontWeight: FontWeight.bold,
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.calendar_month),
+                  label: Text(selectedDate == null ? 'Select date of birth' : '${selectedDate!.day}/${selectedDate!.month}/${selectedDate!.year}'),
+                  onPressed: () async {
+                    final now = DateTime.now();
+                    final picked = await showDatePicker(context: context, initialDate: selectedDate ?? DateTime(2000, 1, 1), firstDate: DateTime(1900), lastDate: now);
+                    if (picked != null) setSheetState(() => selectedDate = picked);
+                  },
                 ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'User ID: CP000001',
-                style: TextStyle(color: Colors.pinkAccent),
-              ),
-              const SizedBox(height: 25),
-              profileItem(Icons.star, 'Level', 'Level 1'),
-              profileItem(Icons.workspace_premium, 'VIP Status', 'Normal'),
-              profileItem(Icons.monetization_on, 'Chippi Coin', '0 CC'),
-              profileItem(Icons.diamond, 'Diamonds', '0'),
-              profileItem(Icons.settings, 'Settings', 'Manage Account'),
-              profileItem(Icons.security, 'Privacy', 'Privacy Settings'),
-            ],
+                const SizedBox(height: 20),
+                SizedBox(width: double.infinity, child: FilledButton(
+                  onPressed: saving ? null : () async {
+                    final cleanName = name.text.trim();
+                    final cleanCountry = country.text.trim();
+                    if (cleanName.isEmpty || cleanCountry.isEmpty) {
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Name and country are required.')));
+                      return;
+                    }
+                    setSheetState(() => saving = true);
+                    try {
+                      await _profileRef.set({
+                        'name': cleanName,
+                        'country': cleanCountry,
+                        'gender': gender.value,
+                        'birthDate': selectedDate == null ? null : Timestamp.fromDate(selectedDate!),
+                        'updatedAt': FieldValue.serverTimestamp(),
+                      }, SetOptions(merge: true));
+                      if ((user.displayName ?? '') != cleanName) await user.updateDisplayName(cleanName);
+                      if (sheetContext.mounted) Navigator.pop(sheetContext);
+                    } catch (e) {
+                      if (sheetContext.mounted) ScaffoldMessenger.of(sheetContext).showSnackBar(SnackBar(content: Text('Could not save profile: $e')));
+                    } finally {
+                      if (sheetContext.mounted) setSheetState(() => saving = false);
+                    }
+                  },
+                  child: Text(saving ? 'Saving...' : 'Save Profile'),
+                )),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget profileItem(IconData icon, String title, String value) {
-    return Card(
-      color: const Color(0xFF302047),
-      margin: const EdgeInsets.only(bottom: 12),
-      child: ListTile(
-        leading: Icon(icon, color: Colors.pinkAccent),
-        title: Text(title),
-        trailing: Text(
-          value,
-          style: const TextStyle(color: Colors.white70),
-        ),
+  Future<void> _signOut() async {
+    try {
+      await AuthService().signOut();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Sign out failed: $e')));
+    }
+  }
+
+  String _dateText(dynamic value) {
+    DateTime? date;
+    if (value is Timestamp) date = value.toDate();
+    if (value is String) date = DateTime.tryParse(value);
+    if (date == null) return 'Not set';
+    return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return const Scaffold(body: Center(child: Text('Please sign in again.')));
+    return Scaffold(
+      backgroundColor: _bg,
+      appBar: AppBar(
+        backgroundColor: _panel,
+        title: const Text('My Profile', style: TextStyle(fontWeight: FontWeight.bold)),
+        actions: [IconButton(tooltip: 'Edit profile', onPressed: () => _profileRef.get().then((s) => _editProfile(s.data() ?? {})), icon: const Icon(Icons.edit))],
+      ),
+      body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+        stream: _profileRef.snapshots(),
+        builder: (context, snapshot) {
+          final data = snapshot.data?.data() ?? <String, dynamic>{};
+          final name = (data['name'] ?? user.displayName ?? 'Chippi Party User').toString();
+          final country = (data['country'] ?? 'Not set').toString();
+          final gender = (data['gender'] ?? 'Not set').toString();
+          final cc = (data['cc'] ?? 0).toString();
+          final diamonds = (data['diamonds'] ?? 0).toString();
+          final level = (data['level'] ?? 1).toString();
+          final vip = (data['vipStatus'] ?? 'Normal').toString();
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 30),
+            children: [
+              Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(colors: [Color(0xFF54258A), Color(0xFF922D83), Color(0xFF321B58)]),
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                child: Column(children: [
+                  CircleAvatar(radius: 48, backgroundColor: _card, backgroundImage: user.photoURL != null ? NetworkImage(user.photoURL!) : null, child: user.photoURL == null ? const Icon(Icons.person, size: 52, color: Colors.white) : null),
+                  const SizedBox(height: 12),
+                  Text(name, style: const TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 5),
+                  Text('ID: ${user.uid}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                  if (user.email != null) ...[const SizedBox(height: 5), Text(user.email!, style: const TextStyle(color: Colors.white70))],
+                  const SizedBox(height: 14),
+                  FilledButton.tonalIcon(onPressed: () => _editProfile(data), icon: const Icon(Icons.edit), label: const Text('Edit Profile')),
+                ]),
+              ),
+              const SizedBox(height: 18),
+              Row(children: [
+                Expanded(child: _statCard(Icons.star, 'Level', level)),
+                const SizedBox(width: 10),
+                Expanded(child: _statCard(Icons.workspace_premium, 'VIP', vip)),
+              ]),
+              const SizedBox(height: 10),
+              Row(children: [
+                Expanded(child: _statCard(Icons.monetization_on, 'Chippi Coin', '$cc CC')),
+                const SizedBox(width: 10),
+                Expanded(child: _statCard(Icons.diamond, 'Diamonds', diamonds)),
+              ]),
+              const SizedBox(height: 20),
+              _sectionTitle('Personal Information'),
+              _infoTile(Icons.public, 'Country', country),
+              _infoTile(Icons.wc, 'Gender', gender),
+              _infoTile(Icons.cake, 'Date of Birth', _dateText(data['birthDate'])),
+              const SizedBox(height: 12),
+              _sectionTitle('Account'),
+              _actionTile(Icons.account_balance_wallet, 'My Wallet', 'CC, Diamonds and USD', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WalletScreen()))),
+              _actionTile(Icons.lock_outline, 'Privacy & Security', 'Account privacy settings', () => _showInfo('Privacy & Security', 'Privacy controls will be connected with the account settings service.')),
+              _actionTile(Icons.settings, 'Settings', 'Profile and app preferences', () => _showInfo('Settings', 'More settings will be added after the Fofochat feature videos are reviewed.')),
+              _actionTile(Icons.help_outline, 'Help & Support', 'Get help with Chippi Party', () => _showInfo('Help & Support', 'Please contact Chippi Party support when support channels are configured.')),
+              _actionTile(Icons.logout, 'Sign Out', 'Sign out of this account', _signOut, danger: true),
+            ],
+          );
+        },
       ),
     );
   }
+
+  Widget _sectionTitle(String title) => Padding(padding: const EdgeInsets.only(bottom: 8, top: 8), child: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Colors.pinkAccent)));
+
+  Widget _statCard(IconData icon, String label, String value) => Container(
+    padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 10),
+    decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(16)),
+    child: Column(children: [Icon(icon, color: _pink, size: 25), const SizedBox(height: 7), Text(value, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)), const SizedBox(height: 3), Text(label, style: const TextStyle(color: Colors.white70, fontSize: 12))]),
+  );
+
+  Widget _infoTile(IconData icon, String title, String value) => Card(
+    color: _card, margin: const EdgeInsets.only(bottom: 7),
+    child: ListTile(leading: Icon(icon, color: _pink), title: Text(title), trailing: Text(value, style: const TextStyle(color: Colors.white70))),
+  );
+
+  Widget _actionTile(IconData icon, String title, String subtitle, VoidCallback onTap, {bool danger = false}) => Card(
+    color: _card, margin: const EdgeInsets.only(bottom: 7),
+    child: ListTile(leading: Icon(icon, color: danger ? Colors.redAccent : _pink), title: Text(title), subtitle: Text(subtitle), trailing: const Icon(Icons.chevron_right), onTap: onTap),
+  );
+
+  void _showInfo(String title, String message) => showDialog<void>(context: context, builder: (context) => AlertDialog(
+    backgroundColor: _panel, title: Text(title), content: Text(message), actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
+  ));
 }
