@@ -19,32 +19,39 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen>{
  @override void dispose(){name.dispose();description.dispose();super.dispose();}
  Future<void> _load() async {
   final u=FirebaseAuth.instance.currentUser; if(u==null)return;
-  final d=(await ProfileService().ref(u.uid).get()).data();
-  if(d!=null&&mounted){name.text=d['name']??'';description.text=d['description']??'';country=d['country'];gender=d['gender'];if(d['dateOfBirth'] is Timestamp)dob=(d['dateOfBirth'] as Timestamp).toDate();setState(()=>loaded=true);}
-  else if(mounted)setState(()=>loaded=true);
+  try {
+   final d=(await ProfileService().ref(u.uid).get()).data();
+   if(d!=null&&mounted){name.text=d['name']??'';description.text=d['description']??'';country=d['country'];gender=d['gender'];if(d['dateOfBirth'] is Timestamp)dob=(d['dateOfBirth'] as Timestamp).toDate();}
+  } catch (_) {}
+  if(mounted)setState(()=>loaded=true);
  }
  Future<void> pickPhoto()async{final p=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:80,maxWidth:1200);if(p!=null)setState(()=>photo=p);}
  Future<void> pickDob()async{final d=await showDatePicker(context:context,initialDate:dob??DateTime(2000),firstDate:DateTime(1900),lastDate:DateTime.now());if(d!=null)setState(()=>dob=d);}
  Future<void> saveProfile()async{
   if(!form.currentState!.validate())return;
-  if((photo==null&&((await ProfileService().ref(FirebaseAuth.instance.currentUser!.uid).get()).data()?['photoUrl']==null))||country==null||gender==null||dob==null){setState(()=>error='ছবি, দেশ, জন্মতারিখ ও Gender নির্বাচন করুন।');return;}
+  if(country==null||gender==null||dob==null){setState(()=>error='দেশ, জন্মতারিখ ও Gender নির্বাচন করুন।');return;}
   final u=FirebaseAuth.instance.currentUser!;setState(() { saving = true; error = null; });
   try{
    final service=ProfileService();String? url;
-   if(photo!=null)url=await service.uploadPhoto(u,photo!);
-   else url=(await service.ref(u.uid).get()).data()?['photoUrl'] as String?;
-   await service.save(user:u,name:name.text,photoUrl:url!,country:country!,dob:dob!,gender:gender!,description:description.text);
+   if(photo!=null) {
+    url=await service.uploadPhoto(u,photo!);
+   } else {
+    final existing=(await service.ref(u.uid).get()).data()?['photoUrl'] as String?;
+    url=(existing?.isNotEmpty==true)?existing:(u.photoURL??'');
+   }
+   await service.save(user:u,name:name.text,photoUrl:url,country:country!,dob:dob!,gender:gender!,description:description.text);
    if(mounted)Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder:(_)=>const app.MainNavigation()),(_)=>false);
   }catch(e){if(mounted)setState(() { error = 'সেভ হয়নি: $e'; saving = false; });}
  }
  @override Widget build(BuildContext context){
   if(!loaded)return const Scaffold(body:Center(child:CircularProgressIndicator()));
   final u=FirebaseAuth.instance.currentUser;
+  final currentPhoto=photo!=null?FileImage(File(photo!.path)):(u?.photoURL!=null?NetworkImage(u!.photoURL!):null) as ImageProvider?;
   return Scaffold(appBar:AppBar(title:const Text('Create Your Profile')),body:Form(key:form,child:ListView(padding:const EdgeInsets.all(20),children:[
    const Text('Chippi Party-তে স্বাগতম 💜',style:TextStyle(fontSize:22,fontWeight:FontWeight.bold)),
    const SizedBox(height:16),
-   Center(child:InkWell(onTap:pickPhoto,child:CircleAvatar(radius:50,backgroundImage:photo!=null?FileImage(File(photo!.path)):(u?.photoURL!=null?NetworkImage(u!.photoURL!):null) as ImageProvider?,child:photo==null&&u?.photoURL==null?const Icon(Icons.add_a_photo):null))),
-   const Center(child:Text('প্রোফাইল ছবি নির্বাচন করুন (৫ MB-এর কম)')),
+   Center(child:InkWell(onTap:pickPhoto,child:CircleAvatar(radius:50,backgroundImage:photo!=null?FileImage(File(photo!.path)):currentPhoto,child:currentPhoto==null?const Icon(Icons.add_a_photo):null))),
+   const Center(child:Text('প্রোফাইল ছবি ঐচ্ছিক — চাইলে পরে যোগ করতে পারবেন')),
    TextFormField(controller:name,maxLength:30,decoration:const InputDecoration(labelText:'নাম'),validator:(v)=>v==null||v.trim().isEmpty?'নাম লিখুন':null),
    DropdownButtonFormField<String>(value:country,decoration:const InputDecoration(labelText:'দেশ'),items:countries.map((x)=>DropdownMenuItem(value:x,child:Text(x))).toList(),onChanged:(v)=>setState(()=>country=v)),
    OutlinedButton.icon(onPressed:pickDob,icon:const Icon(Icons.calendar_month),label:Text(dob==null?'জন্মতারিখ নির্বাচন করুন':'${dob!.day}/${dob!.month}/${dob!.year}')),
@@ -62,8 +69,9 @@ class ProfileScreen extends StatelessWidget{
   final u=FirebaseAuth.instance.currentUser!;
   return StreamBuilder<DocumentSnapshot<Map<String,dynamic>>>(stream:FirebaseFirestore.instance.collection('userProfiles').doc(u.uid).snapshots(),builder:(context,s){
    final d=s.data?.data();
+   final photoUrl=d?['photoUrl'] as String?;
    return Scaffold(appBar:AppBar(title:const Text('My Profile')),body:ListView(padding:const EdgeInsets.all(20),children:[
-    Center(child:CircleAvatar(radius:48,backgroundImage:d?['photoUrl']!=null?NetworkImage(d!['photoUrl'] as String):null,child:d?['photoUrl']==null?const Icon(Icons.person,size:48):null)),
+    Center(child:CircleAvatar(radius:48,backgroundImage:photoUrl!=null&&photoUrl.isNotEmpty?NetworkImage(photoUrl):null,child:photoUrl==null||photoUrl.isEmpty?const Icon(Icons.person,size:48):null)),
     Center(child:Text(d?['name'] as String? ?? u.displayName ?? 'Chippi User',style:const TextStyle(fontSize:22,fontWeight:FontWeight.bold))),
     if (d?['chippiId'] != null) Center(child: SelectableText('Chippi ID: ${d!['chippiId']}', style: const TextStyle(color: Colors.pinkAccent, fontWeight: FontWeight.bold))),
     if(d!=null)...[ListTile(title:const Text('Country'),subtitle:Text(d['country']??'')),ListTile(title:const Text('Age'),subtitle:Text('${d['age']??''}')),ListTile(title:const Text('Gender'),subtitle:Text(d['gender']??'')),ListTile(title:const Text('Description'),subtitle:Text(d['description']??''))],
