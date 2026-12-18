@@ -33,7 +33,7 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
     final title = _titleController.text.trim();
     if (title.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('রুমের একটি নাম লিখুন।')),
+        const SnackBar(content: Text('Please enter a room name.')),
       );
       return;
     }
@@ -60,7 +60,7 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('রুম তৈরি করা যায়নি: $error')),
+        SnackBar(content: Text('Could not create room: $error')),
       );
     } finally {
       if (mounted) setState(() => _creatingRoom = false);
@@ -111,7 +111,7 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
                   controller: _titleController,
                   maxLength: 40,
                   decoration: const InputDecoration(
-                    hintText: 'রুমের নাম লিখুন',
+                    hintText: 'Enter room name',
                     counterText: '',
                     filled: true,
                     fillColor: Color(0xFF170D29),
@@ -162,7 +162,7 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
             builder: (context, snapshot) {
               if (snapshot.hasError) {
                 return _roomMessage(
-                  'রুমের তালিকা লোড করা যায়নি। Firebase Firestore access rules পরীক্ষা করুন।',
+                  'Could not load rooms. Please check your internet connection and Firestore access rules.',
                 );
               }
               if (snapshot.connectionState == ConnectionState.waiting) {
@@ -173,7 +173,7 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
               }
               final rooms = snapshot.data ?? [];
               if (rooms.isEmpty) {
-                return _roomMessage('এখনো কোনো চালু অডিও রুম নেই।');
+                return _roomMessage('There are no active audio rooms yet.');
               }
               return Column(
                 children: rooms.map((room) {
