@@ -7,6 +7,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'agora_config.dart';
 import 'services/audio_room_service.dart';
 import 'services/agora_token_service.dart';
+import 'room_tools.dart';
 
 class AudioRoomScreen extends StatefulWidget {
   const AudioRoomScreen({super.key});
@@ -444,6 +445,8 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
               ],
             ),
           ),
+          const SizedBox(height: 4),
+          RoomToolsBar(roomId: widget.roomId, isHost: widget.isHost),
           Expanded(
             child: GridView.builder(
               padding: const EdgeInsets.all(12),
