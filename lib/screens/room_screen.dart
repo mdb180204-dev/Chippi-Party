@@ -1,7 +1,7 @@
 
 import 'package:flutter/material.dart';
 
-const List<int> seatOptions = [3, 5, 10, 16, 20];
+const List<int> seatOptions = [3, 5, 10, 16, 20, 30];
 
 class RoomScreen extends StatefulWidget {
   const RoomScreen({super.key});
@@ -17,7 +17,7 @@ class _RoomScreenState extends State<RoomScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Chippi Party Live Room'),
+        title: const Text('Create Audio Room'),
         centerTitle: true,
       ),
       body: Column(
