@@ -45,7 +45,7 @@ class ProfileService {
   ) async {
     final profileRef = ref(user.uid);
     final oldId = profileSnapshot.data()?['chippiId'] as String?;
-    if (oldId != null && RegExp(r'^\\d{7}$').hasMatch(oldId)) {
+    if (oldId != null && RegExp(r'^\d{7}$').hasMatch(oldId)) {
       final oldMapping = await transaction.get(db.collection('chippiIds').doc(oldId));
       if (oldMapping.data()?['uid'] == user.uid) return oldId;
     }
