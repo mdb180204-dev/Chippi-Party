@@ -204,6 +204,8 @@ service cloud.firestore {
           ])
           && request.resource.data.targetUid is string
           && request.resource.data.targetUid != request.auth.uid
+          && exists(/databases/$(database)/documents/audioRooms/$(roomId)/participants/$(request.resource.data.targetUid))
+          && !isProtectedRoomUser(roomId, request.resource.data.targetUid)
           && request.resource.data.targetName is string
           && request.resource.data.targetName.size() > 0
           && request.resource.data.targetName.size() <= 40
