@@ -117,6 +117,34 @@ service cloud.firestore {
           && (isRoomHost(roomId) || resource.data.uid == request.auth.uid);
       }
 
+      match /participants/{participantId} {
+        allow read: if signedIn();
+
+        allow create: if signedIn()
+          && participantId == request.auth.uid
+          && exists(roomPath(roomId))
+          && get(roomPath(roomId)).data.isActive == true
+          && request.resource.data.keys().hasOnly(['uid', 'name', 'joinedAt', 'lastSeen'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 40
+          && request.resource.data.joinedAt is timestamp
+          && request.resource.data.lastSeen is timestamp;
+
+        allow update: if signedIn()
+          && participantId == request.auth.uid
+          && resource.data.uid == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'lastSeen'])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 40
+          && request.resource.data.lastSeen is timestamp;
+
+        allow delete: if signedIn()
+          && (participantId == request.auth.uid || isRoomHost(roomId));
+      }
+
       match /messages/{messageId} {
         allow read: if signedIn();
         allow create: if signedIn()
