@@ -32,12 +32,12 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen>{
   if(country==null||gender==null||dob==null){setState(()=>error='দেশ, জন্মতারিখ ও Gender নির্বাচন করুন।');return;}
   final u=FirebaseAuth.instance.currentUser!;setState(() { saving = true; error = null; });
   try{
-   final service=ProfileService();String? url;
+   final service=ProfileService();String url='';
    if(photo!=null) {
     url=await service.uploadPhoto(u,photo!);
    } else {
     final existing=(await service.ref(u.uid).get()).data()?['photoUrl'] as String?;
-    url=(existing?.isNotEmpty==true)?existing:(u.photoURL??'');
+    url=(existing != null && existing.isNotEmpty)?existing:(u.photoURL??'');
    }
    await service.save(user:u,name:name.text,photoUrl:url,country:country!,dob:dob!,gender:gender!,description:description.text);
    if(mounted)Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder:(_)=>const app.MainNavigation()),(_)=>false);
