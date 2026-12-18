@@ -233,61 +233,45 @@ class RoomSeatsScreen extends StatefulWidget {
   final String roomId;
   final bool isHost;
 
-  const RoomSeatsScreen({
-    super.key,
-    required this.seatCount,
-    required this.channelName,
-    this.roomId = '',
-    required this.isHost,
-  });
+  const RoomSeatsScreen({super.key, required this.seatCount, required this.channelName, required this.roomId, required this.isHost});
 
   @override
   State<RoomSeatsScreen> createState() => _RoomSeatsScreenState();
 }
 
 class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
-  late List<String?> seats;
-  late List<bool> lockedSeats;
-  late List<bool> mutedSeats;
-
-  String get myName =>
-      FirebaseAuth.instance.currentUser?.displayName ?? 'Chippi User';
-
+  final AudioRoomService _service = AudioRoomService();
   late RtcEngine _engine;
-  bool _engineInitialized = false;
-  bool _joined = false;
-  bool _connecting = true;
+  bool _engineInitialized = false, _joined = false, _connecting = true;
+  bool _isOwner = false, _isAdmin = false;
   String _connectionMessage = 'Connecting to audio room...';
-
   int _myUid = 0;
+  String get _myId => FirebaseAuth.instance.currentUser?.uid ?? '';
 
   @override
   void initState() {
     super.initState();
-    seats = List<String?>.filled(widget.seatCount, null);
-    lockedSeats = List<bool>.filled(widget.seatCount, false);
-    mutedSeats = List<bool>.filled(widget.seatCount, false);
+    _loadPermissions();
     _connectAgora();
+  }
+
+  Future<void> _loadPermissions() async {
+    try {
+      final owner = await _service.isRoomOwner(widget.roomId);
+      final admin = await _service.isRoomAdmin(widget.roomId);
+      if (mounted) setState(() { _isOwner = owner; _isAdmin = admin; });
+    } catch (_) {}
   }
 
   Future<void> _connectAgora() async {
     try {
       final user = FirebaseAuth.instance.currentUser;
       if (user == null) throw Exception('Please login first');
-
       final permission = await Permission.microphone.request();
-      if (!permission.isGranted) {
-        throw Exception('Microphone permission is required');
-      }
-
+      if (!permission.isGranted) throw Exception('Microphone permission is required');
       _myUid = user.uid.hashCode & 0x7fffffff;
       if (_myUid == 0) _myUid = 1;
-
-      final tokenData = await AgoraTokenService.getToken(
-        channelName: widget.channelName,
-        uid: _myUid,
-      );
-
+      final tokenData = await AgoraTokenService.getToken(channelName: widget.channelName, uid: _myUid);
       _engine = createAgoraRtcEngine();
       await _engine.initialize(RtcEngineContext(appId: AgoraConfig.appId));
       _engineInitialized = true;
@@ -302,258 +286,243 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
           clientRoleType: ClientRoleType.clientRoleBroadcaster,
         ),
       );
-
       if (!mounted) return;
-      setState(() {
-        _joined = true;
-        _connecting = false;
-        _connectionMessage = 'Connected to audio room';
-      });
+      setState(() { _joined = true; _connecting = false; _connectionMessage = 'Connected to audio room'; });
     } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _connecting = false;
-        _connectionMessage = 'Connection failed: $error';
-      });
+      if (mounted) setState(() { _connecting = false; _connectionMessage = 'Connection failed: ' + error.toString(); });
     }
   }
 
   Future<void> _leaveAgora() async {
-    // Leaving the screen must not close the room. The host can return later.
     if (!_engineInitialized) return;
-    try {
-      if (_joined) await _engine.leaveChannel();
-      await _engine.release();
-    } catch (_) {}
+    try { if (_joined) await _engine.leaveChannel(); await _engine.release(); } catch (_) {}
   }
 
-  Future<void> toggleSeat(int index) async {
-    if (seats[index] == myName) {
-      setState(() {
-        seats[index] = null;
-        mutedSeats[index] = false;
-      });
-      if (_joined) await _engine.muteLocalAudioStream(true);
-    } else if (seats[index] == null && !lockedSeats[index]) {
-      setState(() => seats[index] = myName);
-      if (_joined) await _engine.muteLocalAudioStream(false);
-    }
-  }
-
-  void toggleLock(int index) {
-    if (!widget.isHost) return;
-    setState(() {
-      lockedSeats[index] = !lockedSeats[index];
-      if (lockedSeats[index]) {
-        if (seats[index] == myName && _joined) {
-          _engine.muteLocalAudioStream(true);
-        }
-        seats[index] = null;
-        mutedSeats[index] = false;
-      }
-    });
-  }
-
-  Future<void> toggleMute(int index) async {
-    if (!widget.isHost || seats[index] == null) return;
-    setState(() => mutedSeats[index] = !mutedSeats[index]);
-    if (seats[index] == myName && _joined) {
-      await _engine.muteLocalAudioStream(mutedSeats[index]);
-    }
-  }
-
-  Future<void> removeUser(int index) async {
-    if (!widget.isHost) return;
-    if (seats[index] == myName && _joined) {
-      await _engine.muteLocalAudioStream(true);
-    }
-    setState(() {
-      seats[index] = null;
-      mutedSeats[index] = false;
-    });
-  }
-
-  @override
-  void dispose() {
-    _leaveAgora();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFF120B24),
-      appBar: AppBar(
-        title: Text('${widget.seatCount} Seat Audio Room'),
-        backgroundColor: const Color(0xFF24123D),
-      ),
-      body: Column(
+  Future<void> _showKickOptions(String uid, String name) async {
+    const options = ['5 minutes', '1 hour', '1 day', '1 month', 'Permanent'];
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: const Color(0xFF24143B),
+      builder: (ctx) => SafeArea(child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              children: [
-                Text(
-                  widget.isHost ? 'HOST ROOM' : 'USER ROOM',
-                  style: const TextStyle(
-                    color: Colors.pinkAccent,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        'Room ID: ${widget.roomId}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white70, fontSize: 12),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    IconButton(
-                      tooltip: 'Copy Room ID',
-                      visualDensity: VisualDensity.compact,
-                      icon: const Icon(Icons.copy, color: Colors.pinkAccent, size: 19),
-                      onPressed: widget.roomId.isEmpty ? null : () async {
-                        await Clipboard.setData(ClipboardData(text: widget.roomId));
-                        if (!mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Room ID copied.')),
-                        );
+          const Padding(padding: EdgeInsets.all(16), child: Text('Select Kick Duration', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
+          for (final option in options)
+            ListTile(
+              leading: Icon(option == 'Permanent' ? Icons.block : Icons.timer, color: option == 'Permanent' ? Colors.redAccent : Colors.pinkAccent),
+              title: Text(option),
+              onTap: () => Navigator.pop(ctx, option),
+            ),
+        ],
+      )),
+    );
+    if (selected == null) return;
+    try {
+      await _service.kickUser(widget.roomId, targetUid: uid, targetName: name, duration: selected);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(name + ' kicked: ' + selected)));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Kick failed: ' + e.toString())));
+    }
+  }
+
+  Future<void> _manageAdmins() async {
+    final uidController = TextEditingController();
+    final nameController = TextEditingController();
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF24143B),
+        title: const Text('Room Admins'),
+        content: SizedBox(width: double.maxFinite, child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            StreamBuilder(
+              stream: _service.watchAdmins(widget.roomId),
+              builder: (context, snapshot) {
+                final docs = snapshot.data?.docs ?? [];
+                if (docs.isEmpty) return const Text('No Admins appointed yet.');
+                return Flexible(child: ListView(shrinkWrap: true, children: docs.map((doc) {
+                  final data = doc.data();
+                  return ListTile(
+                    dense: true,
+                    title: Text(data['name'] as String? ?? 'Chippi User'),
+                    subtitle: Text(doc.id, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    trailing: IconButton(
+                      icon: const Icon(Icons.remove_circle, color: Colors.redAccent),
+                      onPressed: () async {
+                        try { await _service.removeAdmin(widget.roomId, doc.id); }
+                        catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); }
                       },
                     ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  _connectionMessage,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: _joined ? Colors.greenAccent : Colors.orangeAccent,
-                  ),
-                ),
-                if (_connecting)
-                  const Padding(
-                    padding: EdgeInsets.all(8),
-                    child: CircularProgressIndicator(),
-                  ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: GridView.builder(
-              padding: const EdgeInsets.all(12),
-              itemCount: widget.seatCount,
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                mainAxisExtent: 165,
-                crossAxisSpacing: 12,
-                mainAxisSpacing: 12,
-              ),
-              itemBuilder: (context, index) {
-                final occupied = seats[index] != null;
-                final isMuted = mutedSeats[index];
-                final isLocked = lockedSeats[index];
-                return Card(
-                  color: const Color(0xFF2A1745),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    side: BorderSide(
-                      color: occupied
-                          ? Colors.pinkAccent
-                          : Colors.deepPurpleAccent,
-                    ),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        Icon(
-                          isMuted
-                              ? Icons.mic_off
-                              : isLocked
-                                  ? Icons.lock
-                                  : occupied
-                                      ? Icons.mic
-                                      : Icons.mic_none,
-                          color: isMuted ? Colors.redAccent : Colors.white,
-                          size: 28,
-                        ),
-                        Text(
-                          isLocked
-                              ? 'Locked'
-                              : seats[index] ?? 'Seat ${index + 1}',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: occupied && seats[index] != myName
-                              ? null
-                              : isLocked
-                                  ? null
-                                  : () => toggleSeat(index),
-                          child: Text(
-                            seats[index] == myName
-                                ? 'Leave'
-                                : occupied
-                                    ? 'Occupied'
-                                    : isLocked
-                                        ? 'Locked'
-                                        : 'Join Seat',
-                          ),
-                        ),
-                        if (widget.isHost)
-                          Wrap(
-                            alignment: WrapAlignment.center,
-                            spacing: 2,
-                            children: [
-                              IconButton(
-                                visualDensity: VisualDensity.compact,
-                                onPressed: () => toggleLock(index),
-                                icon: Icon(
-                                  isLocked ? Icons.lock_open : Icons.lock,
-                                  color: Colors.orangeAccent,
-                                  size: 20,
-                                ),
-                              ),
-                              if (occupied) ...[
-                                IconButton(
-                                  visualDensity: VisualDensity.compact,
-                                  onPressed: () => toggleMute(index),
-                                  icon: Icon(
-                                    isMuted ? Icons.mic : Icons.mic_off,
-                                    color: Colors.amber,
-                                    size: 20,
-                                  ),
-                                ),
-                                IconButton(
-                                  visualDensity: VisualDensity.compact,
-                                  onPressed: () => removeUser(index),
-                                  icon: const Icon(
-                                    Icons.person_remove,
-                                    color: Colors.redAccent,
-                                    size: 20,
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                      ],
-                    ),
-                  ),
-                );
+                  );
+                }).toList()));
               },
             ),
+            const Divider(),
+            TextField(controller: uidController, decoration: const InputDecoration(labelText: 'User ID (UID)')),
+            TextField(controller: nameController, decoration: const InputDecoration(labelText: 'User name')),
+          ],
+        )),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+          FilledButton(
+            onPressed: () async {
+              final uid = uidController.text.trim(), name = nameController.text.trim();
+              if (uid.isEmpty || name.isEmpty) return;
+              try {
+                await _service.appointAdmin(widget.roomId, userId: uid, name: name);
+                uidController.clear(); nameController.clear();
+              } catch (e) {
+                if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+              }
+            },
+            child: const Text('Appoint Admin'),
           ),
         ],
       ),
+    );
+    uidController.dispose(); nameController.dispose();
+  }
+
+  Future<void> _showKickList() async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF24143B),
+        title: const Text('Kicked Members'),
+        content: SizedBox(width: double.maxFinite, child: StreamBuilder(
+          stream: _service.watchKicks(widget.roomId),
+          builder: (context, snapshot) {
+            final docs = snapshot.data?.docs ?? [];
+            if (docs.isEmpty) return const Text('No kick records.');
+            return ListView(shrinkWrap: true, children: docs.map((doc) {
+              final data = doc.data();
+              return ListTile(
+                title: Text(data['name'] as String? ?? 'Chippi User'),
+                subtitle: Text(data['duration'] as String? ?? ''),
+                trailing: IconButton(
+                  tooltip: 'Remove Kick',
+                  icon: const Icon(Icons.lock_open, color: Colors.greenAccent),
+                  onPressed: () async {
+                    try { await _service.unkickUser(widget.roomId, doc.id); }
+                    catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); }
+                  },
+                ),
+              );
+            }).toList());
+          },
+        )),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+      ),
+    );
+  }
+
+  Future<void> _joinSeat(int seat) async {
+    try {
+      await _service.joinSeat(widget.roomId, seat);
+      if (_joined) await _engine.muteLocalAudioStream(false);
+    } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); }
+  }
+
+  Future<void> _leaveSeat(int seat) async {
+    try {
+      await _service.leaveSeat(widget.roomId, seat);
+      if (_joined) await _engine.muteLocalAudioStream(true);
+    } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); }
+  }
+
+  Future<void> _toggleLock(int seat, bool locked) async {
+    try { await _service.setSeatLocked(widget.roomId, seat, !locked); }
+    catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); }
+  }
+
+  Future<void> _toggleMute(int seat, bool muted, String uid) async {
+    try {
+      await _service.setSeatMuted(widget.roomId, seat, !muted);
+      if (uid == _myId && _joined) await _engine.muteLocalAudioStream(!muted);
+    } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); }
+  }
+
+  @override
+  void dispose() { _leaveAgora(); super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) {
+    final canModerate = _isOwner || _isAdmin;
+    return Scaffold(
+      backgroundColor: const Color(0xFF120B24),
+      appBar: AppBar(
+        title: Text(widget.seatCount.toString() + ' Seat Audio Room'),
+        backgroundColor: const Color(0xFF24123D),
+        actions: [
+          if (_isOwner) IconButton(tooltip: 'Manage Admins', icon: const Icon(Icons.admin_panel_settings), onPressed: _manageAdmins),
+          if (_isOwner) IconButton(tooltip: 'Kicked Members', icon: const Icon(Icons.gavel), onPressed: _showKickList),
+        ],
+      ),
+      body: Column(children: [
+        Padding(padding: const EdgeInsets.all(12), child: Column(children: [
+          Text(_isOwner ? 'ROOM OWNER' : _isAdmin ? 'ROOM ADMIN' : 'ROOM MEMBER',
+            style: const TextStyle(color: Colors.pinkAccent, fontSize: 18, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Flexible(child: Text('Room ID: ' + widget.roomId, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 12))),
+            IconButton(
+              tooltip: 'Copy Room ID',
+              icon: const Icon(Icons.copy, color: Colors.pinkAccent, size: 19),
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: widget.roomId));
+                if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Room ID copied.')));
+              },
+            ),
+          ]),
+          Text(_connectionMessage, textAlign: TextAlign.center, style: TextStyle(color: _joined ? Colors.greenAccent : Colors.orangeAccent)),
+          if (_connecting) const Padding(padding: EdgeInsets.all(8), child: CircularProgressIndicator()),
+        ])),
+        Expanded(child: StreamBuilder(
+          stream: _service.watchSeats(widget.roomId),
+          builder: (context, snapshot) {
+            if (snapshot.hasError) return const Center(child: Text('Could not load room seats.'));
+            if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+            final byNumber = <int, Map<String, dynamic>>{};
+            for (final doc in snapshot.data!.docs) {
+              final data = doc.data();
+              byNumber[(data['seatNumber'] as num?)?.toInt() ?? int.tryParse(doc.id) ?? 0] = data;
+            }
+            return GridView.builder(
+              padding: const EdgeInsets.all(12),
+              itemCount: widget.seatCount,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisExtent: 176, crossAxisSpacing: 12, mainAxisSpacing: 12),
+              itemBuilder: (context, index) {
+                final number = index + 1, data = byNumber[index + 1] ?? {};
+                final uid = data['uid'] as String? ?? '';
+                final name = data['name'] as String? ?? '';
+                final occupied = uid.isNotEmpty, locked = data['locked'] == true, muted = data['muted'] == true, mine = uid == _myId;
+                return Card(
+                  color: const Color(0xFF2A1745),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: occupied ? Colors.pinkAccent : Colors.deepPurpleAccent)),
+                  child: Padding(padding: const EdgeInsets.all(8), child: Column(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      Icon(locked ? Icons.lock : muted ? Icons.mic_off : occupied ? Icons.mic : Icons.mic_none, color: muted ? Colors.redAccent : Colors.white, size: 26),
+                      Text(locked ? 'Locked' : occupied ? name : 'Seat ' + number.toString(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                      if (mine) TextButton(onPressed: () => _leaveSeat(number), child: const Text('Leave Seat'))
+                      else if (!occupied && !locked) TextButton(onPressed: () => _joinSeat(number), child: const Text('Join Seat'))
+                      else if (occupied) const Text('Occupied', style: TextStyle(color: Colors.white60)),
+                      if (canModerate) Wrap(alignment: WrapAlignment.center, spacing: 0, children: [
+                        if (_isOwner) IconButton(visualDensity: VisualDensity.compact, tooltip: locked ? 'Unlock Seat' : 'Lock Seat', onPressed: () => _toggleLock(number, locked), icon: Icon(locked ? Icons.lock_open : Icons.lock, color: Colors.orangeAccent, size: 19)),
+                        if (occupied) ...[
+                          IconButton(visualDensity: VisualDensity.compact, tooltip: muted ? 'Unmute' : 'Mute', onPressed: () => _toggleMute(number, muted, uid), icon: Icon(muted ? Icons.mic : Icons.mic_off, color: Colors.amber, size: 19)),
+                          IconButton(visualDensity: VisualDensity.compact, tooltip: 'Kick', onPressed: () => _showKickOptions(uid, name), icon: const Icon(Icons.person_remove, color: Colors.redAccent, size: 19)),
+                        ],
+                      ]),
+                    ],
+                  )),
+                );
+              },
+            );
+          },
+        )),
+      ]),
     );
   }
 }
