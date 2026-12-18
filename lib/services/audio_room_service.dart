@@ -166,6 +166,80 @@ class AudioRoomService {
     });
   }
 
+  Future<void> setModeratedSeatMuted(String roomId, int seatNumber, bool muted) async {
+    await _verifyModerator(roomId);
+    final ref = seats(roomId).doc('$seatNumber');
+    final snap = await ref.get();
+    final uid = snap.data()?['uid'] as String?;
+    if (uid == null) throw StateError('This seat is empty.');
+    if (uid != _uid && await _isProtectedUser(roomId, uid) && !await _isHost(roomId)) {
+      throw StateError('Room admins cannot mute the host or another admin.');
+    }
+    await ref.update({'muted': muted});
+  }
+
+  Future<void> kickMember(String roomId, String targetUid) async {
+    await _verifyModerator(roomId);
+    if (targetUid == _uid) throw StateError('You cannot kick yourself.');
+    if (await _isProtectedUser(roomId, targetUid) && !await _isHost(roomId)) {
+      throw StateError('Room admins cannot kick the host or another admin.');
+    }
+    final occupied = await seats(roomId).where('uid', isEqualTo: targetUid).get();
+    final batch = _firestore.batch();
+    for (final seat in occupied.docs) {
+      batch.delete(seat.reference);
+    }
+    batch.delete(participants(roomId).doc(targetUid));
+    await batch.commit();
+  }
+
+  Future<void> inviteMemberToSeat(
+    String roomId, String targetUid, String targetName, int seatNumber,
+  ) async {
+    await _verifyModerator(roomId);
+    if (targetUid == _uid || await _isProtectedUser(roomId, targetUid)) {
+      throw StateError('Choose an ordinary room member.');
+    }
+    final roomSnap = await room(roomId).get();
+    final maxSeats = (roomSnap.data()?['seatCount'] as num?)?.toInt() ?? 0;
+    if (seatNumber < 1 || seatNumber > maxSeats) throw ArgumentError('Invalid seat.');
+    final seat = await seats(roomId).doc('$seatNumber').get();
+    if (seat.exists && (seat.data()?['locked'] == true || seat.data()?['uid'] != null)) {
+      throw StateError('That seat is not available.');
+    }
+    final cleanName = targetName.trim();
+    if (cleanName.isEmpty || cleanName.length > 40) throw ArgumentError('Invalid member name.');
+    await room(roomId).collection('seatInvites').doc(targetUid).set({
+      'targetUid': targetUid,
+      'targetName': cleanName,
+      'seatNumber': seatNumber,
+      'status': 'pending',
+      'invitedBy': _uid,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  Future<void> _verifyModerator(String roomId) async {
+    final snap = await room(roomId).get();
+    if (!snap.exists || snap.data()?['isActive'] != true) {
+      throw StateError('This room is no longer active.');
+    }
+    if (snap.data()?['hostUid'] == _uid) return;
+    final admin = await admins(roomId).doc(_uid).get();
+    if (!admin.exists) throw StateError('Only the room host or an assigned admin can do this.');
+  }
+
+  Future<bool> _isHost(String roomId) async {
+    final snap = await room(roomId).get();
+    return snap.data()?['hostUid'] == _uid;
+  }
+
+  Future<bool> _isProtectedUser(String roomId, String uid) async {
+    final roomSnap = await room(roomId).get();
+    if (roomSnap.data()?['hostUid'] == uid) return true;
+    return (await admins(roomId).doc(uid).get()).exists;
+  }
+
   Future<void> setOwnSeatMuted(String roomId, int seatNumber, bool muted) async {
     final ref = seats(roomId).doc('$seatNumber');
     await _firestore.runTransaction((tx) async {
