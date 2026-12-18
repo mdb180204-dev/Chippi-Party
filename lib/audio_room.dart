@@ -318,11 +318,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   }
 
   Future<void> _leaveAgora() async {
-    if (widget.isHost && widget.roomId.isNotEmpty) {
-      try {
-        await AudioRoomService().closeRoom(widget.roomId);
-      } catch (_) {}
-    }
+    // Leaving the screen must not close the room. The host can return later.
     if (!_engineInitialized) return;
     try {
       if (_joined) await _engine.leaveChannel();
