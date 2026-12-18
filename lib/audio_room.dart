@@ -1,12 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import 'agora_config.dart';
 import 'services/audio_room_service.dart';
 import 'services/agora_token_service.dart';
+import 'room_tools.dart';
 
 class AudioRoomScreen extends StatefulWidget {
   const AudioRoomScreen({super.key});
@@ -98,7 +102,7 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
             decoration: BoxDecoration(
               color: const Color(0xFF24143B),
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: Colors.purpleAccent.withOpacity(0.5)),
+              border: Border.all(color: Colors.purpleAccent.withValues(alpha: 0.5)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -245,10 +249,12 @@ class RoomSeatsScreen extends StatefulWidget {
   State<RoomSeatsScreen> createState() => _RoomSeatsScreenState();
 }
 
-class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
-  late List<String?> seats;
-  late List<bool> lockedSeats;
-  late List<bool> mutedSeats;
+class _RoomSeatsScreenState extends State<RoomSeatsScreen> with WidgetsBindingObserver {
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _seatSubscription;
+  Timer? _presenceTimer;
+  int? _mySeatNumber;
+  final AudioRoomService _roomService = AudioRoomService();
+  bool _micEnabled = false;
 
   String get myName =>
       FirebaseAuth.instance.currentUser?.displayName ?? 'Chippi User';
@@ -264,10 +270,33 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   @override
   void initState() {
     super.initState();
-    seats = List<String?>.filled(widget.seatCount, null);
-    lockedSeats = List<bool>.filled(widget.seatCount, false);
-    mutedSeats = List<bool>.filled(widget.seatCount, false);
+    WidgetsBinding.instance.addObserver(this);
+    _startRoomPresence();
+    _watchRoomSeats();
     _connectAgora();
+  }
+
+  Future<void> _startRoomPresence() async {
+    if (widget.roomId.isEmpty) return;
+    try {
+      await _roomService.joinRoomPresence(widget.roomId);
+      _presenceTimer = Timer.periodic(const Duration(seconds: 45), (_) {
+        _roomService.touchRoomPresence(widget.roomId).catchError((Object error) {
+          debugPrint('Room presence update failed: $error');
+        });
+      });
+    } catch (error) {
+      debugPrint('Could not register room presence: $error');
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && widget.roomId.isNotEmpty) {
+      _roomService.touchRoomPresence(widget.roomId).catchError((Object error) {
+        debugPrint('Room presence resume failed: $error');
+      });
+    }
   }
 
   Future<void> _connectAgora() async {
@@ -309,12 +338,118 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
         _connecting = false;
         _connectionMessage = 'Connected to audio room';
       });
+      await _engine.muteLocalAudioStream(_mySeatNumber == null || !_micEnabled);
     } catch (error) {
       if (!mounted) return;
       setState(() {
         _connecting = false;
         _connectionMessage = 'Connection failed: $error';
       });
+    }
+  }
+
+  void _watchRoomSeats() {
+    if (widget.roomId.isEmpty) return;
+    _seatSubscription = _roomService.watchSeats(widget.roomId).listen((snapshot) async {
+      final uid = FirebaseAuth.instance.currentUser?.uid;
+      int? mySeat;
+      bool muted = true;
+      for (final doc in snapshot.docs) {
+        final data = doc.data();
+        if (data['uid'] == uid) {
+          mySeat = (data['seatNumber'] as num?)?.toInt();
+          muted = data['muted'] != false;
+          break;
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _mySeatNumber = mySeat;
+        _micEnabled = mySeat != null && !muted;
+      });
+      if (_engineInitialized && _joined) {
+        await _engine.muteLocalAudioStream(mySeat == null || muted);
+      }
+    }, onError: (Object error) {
+      if (mounted) {
+        setState(() => _connectionMessage = 'Seat sync failed: $error');
+      }
+    });
+  }
+
+  Future<void> _toggleRoomMic() async {
+    final seat = _mySeatNumber;
+    if (seat == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('আগে একটি মাইক্রোফোন সিটে Join করুন।')),
+      );
+      return;
+    }
+    final nextMuted = _micEnabled;
+    try {
+      await _roomService.setOwnSeatMuted(widget.roomId, seat, nextMuted);
+      if (_engineInitialized && _joined) {
+        await _engine.muteLocalAudioStream(nextMuted);
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Mic control failed: $error')),
+        );
+      }
+    }
+  }
+
+  Future<void> _toggleSeat(int seatNumber, Map<String, dynamic>? data) async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
+    try {
+      if (data?['uid'] == uid) {
+        await _roomService.leaveSeat(widget.roomId, seatNumber);
+      } else if (data == null || data['uid'] == null) {
+        await _roomService.joinSeat(widget.roomId, seatNumber);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('এই সিটটি অন্য সদস্য ব্যবহার করছেন।')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$error')),
+        );
+      }
+    }
+  }
+
+  Future<void> _hostSeatAction(String action, int seatNumber) async {
+    if (!widget.isHost) return;
+    try {
+      if (action == 'lock') {
+        final doc = _roomService.seats(widget.roomId).doc('$seatNumber');
+        final snap = await doc.get();
+        await _roomService.setSeatLocked(
+          widget.roomId,
+          seatNumber,
+          snap.data()?['locked'] != true,
+        );
+      } else if (action == 'mute') {
+        final doc = _roomService.seats(widget.roomId).doc('$seatNumber');
+        final snap = await doc.get();
+        await _roomService.setSeatMuted(
+          widget.roomId,
+          seatNumber,
+          snap.data()?['muted'] != true,
+        );
+      } else if (action == 'remove') {
+        await _roomService.removeSeatMember(widget.roomId, seatNumber);
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Host control failed: $error')),
+        );
+      }
     }
   }
 
@@ -327,54 +462,15 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
     } catch (_) {}
   }
 
-  Future<void> toggleSeat(int index) async {
-    if (seats[index] == myName) {
-      setState(() {
-        seats[index] = null;
-        mutedSeats[index] = false;
-      });
-      if (_joined) await _engine.muteLocalAudioStream(true);
-    } else if (seats[index] == null && !lockedSeats[index]) {
-      setState(() => seats[index] = myName);
-      if (_joined) await _engine.muteLocalAudioStream(false);
-    }
-  }
-
-  void toggleLock(int index) {
-    if (!widget.isHost) return;
-    setState(() {
-      lockedSeats[index] = !lockedSeats[index];
-      if (lockedSeats[index]) {
-        if (seats[index] == myName && _joined) {
-          _engine.muteLocalAudioStream(true);
-        }
-        seats[index] = null;
-        mutedSeats[index] = false;
-      }
-    });
-  }
-
-  Future<void> toggleMute(int index) async {
-    if (!widget.isHost || seats[index] == null) return;
-    setState(() => mutedSeats[index] = !mutedSeats[index]);
-    if (seats[index] == myName && _joined) {
-      await _engine.muteLocalAudioStream(mutedSeats[index]);
-    }
-  }
-
-  Future<void> removeUser(int index) async {
-    if (!widget.isHost) return;
-    if (seats[index] == myName && _joined) {
-      await _engine.muteLocalAudioStream(true);
-    }
-    setState(() {
-      seats[index] = null;
-      mutedSeats[index] = false;
-    });
-  }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _presenceTimer?.cancel();
+    _seatSubscription?.cancel();
+    _roomService.leaveRoomPresence(widget.roomId).catchError((Object error) {
+      debugPrint('Could not clear room presence: $error');
+    });
     _leaveAgora();
     super.dispose();
   }
@@ -444,110 +540,102 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
               ],
             ),
           ),
+          const SizedBox(height: 4),
+          RoomToolsBar(roomId: widget.roomId, isHost: widget.isHost, micEnabled: _micEnabled, onToggleMic: _toggleRoomMic),
           Expanded(
-            child: GridView.builder(
-              padding: const EdgeInsets.all(12),
-              itemCount: widget.seatCount,
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                mainAxisExtent: 165,
-                crossAxisSpacing: 12,
-                mainAxisSpacing: 12,
-              ),
-              itemBuilder: (context, index) {
-                final occupied = seats[index] != null;
-                final isMuted = mutedSeats[index];
-                final isLocked = lockedSeats[index];
-                return Card(
-                  color: const Color(0xFF2A1745),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    side: BorderSide(
-                      color: occupied
-                          ? Colors.pinkAccent
-                          : Colors.deepPurpleAccent,
-                    ),
+            child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+              stream: _roomService.watchSeats(widget.roomId),
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return Center(child: Text('Seat data error: ${snapshot.error}', style: const TextStyle(color: Colors.white70)));
+                }
+                final seatMap = <int, Map<String, dynamic>>{};
+                for (final doc in snapshot.data?.docs ?? []) {
+                  final data = doc.data();
+                  final number = (data['seatNumber'] as num?)?.toInt();
+                  if (number != null) seatMap[number] = data;
+                }
+                return GridView.builder(
+                  padding: const EdgeInsets.all(12),
+                  itemCount: widget.seatCount,
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    mainAxisExtent: 165,
+                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 12,
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        Icon(
-                          isMuted
-                              ? Icons.mic_off
-                              : isLocked
-                                  ? Icons.lock
-                                  : occupied
-                                      ? Icons.mic
-                                      : Icons.mic_none,
-                          color: isMuted ? Colors.redAccent : Colors.white,
-                          size: 28,
-                        ),
-                        Text(
-                          isLocked
-                              ? 'Locked'
-                              : seats[index] ?? 'Seat ${index + 1}',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: occupied && seats[index] != myName
-                              ? null
-                              : isLocked
-                                  ? null
-                                  : () => toggleSeat(index),
-                          child: Text(
-                            seats[index] == myName
-                                ? 'Leave'
-                                : occupied
-                                    ? 'Occupied'
-                                    : isLocked
-                                        ? 'Locked'
-                                        : 'Join Seat',
-                          ),
-                        ),
-                        if (widget.isHost)
-                          Wrap(
-                            alignment: WrapAlignment.center,
-                            spacing: 2,
-                            children: [
-                              IconButton(
-                                visualDensity: VisualDensity.compact,
-                                onPressed: () => toggleLock(index),
-                                icon: Icon(
-                                  isLocked ? Icons.lock_open : Icons.lock,
-                                  color: Colors.orangeAccent,
-                                  size: 20,
-                                ),
+                  itemBuilder: (context, index) {
+                    final number = index + 1;
+                    final data = seatMap[number];
+                    final uid = data?['uid'] as String?;
+                    final occupied = uid != null && uid.isNotEmpty;
+                    final locked = data?['locked'] == true;
+                    final muted = data?['muted'] != false;
+                    final mine = uid == FirebaseAuth.instance.currentUser?.uid;
+                    return Card(
+                      color: const Color(0xFF2A1745),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        side: BorderSide(color: mine ? Colors.pinkAccent : Colors.deepPurpleAccent),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(8),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                          children: [
+                            Icon(
+                              locked ? Icons.lock : muted ? Icons.mic_off : Icons.mic,
+                              color: locked ? Colors.orangeAccent : muted ? Colors.white70 : Colors.greenAccent,
+                              size: 28,
+                            ),
+                            Text(
+                              locked ? 'Locked' : occupied ? (data?['name'] as String? ?? 'Member') : 'Seat $number',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                            ),
+                            if (mine)
+                              TextButton(
+                                onPressed: () => _toggleSeat(number, data),
+                                child: const Text('Leave Seat'),
+                              )
+                            else
+                              TextButton(
+                                onPressed: locked || occupied ? null : () => _toggleSeat(number, data),
+                                child: Text(locked ? 'Locked' : occupied ? 'Occupied' : 'Join Seat'),
                               ),
-                              if (occupied) ...[
-                                IconButton(
-                                  visualDensity: VisualDensity.compact,
-                                  onPressed: () => toggleMute(index),
-                                  icon: Icon(
-                                    isMuted ? Icons.mic : Icons.mic_off,
-                                    color: Colors.amber,
-                                    size: 20,
+                            if (widget.isHost)
+                              Wrap(
+                                alignment: WrapAlignment.center,
+                                spacing: 0,
+                                children: [
+                                  IconButton(
+                                    visualDensity: VisualDensity.compact,
+                                    tooltip: locked ? 'Unlock seat' : 'Lock seat',
+                                    onPressed: () => _hostSeatAction('lock', number),
+                                    icon: Icon(locked ? Icons.lock_open : Icons.lock, color: Colors.orangeAccent, size: 20),
                                   ),
-                                ),
-                                IconButton(
-                                  visualDensity: VisualDensity.compact,
-                                  onPressed: () => removeUser(index),
-                                  icon: const Icon(
-                                    Icons.person_remove,
-                                    color: Colors.redAccent,
-                                    size: 20,
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                      ],
-                    ),
-                  ),
+                                  if (occupied) ...[
+                                    IconButton(
+                                      visualDensity: VisualDensity.compact,
+                                      tooltip: muted ? 'Unmute member' : 'Mute member',
+                                      onPressed: () => _hostSeatAction('mute', number),
+                                      icon: Icon(muted ? Icons.mic : Icons.mic_off, color: Colors.amber, size: 20),
+                                    ),
+                                    IconButton(
+                                      visualDensity: VisualDensity.compact,
+                                      tooltip: 'Remove member',
+                                      onPressed: () => _hostSeatAction('remove', number),
+                                      icon: const Icon(Icons.person_remove, color: Colors.redAccent, size: 20),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
                 );
               },
             ),

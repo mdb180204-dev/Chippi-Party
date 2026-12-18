@@ -58,7 +58,7 @@ class _RoomScreenState extends State<RoomScreen> {
               itemBuilder: (context, index) {
                 return Container(
                   decoration: BoxDecoration(
-                    color: Colors.deepPurple.withOpacity(0.35),
+                    color: Colors.deepPurple.withValues(alpha: 0.35),
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(color: Colors.purpleAccent),
                   ),

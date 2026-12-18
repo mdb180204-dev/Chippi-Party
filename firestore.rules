@@ -2,10 +2,43 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /users/{userId} {
-      allow read: if request.auth != null && request.auth.uid == userId;
+    function signedIn() {
+      return request.auth != null;
+    }
 
-      allow create: if request.auth != null
+    function roomPath(roomId) {
+      return /databases/$(database)/documents/audioRooms/$(roomId);
+    }
+
+    function isActiveRoom(roomId) {
+      return signedIn()
+        && exists(roomPath(roomId))
+        && get(roomPath(roomId)).data.isActive == true;
+    }
+
+    function isRoomHost(roomId) {
+      return isActiveRoom(roomId)
+        && get(roomPath(roomId)).data.hostUid == request.auth.uid;
+    }
+
+    function isRoomAdmin(roomId) {
+      return isActiveRoom(roomId)
+        && exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(request.auth.uid));
+    }
+
+    function isRoomModerator(roomId) {
+      return isRoomHost(roomId) || isRoomAdmin(roomId);
+    }
+
+    function isProtectedRoomUser(roomId, uid) {
+      return get(roomPath(roomId)).data.hostUid == uid
+        || exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(uid));
+    }
+
+    match /users/{userId} {
+      allow read: if signedIn() && request.auth.uid == userId;
+
+      allow create: if signedIn()
         && request.auth.uid == userId
         && request.resource.data.keys().hasOnly([
           'name', 'country', 'gender', 'birthDate', 'imageBase64', 'updatedAt'
@@ -17,9 +50,11 @@ service cloud.firestore {
         && request.resource.data.country.size() > 0
         && request.resource.data.country.size() <= 40
         && request.resource.data.gender in ['Male', 'Female', 'Other', 'Not selected']
-        && (!('imageBase64' in request.resource.data) || (request.resource.data.imageBase64 is string && request.resource.data.imageBase64.size() <= 600000));
+        && (!('imageBase64' in request.resource.data)
+          || (request.resource.data.imageBase64 is string
+            && request.resource.data.imageBase64.size() <= 600000));
 
-      allow update: if request.auth != null
+      allow update: if signedIn()
         && request.auth.uid == userId
         && request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['name', 'country', 'gender', 'birthDate', 'imageBase64', 'updatedAt'])
@@ -30,15 +65,21 @@ service cloud.firestore {
         && request.resource.data.country.size() > 0
         && request.resource.data.country.size() <= 40
         && request.resource.data.gender in ['Male', 'Female', 'Other', 'Not selected']
-        && (!('imageBase64' in request.resource.data) || (request.resource.data.imageBase64 is string && request.resource.data.imageBase64.size() <= 600000));
+        && (!('imageBase64' in request.resource.data)
+          || (request.resource.data.imageBase64 is string
+            && request.resource.data.imageBase64.size() <= 600000));
 
       allow delete: if false;
     }
 
     match /audioRooms/{roomId} {
-      allow read: if request.auth != null;
-      allow create: if request.auth != null
-        && request.resource.data.keys().hasOnly(['title','channelName','hostUid','hostName','seatCount','isActive','createdAt'])
+      allow read: if signedIn();
+
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          'title', 'channelName', 'hostUid', 'hostName',
+          'seatCount', 'isActive', 'createdAt'
+        ])
         && request.resource.data.hostUid == request.auth.uid
         && request.resource.data.title is string
         && request.resource.data.title.size() > 0
@@ -46,29 +87,154 @@ service cloud.firestore {
         && request.resource.data.channelName is string
         && request.resource.data.seatCount in [3, 5, 10, 16, 20, 30]
         && request.resource.data.isActive == true;
-      allow update: if request.auth != null
+
+      allow update: if signedIn()
         && resource.data.hostUid == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isActive', 'closedAt'])
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['isActive', 'closedAt'])
         && request.resource.data.isActive == false;
+
       allow delete: if false;
 
       match /seats/{seatId} {
-        allow read: if request.auth != null;
-        allow create, update: if request.auth != null
-          && (request.auth.uid == get(/databases/$(database)/documents/audioRooms/$(roomId)).data.hostUid
-            || request.resource.data.uid == request.auth.uid);
-        allow delete: if request.auth != null
-          && (request.auth.uid == get(/databases/$(database)/documents/audioRooms/$(roomId)).data.hostUid
-            || resource.data.uid == request.auth.uid);
+        allow read: if signedIn();
+
+        // Members may create only their own initially muted, unlocked seat.
+        allow create: if isActiveRoom(roomId)
+          && request.resource.data.seatNumber is int
+          && request.resource.data.seatNumber >= 1
+          && request.resource.data.seatNumber <= get(roomPath(roomId)).data.seatCount
+          && (
+            (isRoomHost(roomId)
+              && request.resource.data.keys().hasOnly(['seatNumber', 'uid', 'name', 'muted', 'locked'])
+              && request.resource.data.uid == null
+              && request.resource.data.locked == true)
+            ||
+            (request.resource.data.keys().hasOnly([
+            'seatNumber', 'uid', 'name', 'muted', 'locked', 'joinedAt'
+          ])
+          && request.resource.data.uid == request.auth.uid
+              && request.resource.data.muted == true
+              && request.resource.data.locked == false)
+          );
+
+        // A seated member can change only their own mute flag.
+        allow update: if isActiveRoom(roomId)
+          && (
+            (resource.data.uid == request.auth.uid
+              && request.resource.data.uid == request.auth.uid
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['muted'])
+              && request.resource.data.muted is bool)
+            ||
+            (isRoomHost(roomId)
+              && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['uid', 'name', 'muted', 'locked', 'seatNumber'])
+              && request.resource.data.seatNumber == resource.data.seatNumber)
+            ||
+            (isRoomAdmin(roomId)
+              && resource.data.uid != null
+              && !isProtectedRoomUser(roomId, resource.data.uid)
+              && request.resource.data.uid == resource.data.uid
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['muted'])
+              && request.resource.data.muted is bool)
+          );
+
+        allow delete: if signedIn()
+          && (resource.data.uid == request.auth.uid
+            || isRoomHost(roomId)
+            || (isRoomAdmin(roomId)
+              && resource.data.uid != null
+              && !isProtectedRoomUser(roomId, resource.data.uid)));
+      }
+
+      match /participants/{participantId} {
+        allow read: if signedIn();
+
+        allow create: if signedIn()
+          && participantId == request.auth.uid
+          && exists(roomPath(roomId))
+          && get(roomPath(roomId)).data.isActive == true
+          && request.resource.data.keys().hasOnly(['uid', 'name', 'joinedAt', 'lastSeen'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 40
+          && request.resource.data.joinedAt is timestamp
+          && request.resource.data.lastSeen is timestamp;
+
+        allow update: if signedIn()
+          && participantId == request.auth.uid
+          && resource.data.uid == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'lastSeen'])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 40
+          && request.resource.data.lastSeen is timestamp;
+
+        allow delete: if signedIn()
+          && (participantId == request.auth.uid
+            || isRoomHost(roomId)
+            || (isRoomAdmin(roomId) && !isProtectedRoomUser(roomId, participantId)));
+      }
+
+      // Only the room owner/host can grant or revoke room-admin status.
+      match /admins/{adminUid} {
+        allow read: if signedIn();
+        allow create: if isRoomHost(roomId)
+          && adminUid == request.resource.data.uid
+          && request.resource.data.keys().hasOnly(['uid', 'name', 'assignedBy', 'assignedAt'])
+          && request.resource.data.uid is string
+          && request.resource.data.uid.size() > 0
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 40
+          && request.resource.data.assignedBy == request.auth.uid
+          && request.resource.data.assignedAt == request.time;
+        allow update: if false;
+        allow delete: if isRoomHost(roomId);
+      }
+
+      // Room Admins can invite a specific member to an available seat.
+      match /seatInvites/{inviteId} {
+        allow read: if signedIn()
+          && (resource.data.targetUid == request.auth.uid || isRoomModerator(roomId));
+        allow create: if isRoomModerator(roomId)
+          && request.resource.data.keys().hasOnly([
+            'targetUid', 'targetName', 'seatNumber', 'status', 'invitedBy', 'createdAt'
+          ])
+          && request.resource.data.targetUid is string
+          && request.resource.data.targetUid != request.auth.uid
+          && exists(/databases/$(database)/documents/audioRooms/$(roomId)/participants/$(request.resource.data.targetUid))
+          && !isProtectedRoomUser(roomId, request.resource.data.targetUid)
+          && request.resource.data.targetName is string
+          && request.resource.data.targetName.size() > 0
+          && request.resource.data.targetName.size() <= 40
+          && request.resource.data.seatNumber is int
+          && request.resource.data.seatNumber >= 1
+          && request.resource.data.seatNumber <= get(roomPath(roomId)).data.seatCount
+          && request.resource.data.status == 'pending'
+          && request.resource.data.invitedBy == request.auth.uid
+          && request.resource.data.createdAt == request.time;
+        allow update: if signedIn()
+          && resource.data.targetUid == request.auth.uid
+          && resource.data.status == 'pending'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+          && request.resource.data.status in ['accepted', 'declined'];
+        allow delete: if isRoomModerator(roomId);
       }
 
       match /messages/{messageId} {
-        allow read: if request.auth != null;
-        allow create: if request.auth != null
+        allow read: if signedIn();
+        allow create: if isActiveRoom(roomId)
+          && request.resource.data.keys().hasOnly(['uid', 'name', 'text', 'createdAt'])
           && request.resource.data.uid == request.auth.uid
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 40
           && request.resource.data.text is string
           && request.resource.data.text.size() > 0
-          && request.resource.data.text.size() <= 300;
+          && request.resource.data.text.size() <= 300
+          && request.resource.data.createdAt == request.time;
         allow update, delete: if false;
       }
     }
