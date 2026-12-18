@@ -61,14 +61,43 @@ class AudioRoomService {
   Stream<QuerySnapshot<Map<String,dynamic>>> watchMessages(String roomId) =>
       messages(roomId).orderBy('createdAt', descending: true).limit(100).snapshots();
 
+  Future<void> _verifyHost(String roomId) async {
+    final snap = await room(roomId).get();
+    if (!snap.exists || snap.data()?['hostUid'] != _uid) {
+      throw StateError('Only the room host can do this.');
+    }
+  }
+
   Future<void> joinSeat(String roomId, int seatNumber) async {
+    if (seatNumber < 1) throw ArgumentError('Invalid seat number.');
+    final roomSnap = await room(roomId).get();
+    if (!roomSnap.exists || roomSnap.data()?['isActive'] != true) {
+      throw StateError('This room is no longer active.');
+    }
+    final maxSeats = (roomSnap.data()?['seatCount'] as num?)?.toInt() ?? 0;
+    if (seatNumber > maxSeats) throw ArgumentError('Invalid seat number.');
     final ref = seats(roomId).doc('$seatNumber');
     await _firestore.runTransaction((tx) async {
       final snap = await tx.get(ref);
       final data = snap.data();
       if (data?['locked'] == true) throw StateError('This seat is locked.');
-      if (data?['uid'] != null && data?['uid'] != _uid) throw StateError('This seat is occupied.');
-      tx.set(ref, {'seatNumber': seatNumber, 'uid': _uid, 'name': _name, 'muted': true, 'locked': false, 'joinedAt': FieldValue.serverTimestamp()});
+      if (data?['uid'] != null && data?['uid'] != _uid) {
+        throw StateError('This seat is occupied.');
+      }
+      final allSeats = await tx.get(seats(roomId));
+      for (final doc in allSeats.docs) {
+        if (doc.id != '$seatNumber' && doc.data()['uid'] == _uid) {
+          throw StateError('You are already sitting on another seat.');
+        }
+      }
+      tx.set(ref, {
+        'seatNumber': seatNumber,
+        'uid': _uid,
+        'name': _name,
+        'muted': true,
+        'locked': false,
+        'joinedAt': FieldValue.serverTimestamp(),
+      });
     });
   }
 
@@ -80,30 +109,51 @@ class AudioRoomService {
     });
   }
 
+  Future<void> setOwnSeatMuted(String roomId, int seatNumber, bool muted) async {
+    final ref = seats(roomId).doc('$seatNumber');
+    await _firestore.runTransaction((tx) async {
+      final snap = await tx.get(ref);
+      if (snap.data()?['uid'] != _uid) {
+        throw StateError('You no longer own this microphone seat.');
+      }
+      tx.update(ref, {'muted': muted});
+    });
+  }
+
   Future<void> setSeatLocked(String roomId, int seatNumber, bool locked) async {
-    final roomSnap = await room(roomId).get();
-    if (roomSnap.data()?['hostUid'] != _uid) throw StateError('Only the host can manage seats.');
+    await _verifyHost(roomId);
     final ref = seats(roomId).doc('$seatNumber');
     if (locked) {
-      await ref.set({'seatNumber': seatNumber, 'uid': null, 'name': '', 'muted': true, 'locked': true});
+      await ref.set({
+        'seatNumber': seatNumber,
+        'uid': null,
+        'name': '',
+        'muted': true,
+        'locked': true,
+      });
     } else {
       await ref.delete();
     }
   }
 
   Future<void> setSeatMuted(String roomId, int seatNumber, bool muted) async {
-    final roomSnap = await room(roomId).get();
-    if (roomSnap.data()?['hostUid'] != _uid) throw StateError('Only the host can mute members.');
-    await seats(roomId).doc('$seatNumber').update({'muted': muted});
+    await _verifyHost(roomId);
+    final ref = seats(roomId).doc('$seatNumber');
+    await ref.update({'muted': muted});
   }
 
   Future<void> removeSeatMember(String roomId, int seatNumber) async {
-    final roomSnap = await room(roomId).get();
-    if (roomSnap.data()?['hostUid'] != _uid) throw StateError('Only the host can remove members.');
+    await _verifyHost(roomId);
     final ref = seats(roomId).doc('$seatNumber');
     final snap = await ref.get();
     if (snap.data()?['locked'] == true) {
-      await ref.set({'seatNumber': seatNumber, 'uid': null, 'name': '', 'muted': true, 'locked': true});
+      await ref.set({
+        'seatNumber': seatNumber,
+        'uid': null,
+        'name': '',
+        'muted': true,
+        'locked': true,
+      });
     } else {
       await ref.delete();
     }
