@@ -31,7 +31,7 @@ class WalletService {
   // Gift থেকে Diamond হিসাব
   int calculateDiamonds(int giftPrice) {
     if (giftPrice <= 0) return 0;
-    return giftPrice ~/ 2;
+    return giftPrice;
   }
 
   // প্রাপক Gift পেলে Cashback ও Diamond যোগ হবে

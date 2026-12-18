@@ -27,7 +27,8 @@ class _GiftScreenState extends State<GiftScreen> {
   Widget build(BuildContext context) {
     final gift = gifts[selectedGift];
     final int price = gift['price'] as int;
-    final int cashback = (price * 0.20).round();
+    final int cashback = price * 20 ~/ 100;
+    final int diamonds = price;
 
     return Scaffold(
       backgroundColor: const Color(0xFF120B24),
@@ -130,6 +131,10 @@ class _GiftScreenState extends State<GiftScreen> {
                   'Receiver Cashback: $cashback CC',
                   style: const TextStyle(color: Colors.greenAccent),
                 ),
+                Text(
+                  'Receiver Diamonds: $diamonds',
+                  style: const TextStyle(color: Colors.lightBlueAccent),
+                ),
                 const SizedBox(height: 12),
                 SizedBox(
                   width: double.infinity,
@@ -138,7 +143,7 @@ class _GiftScreenState extends State<GiftScreen> {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
                           content: Text(
-                            'Gift sending will be connected to Wallet soon!',
+                            'Gift sending is not active yet. No CC was deducted.',
                           ),
                         ),
                       );
