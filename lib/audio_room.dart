@@ -250,6 +250,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   late List<String?> seats;
   late List<bool> lockedSeats;
   late List<bool> mutedSeats;
+  bool _micEnabled = false;
 
   String get myName =>
       FirebaseAuth.instance.currentUser?.displayName ?? 'Chippi User';
@@ -319,6 +320,18 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
     }
   }
 
+  Future<void> _toggleRoomMic() async {
+    final index = seats.indexOf(myName);
+    if (index < 0) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('আগে একটি মাইক্রোফোন সিটে Join করুন।')));
+      return;
+    }
+    final nextMuted = _micEnabled;
+    if (_joined) await _engine.muteLocalAudioStream(nextMuted);
+    if (!mounted) return;
+    setState(() { _micEnabled = !nextMuted; mutedSeats[index] = nextMuted; });
+  }
+
   Future<void> _leaveAgora() async {
     // Leaving the screen must not close the room. The host can return later.
     if (!_engineInitialized) return;
@@ -333,10 +346,11 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
       setState(() {
         seats[index] = null;
         mutedSeats[index] = false;
+        _micEnabled = false;
       });
       if (_joined) await _engine.muteLocalAudioStream(true);
     } else if (seats[index] == null && !lockedSeats[index]) {
-      setState(() => seats[index] = myName);
+      setState(() { seats[index] = myName; _micEnabled = true; mutedSeats[index] = false; });
       if (_joined) await _engine.muteLocalAudioStream(false);
     }
   }
@@ -446,7 +460,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
             ),
           ),
           const SizedBox(height: 4),
-          RoomToolsBar(roomId: widget.roomId, isHost: widget.isHost),
+          RoomToolsBar(roomId: widget.roomId, isHost: widget.isHost, micEnabled: _micEnabled, onToggleMic: _toggleRoomMic),
           Expanded(
             child: GridView.builder(
               padding: const EdgeInsets.all(12),
