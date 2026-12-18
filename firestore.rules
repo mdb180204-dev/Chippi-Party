@@ -30,6 +30,65 @@ service cloud.firestore {
         && request.resource.data.isActive == false;
 
       allow delete: if false;
+
+      match /seats/{seatId} {
+        function roomData() {
+          return get(/databases/$(database)/documents/audioRooms/$(roomId)).data;
+        }
+
+        function isHost() {
+          return request.auth != null && roomData().hostUid == request.auth.uid;
+        }
+
+        function validSeatData() {
+          return request.resource.data.keys().hasOnly([
+              'seatIndex', 'occupantUid', 'occupantName',
+              'isMuted', 'isLocked', 'updatedAt'
+            ])
+            && request.resource.data.seatIndex is int
+            && request.resource.data.seatIndex >= 0
+            && request.resource.data.seatIndex < roomData().seatCount
+            && request.resource.data.isMuted is bool
+            && request.resource.data.isLocked is bool;
+        }
+
+        allow read: if request.auth != null;
+
+        allow create: if request.auth != null
+          && roomData().isActive == true
+          && validSeatData()
+          && (
+            (isHost() && request.resource.data.occupantUid == null)
+            ||
+            (request.resource.data.occupantUid == request.auth.uid
+              && request.resource.data.isLocked == false
+              && request.resource.data.isMuted == false)
+          );
+
+        allow update: if request.auth != null
+          && roomData().isActive == true
+          && validSeatData()
+          && (
+            (isHost()
+              && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly([
+                  'seatIndex', 'occupantUid', 'occupantName',
+                  'isMuted', 'isLocked', 'updatedAt'
+                ]))
+            ||
+            (resource.data.occupantUid == request.auth.uid
+              && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly([
+                  'occupantUid', 'occupantName', 'isMuted', 'updatedAt'
+                ])
+              && request.resource.data.occupantUid == null
+              && request.resource.data.occupantName == null
+              && request.resource.data.isMuted == false
+              && request.resource.data.isLocked == resource.data.isLocked)
+          );
+
+        allow delete: if isHost();
+      }
     }
   }
 }
