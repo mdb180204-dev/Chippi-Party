@@ -66,7 +66,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
         return;
       }
 
+      final currentProfile = await _profileRef.get();
+      final currentData = currentProfile.data() ?? <String, dynamic>{};
       await _profileRef.set({
+        'name': (currentData['name'] ?? user.displayName ?? 'Chippi Party User').toString(),
+        'country': (currentData['country'] ?? 'Bangladesh').toString(),
+        'gender': (currentData['gender'] ?? 'Not selected').toString(),
         'imageBase64': base64Encode(bytes),
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
