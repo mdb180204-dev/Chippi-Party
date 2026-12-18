@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -250,10 +252,7 @@ class RoomSeatsScreen extends StatefulWidget {
 class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _seatSubscription;
   int? _mySeatNumber;
-  bool _micEnabled = false;
-  late List<String?> seats;
-  late List<bool> lockedSeats;
-  late List<bool> mutedSeats;
+  final AudioRoomService _roomService = AudioRoomService();
   bool _micEnabled = false;
 
   String get myName =>
@@ -270,9 +269,6 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   @override
   void initState() {
     super.initState();
-    seats = List<String?>.filled(widget.seatCount, null);
-    lockedSeats = List<bool>.filled(widget.seatCount, false);
-    mutedSeats = List<bool>.filled(widget.seatCount, false);
     _watchRoomSeats();
     _connectAgora();
   }
@@ -316,6 +312,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
         _connecting = false;
         _connectionMessage = 'Connected to audio room';
       });
+      await _engine.muteLocalAudioStream(_mySeatNumber == null || !_micEnabled);
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -439,52 +436,6 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
     } catch (_) {}
   }
 
-  Future<void> toggleSeat(int index) async {
-    if (seats[index] == myName) {
-      setState(() {
-        seats[index] = null;
-        mutedSeats[index] = false;
-        _micEnabled = false;
-      });
-      if (_joined) await _engine.muteLocalAudioStream(true);
-    } else if (seats[index] == null && !lockedSeats[index]) {
-      setState(() { seats[index] = myName; _micEnabled = true; mutedSeats[index] = false; });
-      if (_joined) await _engine.muteLocalAudioStream(false);
-    }
-  }
-
-  void toggleLock(int index) {
-    if (!widget.isHost) return;
-    setState(() {
-      lockedSeats[index] = !lockedSeats[index];
-      if (lockedSeats[index]) {
-        if (seats[index] == myName && _joined) {
-          _engine.muteLocalAudioStream(true);
-        }
-        seats[index] = null;
-        mutedSeats[index] = false;
-      }
-    });
-  }
-
-  Future<void> toggleMute(int index) async {
-    if (!widget.isHost || seats[index] == null) return;
-    setState(() => mutedSeats[index] = !mutedSeats[index]);
-    if (seats[index] == myName && _joined) {
-      await _engine.muteLocalAudioStream(mutedSeats[index]);
-    }
-  }
-
-  Future<void> removeUser(int index) async {
-    if (!widget.isHost) return;
-    if (seats[index] == myName && _joined) {
-      await _engine.muteLocalAudioStream(true);
-    }
-    setState(() {
-      seats[index] = null;
-      mutedSeats[index] = false;
-    });
-  }
 
   @override
   void dispose() {
@@ -565,7 +516,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
               stream: _roomService.watchSeats(widget.roomId),
               builder: (context, snapshot) {
                 if (snapshot.hasError) {
-                  return Center(child: Text('Seat data error: \${snapshot.error}', style: const TextStyle(color: Colors.white70)));
+                  return Center(child: Text('Seat data error: ${snapshot.error}', style: const TextStyle(color: Colors.white70)));
                 }
                 final seatMap = <int, Map<String, dynamic>>{};
                 for (final doc in snapshot.data?.docs ?? []) {
