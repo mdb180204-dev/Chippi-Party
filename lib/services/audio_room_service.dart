@@ -76,6 +76,9 @@ class AudioRoomService {
   Future<bool> canKick(String roomId) async =>
       await isRoomOwner(roomId) || await isRoomAdmin(roomId);
 
+  Stream<QuerySnapshot<Map<String, dynamic>>> watchSeats(String roomId) =>
+      seats(roomId).orderBy('seatNumber').snapshots();
+
   Stream<QuerySnapshot<Map<String,dynamic>>> watchAdmins(String roomId) =>
       admins(roomId).orderBy('appointedAt').snapshots();
 
