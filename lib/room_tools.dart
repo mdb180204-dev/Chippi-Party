@@ -180,7 +180,7 @@ class RoomToolsBar extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             const Text(
-              'Gift sending is not active yet. Wallet CC and Diamond balances are currently not stored in Firestore, so no coins will be deducted here.',
+              'Gift catalogue preview only. Sending is disabled until a secure server-side wallet transaction is deployed. No CC will be charged here.',
               textAlign: TextAlign.center, style: TextStyle(color: Colors.orangeAccent, fontSize: 12),
             ),
           ]),
