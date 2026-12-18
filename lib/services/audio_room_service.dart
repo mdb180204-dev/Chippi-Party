@@ -108,6 +108,8 @@ class AudioRoomService {
     final user = _auth.currentUser;
     if (user == null) throw StateError('আগে লগইন করুন।');
     final ref = _seatRef(roomId, seatIndex);
+    final profile = await _firestore.collection('userProfiles').doc(user.uid).get();
+    final savedName = (profile.data()?['name'] as String?)?.trim();
     await _firestore.runTransaction((transaction) async {
       final roomSnapshot = await transaction.get(_rooms.doc(roomId));
       if (!roomSnapshot.exists || roomSnapshot.data()?['isActive'] != true) {
@@ -125,9 +127,7 @@ class AudioRoomService {
       transaction.set(ref, {
         'seatIndex': seatIndex,
         'occupantUid': user.uid,
-        'occupantName': user.displayName?.trim().isNotEmpty == true
-            ? user.displayName!.trim()
-            : 'Chippi User',
+        'occupantName': savedName?.isNotEmpty == true ? savedName : (user.displayName ?? 'Chippi User'),
         'isMuted': false,
         'isLocked': false,
         'updatedAt': FieldValue.serverTimestamp(),
@@ -217,9 +217,9 @@ class AudioRoomService {
 
     final channelName =
         'chippi_${DateTime.now().microsecondsSinceEpoch}_${user.uid.hashCode.abs()}';
-    final hostName = user.displayName?.trim().isNotEmpty == true
-        ? user.displayName!.trim()
-        : 'Chippi User';
+    final profile = await _firestore.collection('userProfiles').doc(user.uid).get();
+    final savedName = (profile.data()?['name'] as String?)?.trim();
+    final hostName = savedName?.isNotEmpty == true ? savedName : (user.displayName?.trim().isNotEmpty == true ? user.displayName!.trim() : 'Chippi User');
 
     final document = await _rooms.add({
       'title': cleanTitle,
