@@ -76,15 +76,28 @@ service cloud.firestore {
                   'isMuted', 'isLocked', 'updatedAt'
                 ]))
             ||
-            (resource.data.occupantUid == request.auth.uid
-              && request.resource.data.diff(resource.data).affectedKeys()
-                .hasOnly([
-                  'occupantUid', 'occupantName', 'isMuted', 'updatedAt'
-                ])
-              && request.resource.data.occupantUid == null
-              && request.resource.data.occupantName == null
-              && request.resource.data.isMuted == false
-              && request.resource.data.isLocked == resource.data.isLocked)
+            (
+              (resource.data.occupantUid == null
+                && resource.data.isLocked == false
+                && request.resource.data.occupantUid == request.auth.uid
+                && request.resource.data.occupantName is string
+                && request.resource.data.isMuted == false
+                && request.resource.data.isLocked == false
+                && request.resource.data.diff(resource.data).affectedKeys()
+                  .hasOnly([
+                    'occupantUid', 'occupantName', 'isMuted', 'updatedAt'
+                  ]))
+              ||
+              (resource.data.occupantUid == request.auth.uid
+                && request.resource.data.diff(resource.data).affectedKeys()
+                  .hasOnly([
+                    'occupantUid', 'occupantName', 'isMuted', 'updatedAt'
+                  ])
+                && request.resource.data.occupantUid == null
+                && request.resource.data.occupantName == null
+                && request.resource.data.isMuted == false
+                && request.resource.data.isLocked == resource.data.isLocked)
+            )
           );
 
         allow delete: if isHost();
