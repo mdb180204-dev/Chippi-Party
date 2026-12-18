@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -399,6 +400,33 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
                   ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        'Room ID: ${widget.roomId}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white70, fontSize: 12),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    IconButton(
+                      tooltip: 'Copy Room ID',
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(Icons.copy, color: Colors.pinkAccent, size: 19),
+                      onPressed: widget.roomId.isEmpty ? null : () async {
+                        await Clipboard.setData(ClipboardData(text: widget.roomId));
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Room ID copied.')),
+                        );
+                      },
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 6),
                 Text(
