@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -478,7 +479,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
           Text(_connectionMessage, textAlign: TextAlign.center, style: TextStyle(color: _joined ? Colors.greenAccent : Colors.orangeAccent)),
           if (_connecting) const Padding(padding: EdgeInsets.all(8), child: CircularProgressIndicator()),
         ])),
-        Expanded(child: StreamBuilder(
+        Expanded(child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
           stream: _service.watchSeats(widget.roomId),
           builder: (context, snapshot) {
             if (snapshot.hasError) return const Center(child: Text('Could not load room seats.'));
