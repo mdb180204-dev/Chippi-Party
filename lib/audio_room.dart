@@ -249,8 +249,9 @@ class RoomSeatsScreen extends StatefulWidget {
   State<RoomSeatsScreen> createState() => _RoomSeatsScreenState();
 }
 
-class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
+class _RoomSeatsScreenState extends State<RoomSeatsScreen> with WidgetsBindingObserver {
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _seatSubscription;
+  Timer? _presenceTimer;
   int? _mySeatNumber;
   final AudioRoomService _roomService = AudioRoomService();
   bool _micEnabled = false;
@@ -269,8 +270,33 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _startRoomPresence();
     _watchRoomSeats();
     _connectAgora();
+  }
+
+  Future<void> _startRoomPresence() async {
+    if (widget.roomId.isEmpty) return;
+    try {
+      await _roomService.joinRoomPresence(widget.roomId);
+      _presenceTimer = Timer.periodic(const Duration(seconds: 45), (_) {
+        _roomService.touchRoomPresence(widget.roomId).catchError((Object error) {
+          debugPrint('Room presence update failed: $error');
+        });
+      });
+    } catch (error) {
+      debugPrint('Could not register room presence: $error');
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && widget.roomId.isNotEmpty) {
+      _roomService.touchRoomPresence(widget.roomId).catchError((Object error) {
+        debugPrint('Room presence resume failed: $error');
+      });
+    }
   }
 
   Future<void> _connectAgora() async {
@@ -439,7 +465,12 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _presenceTimer?.cancel();
     _seatSubscription?.cancel();
+    _roomService.leaveRoomPresence(widget.roomId).catchError((Object error) {
+      debugPrint('Could not clear room presence: $error');
+    });
     _leaveAgora();
     super.dispose();
   }
