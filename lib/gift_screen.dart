@@ -131,6 +131,10 @@ class _GiftScreenState extends State<GiftScreen> {
                   'Receiver Cashback: $cashback CC',
                   style: const TextStyle(color: Colors.greenAccent),
                 ),
+                Text(
+                  'Receiver Diamonds: $diamonds',
+                  style: const TextStyle(color: Colors.lightBlueAccent),
+                ),
                 const SizedBox(height: 12),
                 SizedBox(
                   width: double.infinity,
