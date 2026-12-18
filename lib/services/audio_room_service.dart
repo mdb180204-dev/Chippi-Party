@@ -171,6 +171,15 @@ class AudioRoomService {
     }, SetOptions(merge: true));
   }
 
+  Future<void> setMySeatMuted(String roomId, int seatIndex, bool muted) async {
+    final user = _auth.currentUser;
+    if (user == null) throw StateError('আগে লগইন করুন।');
+    await _seatRef(roomId, seatIndex).update({
+      'isMuted': muted,
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
   Future<void> setSeatMuted(
     String roomId,
     int seatIndex,
@@ -219,7 +228,11 @@ class AudioRoomService {
         'chippi_${DateTime.now().microsecondsSinceEpoch}_${user.uid.hashCode.abs()}';
     final profile = await _firestore.collection('userProfiles').doc(user.uid).get();
     final savedName = (profile.data()?['name'] as String?)?.trim();
-    final hostName = savedName?.isNotEmpty == true ? savedName : (user.displayName?.trim().isNotEmpty == true ? user.displayName!.trim() : 'Chippi User');
+    final String hostName = (savedName != null && savedName.isNotEmpty)
+        ? savedName
+        : ((user.displayName ?? '').trim().isNotEmpty
+            ? user.displayName!.trim()
+            : 'Chippi User');
 
     final document = await _rooms.add({
       'title': cleanTitle,
