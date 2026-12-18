@@ -2,25 +2,10 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 class AudioRoomInfo {
-  final String id;
-  final String title;
-  final String channelName;
-  final String hostUid;
-  final String hostName;
+  final String id, title, channelName, hostUid, hostName;
   final int seatCount;
-
-  const AudioRoomInfo({
-    required this.id,
-    required this.title,
-    required this.channelName,
-    required this.hostUid,
-    required this.hostName,
-    required this.seatCount,
-  });
-
-  factory AudioRoomInfo.fromDocument(
-    QueryDocumentSnapshot<Map<String, dynamic>> document,
-  ) {
+  const AudioRoomInfo({required this.id, required this.title, required this.channelName, required this.hostUid, required this.hostName, required this.seatCount});
+  factory AudioRoomInfo.fromDocument(QueryDocumentSnapshot<Map<String, dynamic>> document) {
     final data = document.data();
     return AudioRoomInfo(
       id: document.id,
@@ -34,75 +19,108 @@ class AudioRoomInfo {
 }
 
 class AudioRoomService {
-  AudioRoomService({
-    FirebaseFirestore? firestore,
-    FirebaseAuth? auth,
-  })  : _firestore = firestore ?? FirebaseFirestore.instance,
+  AudioRoomService({FirebaseFirestore? firestore, FirebaseAuth? auth})
+      : _firestore = firestore ?? FirebaseFirestore.instance,
         _auth = auth ?? FirebaseAuth.instance;
-
   final FirebaseFirestore _firestore;
   final FirebaseAuth _auth;
+  CollectionReference<Map<String, dynamic>> get _rooms => _firestore.collection('audioRooms');
+  DocumentReference<Map<String, dynamic>> room(String id) => _rooms.doc(id);
+  CollectionReference<Map<String, dynamic>> seats(String id) => room(id).collection('seats');
+  CollectionReference<Map<String, dynamic>> messages(String id) => room(id).collection('messages');
+  String get _uid => _auth.currentUser?.uid ?? (throw StateError('Please login first.'));
+  String get _name {
+    final user = _auth.currentUser!;
+    return user.displayName?.trim().isNotEmpty == true ? user.displayName!.trim() : 'Chippi User';
+  }
 
-  CollectionReference<Map<String, dynamic>> get _rooms =>
-      _firestore.collection('audioRooms');
+  Stream<List<AudioRoomInfo>> watchActiveRooms() => _rooms.where('isActive', isEqualTo: true).snapshots().map((s) {
+    final rooms = s.docs.map(AudioRoomInfo.fromDocument).where((r) => r.channelName.isNotEmpty).toList();
+    rooms.sort((a,b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+    return rooms;
+  });
 
-  Stream<List<AudioRoomInfo>> watchActiveRooms() {
-    return _rooms.where('isActive', isEqualTo: true).snapshots().map((snapshot) {
-      final rooms = snapshot.docs
-          .map(AudioRoomInfo.fromDocument)
-          .where((room) => room.channelName.isNotEmpty)
-          .toList();
-      rooms.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
-      return rooms;
+  Future<AudioRoomInfo> createRoom({required String title, required int seatCount}) async {
+    final user = _auth.currentUser;
+    if (user == null) throw StateError('Please login first.');
+    if (![3,5,10,16,20,30].contains(seatCount)) throw ArgumentError('Invalid seat count.');
+    final cleanTitle = title.trim();
+    if (cleanTitle.isEmpty || cleanTitle.length > 40) throw ArgumentError('Enter a room name (up to 40 characters).');
+    final channel = 'chippi_${DateTime.now().microsecondsSinceEpoch}_${user.uid.hashCode.abs()}';
+    final doc = await _rooms.add({
+      'title': cleanTitle, 'channelName': channel, 'hostUid': user.uid,
+      'hostName': user.displayName?.trim().isNotEmpty == true ? user.displayName!.trim() : 'Chippi User',
+      'seatCount': seatCount, 'isActive': true, 'createdAt': FieldValue.serverTimestamp(),
+    });
+    return AudioRoomInfo(id: doc.id, title: cleanTitle, channelName: channel, hostUid: user.uid,
+      hostName: user.displayName?.trim().isNotEmpty == true ? user.displayName!.trim() : 'Chippi User', seatCount: seatCount);
+  }
+
+  Stream<QuerySnapshot<Map<String,dynamic>>> watchSeats(String roomId) =>
+      seats(roomId).orderBy('seatNumber').snapshots();
+  Stream<QuerySnapshot<Map<String,dynamic>>> watchMessages(String roomId) =>
+      messages(roomId).orderBy('createdAt', descending: true).limit(100).snapshots();
+
+  Future<void> joinSeat(String roomId, int seatNumber) async {
+    final ref = seats(roomId).doc('$seatNumber');
+    await _firestore.runTransaction((tx) async {
+      final snap = await tx.get(ref);
+      final data = snap.data();
+      if (data?['locked'] == true) throw StateError('This seat is locked.');
+      if (data?['uid'] != null && data?['uid'] != _uid) throw StateError('This seat is occupied.');
+      tx.set(ref, {'seatNumber': seatNumber, 'uid': _uid, 'name': _name, 'muted': true, 'locked': false, 'joinedAt': FieldValue.serverTimestamp()});
     });
   }
 
-  Future<AudioRoomInfo> createRoom({
-    required String title,
-    required int seatCount,
-  }) async {
-    final user = _auth.currentUser;
-    if (user == null) {
-      throw StateError('রুম তৈরি করতে আগে Google দিয়ে লগইন করুন।');
-    }
-
-    final cleanTitle = title.trim();
-    if (cleanTitle.isEmpty) {
-      throw ArgumentError('রুমের নাম লিখুন।');
-    }
-
-    final channelName =
-        'chippi_${DateTime.now().microsecondsSinceEpoch}_${user.uid.hashCode.abs()}';
-
-    final document = await _rooms.add({
-      'title': cleanTitle,
-      'channelName': channelName,
-      'hostUid': user.uid,
-      'hostName': user.displayName?.trim().isNotEmpty == true
-          ? user.displayName!.trim()
-          : 'Chippi User',
-      'seatCount': seatCount,
-      'isActive': true,
-      'createdAt': FieldValue.serverTimestamp(),
+  Future<void> leaveSeat(String roomId, int seatNumber) async {
+    final ref = seats(roomId).doc('$seatNumber');
+    await _firestore.runTransaction((tx) async {
+      final snap = await tx.get(ref);
+      if (snap.data()?['uid'] == _uid) tx.delete(ref);
     });
+  }
 
-    return AudioRoomInfo(
-      id: document.id,
-      title: cleanTitle,
-      channelName: channelName,
-      hostUid: user.uid,
-      hostName: user.displayName?.trim().isNotEmpty == true
-          ? user.displayName!.trim()
-          : 'Chippi User',
-      seatCount: seatCount,
-    );
+  Future<void> setSeatLocked(String roomId, int seatNumber, bool locked) async {
+    final roomSnap = await room(roomId).get();
+    if (roomSnap.data()?['hostUid'] != _uid) throw StateError('Only the host can manage seats.');
+    final ref = seats(roomId).doc('$seatNumber');
+    if (locked) {
+      await ref.set({'seatNumber': seatNumber, 'uid': null, 'name': '', 'muted': true, 'locked': true});
+    } else {
+      await ref.delete();
+    }
+  }
+
+  Future<void> setSeatMuted(String roomId, int seatNumber, bool muted) async {
+    final roomSnap = await room(roomId).get();
+    if (roomSnap.data()?['hostUid'] != _uid) throw StateError('Only the host can mute members.');
+    await seats(roomId).doc('$seatNumber').update({'muted': muted});
+  }
+
+  Future<void> removeSeatMember(String roomId, int seatNumber) async {
+    final roomSnap = await room(roomId).get();
+    if (roomSnap.data()?['hostUid'] != _uid) throw StateError('Only the host can remove members.');
+    final ref = seats(roomId).doc('$seatNumber');
+    final snap = await ref.get();
+    if (snap.data()?['locked'] == true) {
+      await ref.set({'seatNumber': seatNumber, 'uid': null, 'name': '', 'muted': true, 'locked': true});
+    } else {
+      await ref.delete();
+    }
+  }
+
+  Future<void> sendMessage(String roomId, String message) async {
+    final clean = message.trim();
+    if (clean.isEmpty) return;
+    if (clean.length > 300) throw ArgumentError('Message is too long.');
+    await messages(roomId).add({'uid': _uid, 'name': _name, 'text': clean, 'createdAt': FieldValue.serverTimestamp()});
   }
 
   Future<void> closeRoom(String roomId) async {
     if (roomId.isEmpty) return;
-    await _rooms.doc(roomId).update({
-      'isActive': false,
-      'closedAt': FieldValue.serverTimestamp(),
-    });
+    final doc = room(roomId);
+    final snap = await doc.get();
+    if (snap.data()?['hostUid'] != _uid) throw StateError('Only the host can close this room.');
+    await doc.update({'isActive': false, 'closedAt': FieldValue.serverTimestamp()});
   }
 }
