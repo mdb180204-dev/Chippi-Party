@@ -21,6 +21,15 @@ service cloud.firestore {
         && get(roomPath(roomId)).data.hostUid == request.auth.uid;
     }
 
+    function isRoomAdmin(roomId) {
+      return isActiveRoom(roomId)
+        && exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(request.auth.uid));
+    }
+
+    function isRoomModerator(roomId) {
+      return isRoomHost(roomId) || isRoomAdmin(roomId);
+    }
+
     match /users/{userId} {
       allow read: if signedIn() && request.auth.uid == userId;
 
@@ -116,10 +125,15 @@ service cloud.firestore {
               && request.resource.data.diff(resource.data).affectedKeys()
                 .hasOnly(['uid', 'name', 'muted', 'locked', 'seatNumber'])
               && request.resource.data.seatNumber == resource.data.seatNumber)
+            ||
+            (isRoomAdmin(roomId)
+              && request.resource.data.uid == resource.data.uid
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['muted'])
+              && request.resource.data.muted is bool)
           );
 
         allow delete: if signedIn()
-          && (isRoomHost(roomId) || resource.data.uid == request.auth.uid);
+          && (isRoomModerator(roomId) || resource.data.uid == request.auth.uid);
       }
 
       match /participants/{participantId} {
@@ -147,7 +161,7 @@ service cloud.firestore {
           && request.resource.data.lastSeen is timestamp;
 
         allow delete: if signedIn()
-          && (participantId == request.auth.uid || isRoomHost(roomId));
+          && (participantId == request.auth.uid || isRoomModerator(roomId));
       }
 
       // Only the room owner/host can grant or revoke room-admin status.
@@ -165,6 +179,33 @@ service cloud.firestore {
           && request.resource.data.assignedAt == request.time;
         allow update: if false;
         allow delete: if isRoomHost(roomId);
+      }
+
+      // Room Admins can invite a specific member to an available seat.
+      match /seatInvites/{inviteId} {
+        allow read: if signedIn()
+          && (resource.data.targetUid == request.auth.uid || isRoomModerator(roomId));
+        allow create: if isRoomModerator(roomId)
+          && request.resource.data.keys().hasOnly([
+            'targetUid', 'targetName', 'seatNumber', 'status', 'invitedBy', 'createdAt'
+          ])
+          && request.resource.data.targetUid is string
+          && request.resource.data.targetUid != request.auth.uid
+          && request.resource.data.targetName is string
+          && request.resource.data.targetName.size() > 0
+          && request.resource.data.targetName.size() <= 40
+          && request.resource.data.seatNumber is int
+          && request.resource.data.seatNumber >= 1
+          && request.resource.data.seatNumber <= get(roomPath(roomId)).data.seatCount
+          && request.resource.data.status == 'pending'
+          && request.resource.data.invitedBy == request.auth.uid
+          && request.resource.data.createdAt == request.time;
+        allow update: if signedIn()
+          && resource.data.targetUid == request.auth.uid
+          && resource.data.status == 'pending'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+          && request.resource.data.status in ['accepted', 'declined'];
+        allow delete: if isRoomModerator(roomId);
       }
 
       match /messages/{messageId} {
