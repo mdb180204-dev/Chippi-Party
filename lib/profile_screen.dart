@@ -28,14 +28,14 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen>{
  Future<void> saveProfile()async{
   if(!form.currentState!.validate())return;
   if((photo==null&&((await ProfileService().ref(FirebaseAuth.instance.currentUser!.uid).get()).data()?['photoUrl']==null))||country==null||gender==null||dob==null){setState(()=>error='ছবি, দেশ, জন্মতারিখ ও Gender নির্বাচন করুন।');return;}
-  final u=FirebaseAuth.instance.currentUser!;setState(()=>{saving=true,error=null});
+  final u=FirebaseAuth.instance.currentUser!;setState(() { saving = true; error = null; });
   try{
    final service=ProfileService();String? url;
    if(photo!=null)url=await service.uploadPhoto(u,photo!);
    else url=(await service.ref(u.uid).get()).data()?['photoUrl'] as String?;
    await service.save(user:u,name:name.text,photoUrl:url!,country:country!,dob:dob!,gender:gender!,description:description.text);
    if(mounted)Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder:(_)=>const app.MainNavigation()),(_)=>false);
-  }catch(e){if(mounted)setState(()=>{error='সেভ হয়নি: $e',saving=false});}
+  }catch(e){if(mounted)setState(() { error = 'সেভ হয়নি: $e'; saving = false; });}
  }
  @override Widget build(BuildContext context){
   if(!loaded)return const Scaffold(body:Center(child:CircularProgressIndicator()));
