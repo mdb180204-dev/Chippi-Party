@@ -82,6 +82,20 @@ class AudioRoomService {
   Stream<QuerySnapshot<Map<String,dynamic>>> watchKicks(String roomId) =>
       kicks(roomId).orderBy('createdAt', descending: true).snapshots();
 
+  Stream<DocumentSnapshot<Map<String, dynamic>>> watchMyKick(String roomId) =>
+      kicks(roomId).doc(_uid).snapshots();
+
+  Future<void> ensureNotKicked(String roomId) async {
+    final snap = await kicks(roomId).doc(_uid).get();
+    if (!snap.exists) return;
+    final data = snap.data()!;
+    final permanent = data['permanent'] == true;
+    final expiry = data['expiresAt'];
+    final active = permanent || (expiry is Timestamp && expiry.toDate().isAfter(DateTime.now()));
+    if (active) throw StateError('You are kicked from this room.');
+    await snap.reference.delete();
+  }
+
   Future<void> appointAdmin(String roomId, {required String userId, required String name}) async {
     if (!await isRoomOwner(roomId)) throw StateError('Only the Room Owner can appoint Admins.');
     if (userId == _uid) throw StateError('Room Owner does not need Admin permission.');
