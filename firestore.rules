@@ -5,7 +5,84 @@ service cloud.firestore {
    allow read: if request.auth != null;
    allow create, update: if request.auth != null && request.auth.uid == userId
     && request.resource.data.uid == userId
-    && request.resource.data.keys().hasOnly(['uid','name','photoUrl','country','dateOfBirth','age','gender','description','createdAt','updatedAt'])
+    && request.resource.data.chippiId is string
+    && request.resource.data.chippiId.matches('^[0-9]{7}    && request.resource.data.keys().hasOnly(['uid','chippiId','name','photoUrl','country','dateOfBirth','age','gender','description','createdAt','updatedAt'])
+    && request.resource.data.name is string && request.resource.data.name.size()>0 && request.resource.data.name.size()<=30
+    && request.resource.data.photoUrl is string && request.resource.data.country is string
+    && request.resource.data.dateOfBirth is timestamp && request.resource.data.age is int
+    && request.resource.data.gender in ['Male','Female']
+    && request.resource.data.description is string && request.resource.data.description.size()>0 && request.resource.data.description.size()<=160;
+   allow delete: if false;
+  }
+  match /chippiIds/{chippiId} {
+   allow read: if request.auth != null;
+   allow create: if request.auth != null
+    && chippiId.matches('^[0-9]{7}
+   allow read: if request.auth != null;
+   allow create: if request.auth != null && request.resource.data.keys().hasOnly(['title','channelName','hostUid','hostName','seatCount','isActive','createdAt']) && request.resource.data.hostUid == request.auth.uid && request.resource.data.title is string && request.resource.data.title.size()>0 && request.resource.data.title.size()<=40 && request.resource.data.channelName is string && request.resource.data.seatCount in [3,5,10,16,20,30] && request.resource.data.isActive==true;
+   allow update: if request.auth != null && resource.data.hostUid==request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isActive','closedAt']) && request.resource.data.isActive==false;
+   allow delete: if false;
+   match /seats/{seatId} {
+    function roomData(){return get(/databases/$(database)/documents/audioRooms/$(roomId)).data;}
+    function isHost(){return request.auth!=null&&roomData().hostUid==request.auth.uid;}
+    function validSeatData(){return request.resource.data.keys().hasOnly(['seatIndex','occupantUid','occupantName','isMuted','isLocked','updatedAt'])&&request.resource.data.seatIndex is int&&request.resource.data.seatIndex>=0&&request.resource.data.seatIndex<roomData().seatCount&&request.resource.data.isMuted is bool&&request.resource.data.isLocked is bool;}
+    allow read: if request.auth!=null;
+    allow create: if request.auth!=null&&roomData().isActive==true&&validSeatData()&&((isHost()&&request.resource.data.occupantUid==null)||(request.resource.data.occupantUid==request.auth.uid&&request.resource.data.isLocked==false&&request.resource.data.isMuted==false));
+    allow update: if request.auth!=null&&roomData().isActive==true&&validSeatData()&&((isHost()&&request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seatIndex','occupantUid','occupantName','isMuted','isLocked','updatedAt']))||((resource.data.occupantUid==null&&resource.data.isLocked==false&&request.resource.data.occupantUid==request.auth.uid&&request.resource.data.occupantName is string&&request.resource.data.isMuted==false&&request.resource.data.isLocked==false&&request.resource.data.diff(resource.data).affectedKeys().hasOnly(['occupantUid','occupantName','isMuted','updatedAt']))||(resource.data.occupantUid==request.auth.uid&&request.resource.data.diff(resource.data).affectedKeys().hasOnly(['occupantUid','occupantName','isMuted','updatedAt'])&&request.resource.data.occupantUid==null&&request.resource.data.occupantName==null&&request.resource.data.isMuted==false&&request.resource.data.isLocked==resource.data.isLocked)||(resource.data.occupantUid==request.auth.uid&&request.resource.data.occupantUid==request.auth.uid&&request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isMuted','updatedAt']))));
+    allow delete: if isHost();
+   }
+  }
+ }
+})
+    && getAfter(/databases/$(database)/documents/chippiIds/$(request.resource.data.chippiId)).data.uid == userId
+    && request.resource.data.keys().hasOnly(['uid','chippiId','name','photoUrl','country','dateOfBirth','age','gender','description','createdAt','updatedAt'])
+    && request.resource.data.name is string && request.resource.data.name.size()>0 && request.resource.data.name.size()<=30
+    && request.resource.data.photoUrl is string && request.resource.data.country is string
+    && request.resource.data.dateOfBirth is timestamp && request.resource.data.age is int
+    && request.resource.data.gender in ['Male','Female']
+    && request.resource.data.description is string && request.resource.data.description.size()>0 && request.resource.data.description.size()<=160;
+   allow delete: if false;
+  }
+  match /audioRooms/{roomId} {
+   allow read: if request.auth != null;
+   allow create: if request.auth != null && request.resource.data.keys().hasOnly(['title','channelName','hostUid','hostName','seatCount','isActive','createdAt']) && request.resource.data.hostUid == request.auth.uid && request.resource.data.title is string && request.resource.data.title.size()>0 && request.resource.data.title.size()<=40 && request.resource.data.channelName is string && request.resource.data.seatCount in [3,5,10,16,20,30] && request.resource.data.isActive==true;
+   allow update: if request.auth != null && resource.data.hostUid==request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isActive','closedAt']) && request.resource.data.isActive==false;
+   allow delete: if false;
+   match /seats/{seatId} {
+    function roomData(){return get(/databases/$(database)/documents/audioRooms/$(roomId)).data;}
+    function isHost(){return request.auth!=null&&roomData().hostUid==request.auth.uid;}
+    function validSeatData(){return request.resource.data.keys().hasOnly(['seatIndex','occupantUid','occupantName','isMuted','isLocked','updatedAt'])&&request.resource.data.seatIndex is int&&request.resource.data.seatIndex>=0&&request.resource.data.seatIndex<roomData().seatCount&&request.resource.data.isMuted is bool&&request.resource.data.isLocked is bool;}
+    allow read: if request.auth!=null;
+    allow create: if request.auth!=null&&roomData().isActive==true&&validSeatData()&&((isHost()&&request.resource.data.occupantUid==null)||(request.resource.data.occupantUid==request.auth.uid&&request.resource.data.isLocked==false&&request.resource.data.isMuted==false));
+    allow update: if request.auth!=null&&roomData().isActive==true&&validSeatData()&&((isHost()&&request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seatIndex','occupantUid','occupantName','isMuted','isLocked','updatedAt']))||((resource.data.occupantUid==null&&resource.data.isLocked==false&&request.resource.data.occupantUid==request.auth.uid&&request.resource.data.occupantName is string&&request.resource.data.isMuted==false&&request.resource.data.isLocked==false&&request.resource.data.diff(resource.data).affectedKeys().hasOnly(['occupantUid','occupantName','isMuted','updatedAt']))||(resource.data.occupantUid==request.auth.uid&&request.resource.data.diff(resource.data).affectedKeys().hasOnly(['occupantUid','occupantName','isMuted','updatedAt'])&&request.resource.data.occupantUid==null&&request.resource.data.occupantName==null&&request.resource.data.isMuted==false&&request.resource.data.isLocked==resource.data.isLocked)));
+    allow delete: if isHost();
+   }
+  }
+ }
+})
+    && request.resource.data.keys().hasOnly(['uid','createdAt'])
+    && request.resource.data.uid == request.auth.uid;
+   allow update, delete: if false;
+  }
+  match /audioRooms/{roomId} {
+   allow read: if request.auth != null;
+   allow create: if request.auth != null && request.resource.data.keys().hasOnly(['title','channelName','hostUid','hostName','seatCount','isActive','createdAt']) && request.resource.data.hostUid == request.auth.uid && request.resource.data.title is string && request.resource.data.title.size()>0 && request.resource.data.title.size()<=40 && request.resource.data.channelName is string && request.resource.data.seatCount in [3,5,10,16,20,30] && request.resource.data.isActive==true;
+   allow update: if request.auth != null && resource.data.hostUid==request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isActive','closedAt']) && request.resource.data.isActive==false;
+   allow delete: if false;
+   match /seats/{seatId} {
+    function roomData(){return get(/databases/$(database)/documents/audioRooms/$(roomId)).data;}
+    function isHost(){return request.auth!=null&&roomData().hostUid==request.auth.uid;}
+    function validSeatData(){return request.resource.data.keys().hasOnly(['seatIndex','occupantUid','occupantName','isMuted','isLocked','updatedAt'])&&request.resource.data.seatIndex is int&&request.resource.data.seatIndex>=0&&request.resource.data.seatIndex<roomData().seatCount&&request.resource.data.isMuted is bool&&request.resource.data.isLocked is bool;}
+    allow read: if request.auth!=null;
+    allow create: if request.auth!=null&&roomData().isActive==true&&validSeatData()&&((isHost()&&request.resource.data.occupantUid==null)||(request.resource.data.occupantUid==request.auth.uid&&request.resource.data.isLocked==false&&request.resource.data.isMuted==false));
+    allow update: if request.auth!=null&&roomData().isActive==true&&validSeatData()&&((isHost()&&request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seatIndex','occupantUid','occupantName','isMuted','isLocked','updatedAt']))||((resource.data.occupantUid==null&&resource.data.isLocked==false&&request.resource.data.occupantUid==request.auth.uid&&request.resource.data.occupantName is string&&request.resource.data.isMuted==false&&request.resource.data.isLocked==false&&request.resource.data.diff(resource.data).affectedKeys().hasOnly(['occupantUid','occupantName','isMuted','updatedAt']))||(resource.data.occupantUid==request.auth.uid&&request.resource.data.diff(resource.data).affectedKeys().hasOnly(['occupantUid','occupantName','isMuted','updatedAt'])&&request.resource.data.occupantUid==null&&request.resource.data.occupantName==null&&request.resource.data.isMuted==false&&request.resource.data.isLocked==resource.data.isLocked)));
+    allow delete: if isHost();
+   }
+  }
+ }
+})
+    && getAfter(/databases/$(database)/documents/chippiIds/$(request.resource.data.chippiId)).data.uid == userId
+    && request.resource.data.keys().hasOnly(['uid','chippiId','name','photoUrl','country','dateOfBirth','age','gender','description','createdAt','updatedAt'])
     && request.resource.data.name is string && request.resource.data.name.size()>0 && request.resource.data.name.size()<=30
     && request.resource.data.photoUrl is string && request.resource.data.country is string
     && request.resource.data.dateOfBirth is timestamp && request.resource.data.age is int
