@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -247,6 +248,9 @@ class RoomSeatsScreen extends StatefulWidget {
 }
 
 class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _seatSubscription;
+  int? _mySeatNumber;
+  bool _micEnabled = false;
   late List<String?> seats;
   late List<bool> lockedSeats;
   late List<bool> mutedSeats;
@@ -269,6 +273,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
     seats = List<String?>.filled(widget.seatCount, null);
     lockedSeats = List<bool>.filled(widget.seatCount, false);
     mutedSeats = List<bool>.filled(widget.seatCount, false);
+    _watchRoomSeats();
     _connectAgora();
   }
 
@@ -320,16 +325,109 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
     }
   }
 
+  void _watchRoomSeats() {
+    if (widget.roomId.isEmpty) return;
+    _seatSubscription = _roomService.watchSeats(widget.roomId).listen((snapshot) async {
+      final uid = FirebaseAuth.instance.currentUser?.uid;
+      int? mySeat;
+      bool muted = true;
+      for (final doc in snapshot.docs) {
+        final data = doc.data();
+        if (data['uid'] == uid) {
+          mySeat = (data['seatNumber'] as num?)?.toInt();
+          muted = data['muted'] != false;
+          break;
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _mySeatNumber = mySeat;
+        _micEnabled = mySeat != null && !muted;
+      });
+      if (_engineInitialized && _joined) {
+        await _engine.muteLocalAudioStream(mySeat == null || muted);
+      }
+    }, onError: (Object error) {
+      if (mounted) {
+        setState(() => _connectionMessage = 'Seat sync failed: $error');
+      }
+    });
+  }
+
   Future<void> _toggleRoomMic() async {
-    final index = seats.indexOf(myName);
-    if (index < 0) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('আগে একটি মাইক্রোফোন সিটে Join করুন।')));
+    final seat = _mySeatNumber;
+    if (seat == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('আগে একটি মাইক্রোফোন সিটে Join করুন।')),
+      );
       return;
     }
     final nextMuted = _micEnabled;
-    if (_joined) await _engine.muteLocalAudioStream(nextMuted);
-    if (!mounted) return;
-    setState(() { _micEnabled = !nextMuted; mutedSeats[index] = nextMuted; });
+    try {
+      await _roomService.setOwnSeatMuted(widget.roomId, seat, nextMuted);
+      if (_engineInitialized && _joined) {
+        await _engine.muteLocalAudioStream(nextMuted);
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Mic control failed: $error')),
+        );
+      }
+    }
+  }
+
+  Future<void> _toggleSeat(int seatNumber, Map<String, dynamic>? data) async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
+    try {
+      if (data?['uid'] == uid) {
+        await _roomService.leaveSeat(widget.roomId, seatNumber);
+      } else if (data == null || data['uid'] == null) {
+        await _roomService.joinSeat(widget.roomId, seatNumber);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('এই সিটটি অন্য সদস্য ব্যবহার করছেন।')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$error')),
+        );
+      }
+    }
+  }
+
+  Future<void> _hostSeatAction(String action, int seatNumber) async {
+    if (!widget.isHost) return;
+    try {
+      if (action == 'lock') {
+        final doc = _roomService.seats(widget.roomId).doc('$seatNumber');
+        final snap = await doc.get();
+        await _roomService.setSeatLocked(
+          widget.roomId,
+          seatNumber,
+          snap.data()?['locked'] != true,
+        );
+      } else if (action == 'mute') {
+        final doc = _roomService.seats(widget.roomId).doc('$seatNumber');
+        final snap = await doc.get();
+        await _roomService.setSeatMuted(
+          widget.roomId,
+          seatNumber,
+          snap.data()?['muted'] != true,
+        );
+      } else if (action == 'remove') {
+        await _roomService.removeSeatMember(widget.roomId, seatNumber);
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Host control failed: $error')),
+        );
+      }
+    }
   }
 
   Future<void> _leaveAgora() async {
@@ -390,6 +488,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
 
   @override
   void dispose() {
+    _seatSubscription?.cancel();
     _leaveAgora();
     super.dispose();
   }
