@@ -24,7 +24,7 @@ class _RoomScreenState extends State<RoomScreen> {
         children: [
           const SizedBox(height: 15),
           const Text(
-            'মাইক সিট নির্বাচন করুন',
+            'Select microphone seats',
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 12),
@@ -33,7 +33,7 @@ class _RoomScreenState extends State<RoomScreen> {
             spacing: 8,
             children: seatOptions.map((count) {
               return ChoiceChip(
-                label: Text('$count সিট'),
+                label: Text('$count Seats'),
                 selected: selectedSeatCount == count,
                 onSelected: (_) {
                   setState(() {
@@ -44,7 +44,7 @@ class _RoomScreenState extends State<RoomScreen> {
             }).toList(),
           ),
           const SizedBox(height: 12),
-          Text('রুমে $selectedSeatCountটি মাইক সিট থাকবে'),
+          Text('This room will have $selectedSeatCount microphone seats'),
           const SizedBox(height: 10),
           Expanded(
             child: GridView.builder(
@@ -66,7 +66,7 @@ class _RoomScreenState extends State<RoomScreen> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       const Icon(Icons.person_outline, size: 28),
-                      Text('সিট ${index + 1}'),
+                      Text('Seat ${index + 1}'),
                       const Icon(Icons.mic_none, size: 18),
                     ],
                   ),
