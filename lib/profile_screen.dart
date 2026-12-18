@@ -1,6 +1,9 @@
+import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:image_cropper/image_cropper.dart';
+import 'package:image_picker/image_picker.dart';
 import 'services/auth_service.dart';
 import 'wallet_screen.dart';
 
@@ -21,6 +24,65 @@ class _ProfileScreenState extends State<ProfileScreen> {
   DocumentReference<Map<String, dynamic>> get _profileRef {
     final uid = FirebaseAuth.instance.currentUser!.uid;
     return _db.collection('users').doc(uid);
+  }
+
+  Future<void> _changePhoto() async {
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 82,
+        maxWidth: 1000,
+        maxHeight: 1000,
+      );
+      if (picked == null) return;
+
+      final cropped = await ImageCropper().cropImage(
+        sourcePath: picked.path,
+        aspectRatio: const CropAspectRatio(ratioX: 1, ratioY: 1),
+        compressFormat: ImageCompressFormat.jpg,
+        compressQuality: 78,
+        maxWidth: 720,
+        maxHeight: 720,
+        uiSettings: [
+          AndroidUiSettings(
+            toolbarTitle: 'Adjust Profile Photo',
+            toolbarColor: _panel,
+            toolbarWidgetColor: Colors.white,
+            activeControlsWidgetColor: _pink,
+            initAspectRatio: CropAspectRatioPreset.square,
+            lockAspectRatio: true,
+          ),
+        ],
+      );
+      if (cropped == null) return;
+
+      final bytes = await cropped.readAsBytes();
+      if (bytes.length > 450000) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('ছবিটি 450 KB-এর বেশি। ছোট ছবি বেছে আবার চেষ্টা করুন।')),
+          );
+        }
+        return;
+      }
+
+      await _profileRef.set({
+        'imageBase64': base64Encode(bytes),
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Profile photo updated successfully.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Photo update failed: $e')),
+        );
+      }
+    }
   }
 
   Future<void> _editProfile(Map<String, dynamic> data) async {
@@ -157,7 +219,38 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   borderRadius: BorderRadius.circular(22),
                 ),
                 child: Column(children: [
-                  CircleAvatar(radius: 48, backgroundColor: _card, backgroundImage: user.photoURL != null ? NetworkImage(user.photoURL!) : null, child: user.photoURL == null ? const Icon(Icons.person, size: 52, color: Colors.white) : null),
+                  Stack(
+                    alignment: Alignment.bottomRight,
+                    children: [
+                      CircleAvatar(
+                        radius: 48,
+                        backgroundColor: _card,
+                        backgroundImage: data['imageBase64'] is String
+                            ? null
+                            : (user.photoURL != null ? NetworkImage(user.photoURL!) : null),
+                        child: data['imageBase64'] is String
+                            ? ClipOval(
+                                child: Image.memory(
+                                  base64Decode(data['imageBase64'] as String),
+                                  width: 96,
+                                  height: 96,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, __, ___) => const Icon(Icons.person, size: 52),
+                                ),
+                              )
+                            : (user.photoURL == null ? const Icon(Icons.person, size: 52, color: Colors.white) : null),
+                      ),
+                      Material(
+                        color: _pink,
+                        shape: const CircleBorder(),
+                        child: IconButton(
+                          tooltip: 'Change profile photo',
+                          onPressed: _changePhoto,
+                          icon: const Icon(Icons.camera_alt, size: 18, color: Colors.white),
+                        ),
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: 12),
                   Text(name, style: const TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 5),
