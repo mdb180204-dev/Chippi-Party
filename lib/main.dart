@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'audio_room.dart';
 import 'gift_screen.dart';
 import 'wallet_screen.dart';
+import 'profile_screen.dart';
 import 'services/auth_service.dart';
 import 'services/audio_room_service.dart';
 
@@ -523,53 +524,3 @@ class MessagesScreen extends StatelessWidget {
   }
 }
 
-class ProfileScreen extends StatelessWidget {
-  const ProfileScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final user = FirebaseAuth.instance.currentUser;
-
-    return Scaffold(
-      appBar: AppBar(title: const Text('My Profile')),
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            CircleAvatar(
-              radius: 45,
-              backgroundImage: user?.photoURL != null
-                  ? NetworkImage(user!.photoURL!)
-                  : null,
-              child: user?.photoURL == null
-                  ? const Icon(Icons.person, size: 50)
-                  : null,
-            ),
-            const SizedBox(height: 15),
-            Text(
-              user?.displayName ?? 'Chippi Party User',
-              style: const TextStyle(fontSize: 20),
-            ),
-            Text(user?.email ?? ''),
-            const SizedBox(height: 25),
-            ElevatedButton.icon(
-              icon: const Icon(Icons.logout),
-              label: const Text('Sign Out'),
-              onPressed: () async {
-                try {
-                  await AuthService().signOut();
-                } catch (e) {
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Sign out failed: $e')),
-                    );
-                  }
-                }
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
