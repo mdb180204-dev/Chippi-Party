@@ -72,44 +72,60 @@ class RoomToolsBar extends StatelessWidget {
                           subtitle: const Text('In this room', style: TextStyle(color: Colors.greenAccent)),
                           trailing: isMe
                               ? const Text('You', style: TextStyle(color: Colors.pinkAccent))
-                              : isHost
-                                  ? StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                                      stream: service.watchAdmins(roomId),
-                                      builder: (context, adminSnapshot) {
-                                        final isAdmin = adminSnapshot.data?.docs
-                                                .any((admin) => admin.id == data['uid']) ??
-                                            false;
-                                        return IconButton(
-                                          tooltip: isAdmin ? 'Remove room admin' : 'Make room admin',
-                                          icon: Icon(
-                                            isAdmin ? Icons.admin_panel_settings : Icons.admin_panel_settings_outlined,
-                                            color: isAdmin ? Colors.amber : Colors.white70,
-                                          ),
-                                          onPressed: adminSnapshot.hasError
-                                              ? null
-                                              : () async {
-                                                  try {
-                                                    if (isAdmin) {
-                                                      await service.removeRoomAdmin(roomId, data['uid'] as String);
-                                                    } else {
-                                                      await service.assignRoomAdmin(
-                                                        roomId,
-                                                        data['uid'] as String,
-                                                        data['name'] as String? ?? 'Chippi User',
-                                                      );
-                                                    }
-                                                  } catch (error) {
-                                                    if (context.mounted) {
-                                                      ScaffoldMessenger.of(context).showSnackBar(
-                                                        SnackBar(content: Text('Admin update failed: $error')),
-                                                      );
-                                                    }
-                                                  }
-                                                },
-                                        );
+                              : StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                                  stream: service.watchAdmins(roomId),
+                                  builder: (context, adminSnapshot) {
+                                    final admins = adminSnapshot.data?.docs ?? [];
+                                    final viewerUid = FirebaseAuth.instance.currentUser?.uid;
+                                    final targetUid = data['uid'] as String? ?? '';
+                                    final viewerIsAdmin = admins.any((a) => a.id == viewerUid);
+                                    final targetIsAdmin = admins.any((a) => a.id == targetUid);
+                                    final canModerate = isHost || viewerIsAdmin;
+                                    if (!canModerate || targetUid.isEmpty) return null;
+                                    return PopupMenuButton<String>(
+                                      icon: const Icon(Icons.more_vert, color: Colors.white70),
+                                      color: const Color(0xFF382451),
+                                      onSelected: (action) async {
+                                        if (action == 'make_admin' || action == 'remove_admin') {
+                                          try {
+                                            if (action == 'make_admin') {
+                                              await service.assignRoomAdmin(
+                                                roomId, targetUid,
+                                                data['name'] as String? ?? 'Chippi User',
+                                              );
+                                            } else {
+                                              await service.removeRoomAdmin(roomId, targetUid);
+                                            }
+                                            if (context.mounted) _message(context, 'Room admin list updated.');
+                                          } catch (error) {
+                                            if (context.mounted) _message(context, 'Admin update failed: $error');
+                                          }
+                                        } else {
+                                          await _moderateMember(
+                                            context, targetUid,
+                                            data['name'] as String? ?? 'Chippi User',
+                                            action,
+                                          );
+                                        }
                                       },
-                                    )
-                                  : null,
+                                      itemBuilder: (context) => [
+                                        if (isHost)
+                                          PopupMenuItem(
+                                            value: targetIsAdmin ? 'remove_admin' : 'make_admin',
+                                            child: Text(targetIsAdmin ? 'Remove Admin' : 'Make Admin'),
+                                          ),
+                                        if (!targetIsAdmin && !isHost || !targetIsAdmin && viewerIsAdmin)
+                                          const PopupMenuItem(value: 'mute', child: Text('Mute')),
+                                        if (!targetIsAdmin && (!isHost || viewerIsAdmin))
+                                          const PopupMenuItem(value: 'unmute', child: Text('Unmute')),
+                                        if (!targetIsAdmin)
+                                          const PopupMenuItem(value: 'invite', child: Text('Invite to seat')),
+                                        if (!targetIsAdmin)
+                                          const PopupMenuItem(value: 'kick', child: Text('Kick from room')),
+                                      ],
+                                    );
+                                  },
+                                ),
                         );
                       }).toList(),
                     );
@@ -121,6 +137,68 @@ class RoomToolsBar extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _inviteToSeat(BuildContext context, String uid, String name) async {
+    final controller = TextEditingController();
+    final seatNumber = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: const Color(0xFF24143B),
+        title: const Text('Invite to seat', style: TextStyle(color: Colors.white)),
+        content: TextField(
+          controller: controller,
+          keyboardType: TextInputType.number,
+          style: const TextStyle(color: Colors.white),
+          decoration: const InputDecoration(
+            labelText: 'Seat number',
+            labelStyle: TextStyle(color: Colors.white70),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () {
+              final value = int.tryParse(controller.text.trim());
+              if (value != null) Navigator.pop(dialogContext, value);
+            },
+            child: const Text('Invite'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (seatNumber == null) return;
+    try {
+      await service.inviteMemberToSeat(roomId, uid, name, seatNumber);
+      if (context.mounted) _message(context, 'Seat invitation sent.');
+    } catch (error) {
+      if (context.mounted) _message(context, 'Invitation failed: $error');
+    }
+  }
+
+  Future<void> _moderateMember(
+    BuildContext context, String uid, String name, String action,
+  ) async {
+    try {
+      if (action == 'kick') {
+        await service.kickMember(roomId, uid);
+        if (context.mounted) _message(context, 'Member removed from the room.');
+      } else if (action == 'invite') {
+        await _inviteToSeat(context, uid, name);
+      } else if (action == 'mute' || action == 'unmute') {
+        final seats = await service.seats(roomId).where('uid', isEqualTo: uid).get();
+        if (seats.docs.isEmpty) throw StateError('This member is not seated.');
+        final seatNumber = (seats.docs.first.data()['seatNumber'] as num).toInt();
+        await service.setModeratedSeatMuted(roomId, seatNumber, action == 'mute');
+        if (context.mounted) _message(context, action == 'mute' ? 'Member muted.' : 'Member unmuted.');
+      }
+    } catch (error) {
+      if (context.mounted) _message(context, 'Action failed: $error');
+    }
   }
 
   void _chat(BuildContext context) {
