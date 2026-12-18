@@ -28,6 +28,38 @@ class AudioRoomService {
   DocumentReference<Map<String, dynamic>> room(String id) => _rooms.doc(id);
   CollectionReference<Map<String, dynamic>> seats(String id) => room(id).collection('seats');
   CollectionReference<Map<String, dynamic>> messages(String id) => room(id).collection('messages');
+  CollectionReference<Map<String, dynamic>> participants(String id) => room(id).collection('participants');
+
+  Stream<QuerySnapshot<Map<String, dynamic>>> watchParticipants(String roomId) =>
+      participants(roomId).orderBy('name').snapshots();
+
+  Future<void> joinRoomPresence(String roomId) async {
+    final uid = _uid;
+    final ref = participants(roomId).doc(uid);
+    final existing = await ref.get();
+    final now = FieldValue.serverTimestamp();
+    if (existing.exists) {
+      await ref.update({'name': _name, 'lastSeen': now});
+    } else {
+      await ref.set({'uid': uid, 'name': _name, 'joinedAt': now, 'lastSeen': now});
+    }
+  }
+
+  Future<void> touchRoomPresence(String roomId) async {
+    final uid = _uid;
+    final ref = participants(roomId).doc(uid);
+    final existing = await ref.get();
+    if (!existing.exists) {
+      await joinRoomPresence(roomId);
+      return;
+    }
+    await ref.update({'lastSeen': FieldValue.serverTimestamp()});
+  }
+
+  Future<void> leaveRoomPresence(String roomId) async {
+    if (roomId.isEmpty || _auth.currentUser == null) return;
+    await participants(roomId).doc(_uid).delete();
+  }
   String get _uid => _auth.currentUser?.uid ?? (throw StateError('Please login first.'));
   String get _name {
     final user = _auth.currentUser!;
