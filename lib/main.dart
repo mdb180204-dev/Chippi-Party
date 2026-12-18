@@ -385,12 +385,12 @@ class SearchScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Search')),
+      appBar: AppBar(title: const Text('Discover')),
       body: const Padding(
         padding: EdgeInsets.all(16),
         child: TextField(
           decoration: InputDecoration(
-            hintText: 'Search users and rooms',
+            hintText: 'Discover audio rooms and people',
             prefixIcon: Icon(Icons.search),
             border: OutlineInputBorder(),
           ),
