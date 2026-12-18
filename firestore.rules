@@ -30,6 +30,11 @@ service cloud.firestore {
       return isRoomHost(roomId) || isRoomAdmin(roomId);
     }
 
+    function isProtectedRoomUser(roomId, uid) {
+      return get(roomPath(roomId)).data.hostUid == uid
+        || exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(uid));
+    }
+
     match /users/{userId} {
       allow read: if signedIn() && request.auth.uid == userId;
 
@@ -127,13 +132,19 @@ service cloud.firestore {
               && request.resource.data.seatNumber == resource.data.seatNumber)
             ||
             (isRoomAdmin(roomId)
+              && resource.data.uid != null
+              && !isProtectedRoomUser(roomId, resource.data.uid)
               && request.resource.data.uid == resource.data.uid
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['muted'])
               && request.resource.data.muted is bool)
           );
 
         allow delete: if signedIn()
-          && (isRoomModerator(roomId) || resource.data.uid == request.auth.uid);
+          && (resource.data.uid == request.auth.uid
+            || isRoomHost(roomId)
+            || (isRoomAdmin(roomId)
+              && resource.data.uid != null
+              && !isProtectedRoomUser(roomId, resource.data.uid)));
       }
 
       match /participants/{participantId} {
@@ -161,7 +172,9 @@ service cloud.firestore {
           && request.resource.data.lastSeen is timestamp;
 
         allow delete: if signedIn()
-          && (participantId == request.auth.uid || isRoomModerator(roomId));
+          && (participantId == request.auth.uid
+            || isRoomHost(roomId)
+            || (isRoomAdmin(roomId) && !isProtectedRoomUser(roomId, participantId)));
       }
 
       // Only the room owner/host can grant or revoke room-admin status.
