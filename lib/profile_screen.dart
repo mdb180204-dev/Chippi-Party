@@ -63,7 +63,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (bytes.length > 450000) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('ছবিটি 450 KB-এর বেশি। ছোট ছবি বেছে আবার চেষ্টা করুন।')),
+            const SnackBar(content: Text('Image is larger than 450 KB. Please choose a smaller image and try again.')),
           );
         }
         return;
