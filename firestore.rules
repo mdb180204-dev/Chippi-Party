@@ -88,8 +88,7 @@ service cloud.firestore {
               && request.resource.data.uid == null
               && request.resource.data.locked == true)
             ||
-            (!isRoomHost(roomId)
-              && request.resource.data.keys().hasOnly([
+            (request.resource.data.keys().hasOnly([
             'seatNumber', 'uid', 'name', 'muted', 'locked', 'joinedAt'
           ])
           && request.resource.data.uid == request.auth.uid
