@@ -38,8 +38,13 @@ jobs:
       - name: Analyze Dart code
         run: flutter analyze
 
-      - name: Run tests
-        run: flutter test
+      - name: Run tests when test suite exists
+        run: |
+          if [ -d test ]; then
+            flutter test
+          else
+            echo "No test directory yet; skipping automated tests."
+          fi
 
       - name: Build Debug APK
         run: flutter build apk --debug
