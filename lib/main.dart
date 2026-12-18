@@ -7,6 +7,7 @@ import 'audio_room.dart';
 import 'gift_screen.dart';
 import 'wallet_screen.dart';
 import 'services/auth_service.dart';
+import 'services/audio_room_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -290,15 +291,69 @@ class HomeScreen extends StatelessWidget {
             children: [
               const Text('Popular Audio Rooms',
                   style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
-              TextButton(onPressed: () {}, child: const Text('See all')),
+              TextButton(
+                onPressed: () => Navigator.push(context,
+                    MaterialPageRoute(builder: (_) => const AudioRoomScreen())),
+                child: const Text('See all'),
+              ),
             ],
           ),
-          _roomTile(context, 'Friends Hangout', 'Chat, laugh and make friends',
-              '16 seats', Icons.groups_rounded, const Color(0xFF8C4DDF)),
-          _roomTile(context, 'Music & Chill', 'Relax and enjoy good company',
-              '10 seats', Icons.music_note_rounded, const Color(0xFFE34D9B)),
-          _roomTile(context, 'Global Chat', 'Meet people around the world',
-              '30 seats', Icons.public_rounded, const Color(0xFFB77BFF)),
+          StreamBuilder<List<AudioRoomInfo>>(
+            stream: AudioRoomService().watchActiveRooms(),
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return const Card(
+                  color: _card,
+                  child: Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Text('Live rooms are temporarily unavailable.'),
+                  ),
+                );
+              }
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Padding(
+                  padding: EdgeInsets.all(18),
+                  child: Center(child: CircularProgressIndicator()),
+                );
+              }
+              final rooms = snapshot.data ?? [];
+              if (rooms.isEmpty) {
+                return Card(
+                  color: _card,
+                  child: ListTile(
+                    leading: const Icon(Icons.mic, color: _pink),
+                    title: const Text('No live rooms yet'),
+                    subtitle: const Text('Be the first to create an audio room.'),
+                    onTap: () => Navigator.push(context,
+                        MaterialPageRoute(builder: (_) => const AudioRoomScreen())),
+                  ),
+                );
+              }
+              return Column(
+                children: rooms.take(5).map((room) => Card(
+                  color: _card,
+                  margin: const EdgeInsets.only(bottom: 10),
+                  child: ListTile(
+                    leading: const CircleAvatar(
+                      backgroundColor: Color(0xFF4A2674),
+                      child: Icon(Icons.mic, color: _pink),
+                    ),
+                    title: Text(room.title,
+                        style: const TextStyle(fontWeight: FontWeight.bold)),
+                    subtitle: Text('${room.hostName} • ${room.seatCount} seats'),
+                    trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+                    onTap: () => Navigator.push(context,
+                      MaterialPageRoute(builder: (_) => RoomSeatsScreen(
+                        seatCount: room.seatCount,
+                        channelName: room.channelName,
+                        roomId: room.id,
+                        isHost: room.hostUid == FirebaseAuth.instance.currentUser?.uid,
+                      ))),
+                  ),
+                )).toList(),
+              );
+            },
+          ),
           const SizedBox(height: 18),
           const Text('Explore Chippi Party',
               style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
