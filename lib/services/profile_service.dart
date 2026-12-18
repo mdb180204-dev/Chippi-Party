@@ -18,7 +18,6 @@ class ProfileService {
     return snapshot.exists &&
         (data?['chippiId'] as String?)?.length == 7 &&
         (data?['name'] as String?)?.trim().isNotEmpty == true &&
-        (data?['photoUrl'] as String?)?.isNotEmpty == true &&
         (data?['country'] as String?)?.isNotEmpty == true &&
         data?['dateOfBirth'] is Timestamp &&
         ['Male', 'Female'].contains(data?['gender']) &&
@@ -43,7 +42,6 @@ class ProfileService {
     User user,
     DocumentSnapshot<Map<String, dynamic>> profileSnapshot,
   ) async {
-    final profileRef = ref(user.uid);
     final oldId = profileSnapshot.data()?['chippiId'] as String?;
     if (oldId != null && RegExp(r'^\d{7}$').hasMatch(oldId)) {
       final oldMapping = await transaction.get(db.collection('chippiIds').doc(oldId));
@@ -101,7 +99,9 @@ class ProfileService {
     });
 
     await user.updateDisplayName(name.trim());
-    await user.updatePhotoURL(photoUrl);
+    if (photoUrl.isNotEmpty) {
+      await user.updatePhotoURL(photoUrl);
+    }
     return chippiId;
   }
 }
