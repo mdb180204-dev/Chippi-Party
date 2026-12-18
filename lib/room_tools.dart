@@ -6,9 +6,11 @@ import 'package:flutter/services.dart';
 import 'services/audio_room_service.dart';
 
 class RoomToolsBar extends StatelessWidget {
-  const RoomToolsBar({super.key, required this.roomId, required this.isHost});
+  const RoomToolsBar({super.key, required this.roomId, required this.isHost, required this.micEnabled, required this.onToggleMic});
   final String roomId;
   final bool isHost;
+  final bool micEnabled;
+  final VoidCallback onToggleMic;
   AudioRoomService get service => AudioRoomService();
 
   void _message(BuildContext context, String value) {
@@ -197,7 +199,8 @@ class RoomToolsBar extends StatelessWidget {
         _item(context, Icons.people_alt, 'Members', () => _members(context)),
         _item(context, Icons.chat_bubble_outline, 'Chat', () => _chat(context)),
         _item(context, Icons.card_giftcard, 'Gift', () => _gifts(context)),
-        _item(context, Icons.copy, 'Share ID', () => _copy(context)),
+        _item(context, micEnabled ? Icons.mic : Icons.mic_off, micEnabled ? 'Mute' : 'Unmute', onToggleMic),
+        _item(context, Icons.copy, 'Copy ID', () => _copy(context)),
       ]),
     ),
   );
