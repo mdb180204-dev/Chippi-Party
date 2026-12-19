@@ -56,6 +56,21 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // A signed-in visitor may record a visit on another user's profile.
+    // Only the profile owner can read the visitor list; balances and profile data stay private.
+    match /users/{profileUid}/profileVisitors/{visitorUid} {
+      allow read: if signedIn() && request.auth.uid == profileUid;
+      allow create, update: if signedIn()
+        && request.auth.uid == visitorUid
+        && profileUid != visitorUid
+        && request.resource.data.keys().hasOnly(['visitorUid', 'visitorName', 'visitedAt'])
+        && request.resource.data.visitorUid == request.auth.uid
+        && request.resource.data.visitorName is string
+        && request.resource.data.visitorName.size() <= 30
+        && request.resource.data.visitedAt == request.time;
+      allow delete: if signedIn() && request.auth.uid == profileUid;
+    }
+
     match /audioRooms/{roomId} {
       allow read: if signedIn();
       allow create: if signedIn()
