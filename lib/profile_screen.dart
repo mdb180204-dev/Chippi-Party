@@ -328,6 +328,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ]),
               const SizedBox(height: 10),
               Row(children: [
+                Expanded(child: _statCard(Icons.people, 'Followers', (data['followerCount'] ?? 0).toString())),
+                const SizedBox(width: 10),
+                Expanded(child: _statCard(Icons.visibility, 'Visitors', (data['profileVisitCount'] ?? 0).toString())),
+              ]),
+              const SizedBox(height: 10),
+              Row(children: [
                 Expanded(child: _statCard(Icons.monetization_on, 'Chippi Coin', '$cc CC')),
                 const SizedBox(width: 10),
                 Expanded(child: _statCard(Icons.diamond, 'Diamonds', diamonds)),
