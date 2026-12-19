@@ -348,6 +348,7 @@ class HomeScreen extends StatelessWidget {
                         seatCount: room.seatCount,
                         channelName: room.channelName,
                         roomId: room.id,
+                        publicRoomId: room.publicRoomId,
                         isHost: room.hostUid == FirebaseAuth.instance.currentUser?.uid,
                       ))),
                   ),
