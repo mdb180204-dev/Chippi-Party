@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 import 'services/auth_service.dart';
+import 'services/identity_service.dart';
 import 'wallet_screen.dart';
 import 'vip_screen.dart';
 
@@ -22,6 +23,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
   static const Color _card = Color(0xFF302047);
   static const Color _pink = Color(0xFFFF4FA3);
   final _db = FirebaseFirestore.instance;
+
+  @override
+  void initState() {
+    super.initState();
+    IdentityService().ensureUserId().catchError((error) {
+      debugPrint('User ID allocation failed: $error');
+    });
+  }
 
   DocumentReference<Map<String, dynamic>> get _profileRef {
     final uid = FirebaseAuth.instance.currentUser!.uid;
@@ -286,13 +295,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 190),
                           child: SelectableText(
-                            user.uid,
+                            (data['userId'] ?? 'Assigning...').toString(),
                             style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
                           ),
                         ),
                         const SizedBox(width: 4),
                         InkWell(
-                          onTap: () => _copyUserId(user.uid),
+                          onTap: data['userId'] is String ? () => _copyUserId(data['userId'] as String) : null,
                           borderRadius: BorderRadius.circular(20),
                           child: const Padding(
                             padding: EdgeInsets.all(4),
