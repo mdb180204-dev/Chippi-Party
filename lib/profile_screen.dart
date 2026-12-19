@@ -11,6 +11,7 @@ import 'widgets/colorful_public_id.dart';
 import 'wallet_screen.dart';
 import 'vip_screen.dart';
 import 'social_screen.dart';
+import 'gift_wall_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -341,6 +342,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               _actionTile(Icons.account_balance_wallet, 'My Wallet', 'CC, Diamonds and USD', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WalletScreen()))),
               _actionTile(Icons.workspace_premium, 'VIP & Level', 'Membership levels and benefits', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const VipScreen()))),
               _actionTile(Icons.people_alt, 'My Social', 'Profile visitors, followers and following', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SocialScreen()))),
+              _actionTile(Icons.card_giftcard, 'Gift Wall', 'See gifts received from friends', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const GiftWallScreen()))),
               _actionTile(Icons.lock_outline, 'Privacy & Security', 'Account privacy settings', () => _showInfo('Privacy & Security', 'Privacy controls will be connected with the account settings service.')),
               _actionTile(Icons.settings, 'Settings', 'Profile and app preferences', () => _showInfo('Settings', 'More settings will be added after the Fofochat feature videos are reviewed.')),
               _actionTile(Icons.help_outline, 'Help & Support', 'Get help with Chippi Party', () => _showInfo('Help & Support', 'Please contact Chippi Party support when support channels are configured.')),
