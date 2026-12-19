@@ -95,10 +95,16 @@ service cloud.firestore {
         && (
           request.resource.data.isActive == false
           || (
-            request.resource.data.announcement is string
-            && request.resource.data.announcement.size() > 0
-            && request.resource.data.announcement.size() <= 180
-            && request.resource.data.announcementAt == request.time
+            (
+              request.resource.data.announcement is string
+              && request.resource.data.announcement.size() > 0
+              && request.resource.data.announcement.size() <= 180
+              && request.resource.data.announcementAt == request.time
+            )
+            || (
+              !('announcement' in request.resource.data)
+              && !('announcementAt' in request.resource.data)
+            )
           )
         );
 
