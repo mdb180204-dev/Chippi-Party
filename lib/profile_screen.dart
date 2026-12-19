@@ -7,6 +7,7 @@ import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 import 'services/auth_service.dart';
 import 'services/identity_service.dart';
+import 'widgets/colorful_public_id.dart';
 import 'wallet_screen.dart';
 import 'vip_screen.dart';
 
