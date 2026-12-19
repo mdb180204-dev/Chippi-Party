@@ -377,29 +377,6 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-  Widget _roomTile(BuildContext context, String title, String subtitle,
-      String seats, IconData icon, Color accent) {
-    return Card(
-      color: _card,
-      margin: const EdgeInsets.only(bottom: 10),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: accent.withOpacity(0.55))),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-        leading: CircleAvatar(backgroundColor: accent.withOpacity(0.2),
-            child: Icon(icon, color: accent)),
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: Text(subtitle),
-        trailing: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          const Icon(Icons.mic, color: Colors.pinkAccent, size: 18),
-          Text(seats, style: const TextStyle(fontSize: 11, color: Colors.white70)),
-        ]),
-        onTap: () => Navigator.push(context,
-            MaterialPageRoute(builder: (_) => const AudioRoomScreen())),
-      ),
-    );
-  }
-
   Widget _featureTile(BuildContext context, String title, IconData icon,
       Color accent, VoidCallback onTap) {
     return Card(
