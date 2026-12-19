@@ -56,6 +56,48 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // A signed-in visitor may record a visit on another user's profile.
+    // Only the profile owner can read the visitor list; balances and profile data stay private.
+    match /users/{profileUid}/profileVisitors/{visitorUid} {
+      allow read: if signedIn() && request.auth.uid == profileUid;
+      allow create, update: if signedIn()
+        && request.auth.uid == visitorUid
+        && profileUid != visitorUid
+        && request.resource.data.keys().hasOnly(['visitorUid', 'visitorName', 'visitedAt'])
+        && request.resource.data.visitorUid == request.auth.uid
+        && request.resource.data.visitorName is string
+        && request.resource.data.visitorName.size() <= 30
+        && request.resource.data.visitedAt == request.time;
+      allow delete: if signedIn() && request.auth.uid == profileUid;
+    }
+
+    // Public profile cards contain no wallet, balance, or private account fields.
+    match /publicProfiles/{uid} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['uid','name','nameColor','imageBase64','updatedAt'])
+        && request.resource.data.uid == uid
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 30
+        && (!('nameColor' in request.resource.data) || request.resource.data.nameColor is string)
+        && (!('imageBase64' in request.resource.data) || (request.resource.data.imageBase64 is string && request.resource.data.imageBase64.size() <= 600000));
+      allow delete: if false;
+    }
+    match /users/{ownerUid}/following/{targetUid} {
+      allow read: if signedIn() && request.auth.uid == ownerUid;
+      allow create: if signedIn() && request.auth.uid == ownerUid && ownerUid != targetUid
+        && request.resource.data.keys().hasOnly(['uid','createdAt']) && request.resource.data.uid == targetUid
+        && exists(/databases/$(database)/documents/publicProfiles/$(targetUid));
+      allow delete: if signedIn() && request.auth.uid == ownerUid;
+      allow update: if false;
+    }
+    match /users/{ownerUid}/followers/{followerUid} {
+      allow read: if signedIn() && request.auth.uid == ownerUid;
+      allow create: if signedIn() && request.auth.uid == followerUid && ownerUid != followerUid
+        && request.resource.data.keys().hasOnly(['uid','createdAt']) && request.resource.data.uid == followerUid;
+      allow delete: if signedIn() && request.auth.uid == followerUid;
+      allow update: if false;
+    }
+
     match /audioRooms/{roomId} {
       allow read: if signedIn();
       allow create: if signedIn()
@@ -91,7 +133,11 @@ service cloud.firestore {
                 && targetUid != request.auth.uid
                 && !exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(targetUid))
                 && targetUid != get(roomPath(roomId)).data.hostUid));
-        allow delete: if isRoomOwner(roomId);
+        allow delete: if isRoomOwner(roomId) ||
+          (signedIn() && request.auth.uid == targetUid
+            && resource.data.permanent != true
+            && resource.data.expiresAt is timestamp
+            && resource.data.expiresAt <= request.time);
       }
 
       match /seats/{seatId} {
