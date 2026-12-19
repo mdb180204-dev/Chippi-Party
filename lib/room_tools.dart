@@ -81,7 +81,7 @@ class RoomToolsBar extends StatelessWidget {
                                     final viewerIsAdmin = admins.any((a) => a.id == viewerUid);
                                     final targetIsAdmin = admins.any((a) => a.id == targetUid);
                                     final canModerate = isHost || viewerIsAdmin;
-                                    if (!canModerate || targetUid.isEmpty) return null;
+                                    if (!canModerate || targetUid.isEmpty) return const SizedBox.shrink();
                                     return PopupMenuButton<String>(
                                       icon: const Icon(Icons.more_vert, color: Colors.white70),
                                       color: const Color(0xFF382451),
@@ -114,9 +114,9 @@ class RoomToolsBar extends StatelessWidget {
                                             value: targetIsAdmin ? 'remove_admin' : 'make_admin',
                                             child: Text(targetIsAdmin ? 'Remove Admin' : 'Make Admin'),
                                           ),
-                                        if (!targetIsAdmin && !isHost || !targetIsAdmin && viewerIsAdmin)
+                                        if (!targetIsAdmin)
                                           const PopupMenuItem(value: 'mute', child: Text('Mute')),
-                                        if (!targetIsAdmin && (!isHost || viewerIsAdmin))
+                                        if (!targetIsAdmin)
                                           const PopupMenuItem(value: 'unmute', child: Text('Unmute')),
                                         if (!targetIsAdmin)
                                           const PopupMenuItem(value: 'invite', child: Text('Invite to seat')),
