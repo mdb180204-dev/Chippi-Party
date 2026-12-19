@@ -101,9 +101,11 @@ class SocialFeaturesScreen extends StatelessWidget {
         subtitle: Text(subtitle),
         trailing: const Icon(Icons.chevron_right),
         onTap: () => Navigator.push(context, MaterialPageRoute(
-          builder: (_) => FeatureCollectionPage(
-            title: pageTitle, collection: collection, uid: uid, inviteCode: inviteCode,
-          ),
+          builder: (_) => collection == 'following'
+              ? SocialConnectionsPage(uid: uid)
+              : FeatureCollectionPage(
+                  title: pageTitle, collection: collection, uid: uid, inviteCode: inviteCode,
+                ),
         )),
       ),
     );
@@ -245,6 +247,120 @@ class FeatureCollectionPage extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+
+class SocialConnectionsPage extends StatelessWidget {
+  const SocialConnectionsPage({super.key, required this.uid});
+
+  final String uid;
+  static const Color _bg = Color(0xFF120B24);
+  static const Color _panel = Color(0xFF24143B);
+  static const Color _pink = Color(0xFFFF4FA3);
+
+  @override
+  Widget build(BuildContext context) {
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        backgroundColor: _bg,
+        appBar: AppBar(
+          title: const Text('Following & Followers'),
+          backgroundColor: _panel,
+          bottom: const TabBar(
+            indicatorColor: _pink,
+            tabs: [
+              Tab(icon: Icon(Icons.person_add_alt_1), text: 'Following'),
+              Tab(icon: Icon(Icons.people_alt), text: 'Followers'),
+            ],
+          ),
+        ),
+        body: TabBarView(
+          children: [
+            _ConnectionList(uid: uid, collection: 'following', emptyText: 'You are not following anyone yet.'),
+            _ConnectionList(uid: uid, collection: 'followers', emptyText: 'You do not have followers yet.'),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ConnectionList extends StatelessWidget {
+  const _ConnectionList({
+    required this.uid,
+    required this.collection,
+    required this.emptyText,
+  });
+
+  final String uid;
+  final String collection;
+  final String emptyText;
+
+  static const Color _panel = Color(0xFF24143B);
+  static const Color _pink = Color(0xFFFF4FA3);
+
+  @override
+  Widget build(BuildContext context) {
+    final stream = FirebaseFirestore.instance
+        .collection('users')
+        .doc(uid)
+        .collection(collection)
+        .snapshots();
+
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: stream,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return const Center(
+            child: Text('Could not load connections. Please try again.'),
+          );
+        }
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final docs = snapshot.data?.docs ?? [];
+        if (docs.isEmpty) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(emptyText, textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white70)),
+            ),
+          );
+        }
+        return ListView.separated(
+          padding: const EdgeInsets.all(12),
+          itemCount: docs.length,
+          separatorBuilder: (_, __) => const SizedBox(height: 8),
+          itemBuilder: (context, index) {
+            final data = docs[index].data();
+            final name = (data['name'] ?? data['displayName'] ?? 'Chippi User').toString();
+            final userId = (data['userId'] ?? '').toString();
+            final avatar = (data['avatarUrl'] ?? '').toString();
+            final rawTime = data['createdAt'];
+            final addedAt = rawTime is Timestamp ? rawTime.toDate() : null;
+            return Card(
+              color: _panel,
+              child: ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: const Color(0xFF6426A8),
+                  backgroundImage: avatar.startsWith('https://') ? NetworkImage(avatar) : null,
+                  child: avatar.isEmpty ? const Icon(Icons.person, color: Colors.white) : null,
+                ),
+                title: Text(name),
+                subtitle: Text([
+                  if (userId.isNotEmpty) 'ID: $userId',
+                  if (addedAt != null) 'Added: \${addedAt.toLocal()}',
+                ].join(' • ')),
+                trailing: const Icon(Icons.favorite, color: _pink),
+              ),
+            );
+          },
+        );
+      },
     );
   }
 }
