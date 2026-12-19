@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'social_service.dart';
 
 class SocialScreen extends StatelessWidget {
   const SocialScreen({super.key});
@@ -23,6 +24,12 @@ class SocialScreen extends StatelessWidget {
             Tab(text: 'Following'),
           ]),
         ),
+        floatingActionButton: FloatingActionButton.extended(
+          backgroundColor: Colors.pinkAccent,
+          onPressed: () => _followDialog(context),
+          icon: const Icon(Icons.person_add),
+          label: const Text('Follow by ID'),
+        ),
         body: TabBarView(children: [
           _peopleList(db.collection('profileVisitors').doc(uid).collection('visits').orderBy('visitedAt', descending: true)),
           _peopleList(db.collection('follows').doc(uid).collection('followers').orderBy('createdAt', descending: true)),
@@ -30,6 +37,30 @@ class SocialScreen extends StatelessWidget {
         ]),
       ),
     );
+  }
+
+  Future<void> _followDialog(BuildContext context) async {
+    final controller = TextEditingController();
+    await showDialog<void>(context: context, builder: (dialogContext) => AlertDialog(
+      backgroundColor: const Color(0xFF24143B),
+      title: const Text('Follow User'),
+      content: TextField(controller: controller, decoration: const InputDecoration(labelText: 'User ID')),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+        FilledButton(onPressed: () async {
+          final id = controller.text.trim();
+          if (id.isEmpty) return;
+          try {
+            await SocialService().follow(id);
+            if (dialogContext.mounted) Navigator.pop(dialogContext);
+            if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Following user.')));
+          } catch (e) {
+            if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not follow: $e')));
+          }
+        }, child: const Text('Follow')),
+      ],
+    ));
+    controller.dispose();
   }
 
   Widget _peopleList(Query<Map<String, dynamic>> query) {
