@@ -35,7 +35,62 @@ class IdentityService {
       final profile = profileSnapshot.data() ?? <String, dynamic>{};
       final currentId = profile['userId'] as String?;
 
-      if (currentId != null && RegExp(r'^\\d{7}$').hasMatch(currentId)) {
+      if (currentId != null && RegExp(r'^\d{7}.hasMatch(currentId)) {
+        final registryRef = _db.collection('userIds').doc(currentId);
+        final registrySnapshot = await transaction.get(registryRef);
+        if (!registrySnapshot.exists) {
+          transaction.set(registryRef, {
+            'uid': user.uid,
+            'createdAt': FieldValue.serverTimestamp(),
+          });
+          return currentId;
+        }
+        if (registrySnapshot.data()?['uid'] == user.uid) return currentId;
+        throw StateError('User ID registry conflict. Please contact support.');
+      }
+
+      final candidates = <String>[];
+      final refs = <DocumentReference<Map<String, dynamic>>>[];
+      for (var i = 0; i < 30; i++) {
+        final candidate = _newNumericId(defaultDigits);
+        if (candidates.contains(candidate)) continue;
+        candidates.add(candidate);
+        refs.add(_db.collection('userIds').doc(candidate));
+      }
+
+      final snapshots = <DocumentSnapshot<Map<String, dynamic>>>[];
+      for (final ref in refs) {
+        snapshots.add(await transaction.get(ref));
+      }
+
+      var chosenIndex = -1;
+      for (var i = 0; i < snapshots.length; i++) {
+        if (!snapshots[i].exists) {
+          chosenIndex = i;
+          break;
+        }
+      }
+      if (chosenIndex < 0) {
+        throw StateError('Could not allocate a User ID. Please try again.');
+      }
+
+      final userId = candidates[chosenIndex];
+      transaction.set(refs[chosenIndex], {
+        'uid': user.uid,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      transaction.set(profileRef, {
+        'name': (profile['name'] ?? user.displayName ?? 'Chippi Party User').toString(),
+        'country': (profile['country'] ?? 'Bangladesh').toString(),
+        'gender': (profile['gender'] ?? 'Not selected').toString(),
+        'userId': userId,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+      return userId;
+    });
+  }
+}
+).hasMatch(currentId)) {
         final registryRef = _db.collection('userIds').doc(currentId);
         final registrySnapshot = await transaction.get(registryRef);
         if (!registrySnapshot.exists) {
