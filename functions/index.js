@@ -170,3 +170,22 @@ exports.registerReferral = onCall({ region: 'asia-south1' }, async (request) => 
   });
   return { success: true, status: 'pending_review' };
 });
+
+
+exports.submitSupportTicket = onCall({ region: 'asia-south1' }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
+  const category = String(request.data.category || '').trim();
+  const message = String(request.data.message || '').trim();
+  if (!['Account', 'Audio Room', 'Gift or Wallet', 'Safety', 'Feedback', 'Other'].includes(category) ||
+      message.length < 10 || message.length > 2000) {
+    throw new HttpsError('invalid-argument', 'Choose a category and enter 10 to 2000 characters.');
+  }
+  const ref = await db.collection('supportTickets').add({
+    userUid: request.auth.uid,
+    category,
+    message,
+    status: 'open',
+    createdAt: FieldValue.serverTimestamp()
+  });
+  return { success: true, ticketId: ref.id };
+});
