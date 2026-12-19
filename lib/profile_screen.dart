@@ -198,9 +198,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 final data = snapshot.data!.docs[index].data();
                 final raw = data['visitedAt'];
                 final date = raw is Timestamp ? raw.toDate().toLocal() : null;
-                final dateText = date == null ? 'Time unavailable' : '\${date.day.toString().padLeft(2, '0')}/\${date.month.toString().padLeft(2, '0')}/\${date.year}  \${date.hour.toString().padLeft(2, '0')}:\${date.minute.toString().padLeft(2, '0')}';
+                final dateText = date == null ? 'Time unavailable' : '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}  ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
                 final visitorId = (data['visitorUid'] ?? snapshot.data!.docs[index].id).toString();
-                return ListTile(leading: const CircleAvatar(child: Icon(Icons.person)), title: Text((data['visitorName'] ?? 'Chippi User').toString()), subtitle: Text('User ID: $visitorId\\n$dateText'));
+                return ListTile(leading: const CircleAvatar(child: Icon(Icons.person)), title: Text((data['visitorName'] ?? 'Chippi User').toString()), subtitle: Text('User ID: $visitorId\n$dateText'));
               });
             },
           )),
