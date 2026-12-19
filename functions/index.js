@@ -130,6 +130,7 @@ exports.recordProfileVisit = onCall({ region: 'asia-south1' }, async (request) =
         visitorUid,
         visitorName: String(visitorProfile.data()?.name || 'Chippi Party User'),
         visitorUserId: String(visitorProfile.data()?.userId || ''),
+        visitorImageBase64: String(visitorProfile.data()?.imageBase64 || ''),
         visitedAt: FieldValue.serverTimestamp(),
       });
       tx.set(targetRef, { profileVisitCount: FieldValue.increment(1) }, { merge: true });
