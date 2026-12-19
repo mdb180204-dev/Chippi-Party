@@ -30,6 +30,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     super.initState();
     IdentityService().ensureUserId().catchError((error) {
       debugPrint('User ID allocation failed: $error');
+      return '';
     });
   }
 
@@ -295,9 +296,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         const Text('User ID: ', style: TextStyle(color: Colors.white70, fontSize: 12)),
                         ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 190),
-                          child: SelectableText(
-                            (data['userId'] ?? 'Assigning...').toString(),
-                            style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+                          child: ColorfulPublicId(
+                            value: (data['userId'] ?? 'Assigning...').toString(),
+                            fontSize: 12,
                           ),
                         ),
                         const SizedBox(width: 4),
