@@ -455,61 +455,6 @@ class DiscoverScreen extends StatelessWidget {
   }
 }
 
-class LiveScreen extends StatelessWidget {
-  const LiveScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Audio Live Rooms')),
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(
-              Icons.mic,
-              size: 70,
-              color: Colors.purpleAccent,
-            ),
-            const SizedBox(height: 15),
-            const Text(
-              'Choose Your Audio Room',
-              style: TextStyle(fontSize: 20),
-            ),
-            const SizedBox(height: 20),
-            const Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              alignment: WrapAlignment.center,
-              children: [
-                Chip(label: Text('3 Seats')),
-                Chip(label: Text('5 Seats')),
-                Chip(label: Text('10 Seats')),
-                Chip(label: Text('16 Seats')),
-                Chip(label: Text('20 Seats')),
-                Chip(label: Text('30 Seats')),
-              ],
-            ),
-            const SizedBox(height: 15),
-            ElevatedButton.icon(
-              icon: const Icon(Icons.mic),
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const AudioRoomScreen(),
-                  ),
-                );
-              },
-              label: const Text('Create Audio Room'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class MessagesScreen extends StatelessWidget {
   const MessagesScreen({super.key});
 
