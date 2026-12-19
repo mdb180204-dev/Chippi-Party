@@ -209,3 +209,35 @@ exports.submitSupportTicket = onCall({ region: 'asia-south1' }, async (request) 
   });
   return { success: true, ticketId: ref.id };
 });
+
+
+exports.requestDiamondExchange = onCall({ region: 'asia-south1' }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
+  const uid = request.auth.uid;
+  const roleSnap = await db.collection('platformRoles').doc(uid).get();
+  const role = String(roleSnap.data()?.role || '');
+  if (role !== 'Host') throw new HttpsError('permission-denied', 'Only approved Hosts can request Diamond Exchange.');
+  const walletRef = db.collection('wallets').doc(uid);
+  const requestRef = db.collection('diamondExchangeRequests').doc();
+  await db.runTransaction(async (tx) => {
+    const walletSnap = await tx.get(walletRef);
+    const wallet = walletSnap.data() || {};
+    const diamonds = Number(wallet.diamondBalance || 0);
+    if (!Number.isSafeInteger(diamonds) || diamonds < 100000) {
+      throw new HttpsError('failed-precondition', 'At least 100,000 Diamonds are required.');
+    }
+    const pending = await tx.get(db.collection('diamondExchangeRequests')
+      .where('uid', '==', uid).where('status', '==', 'pending').limit(1));
+    if (!pending.empty) throw new HttpsError('already-exists', 'You already have a pending exchange request.');
+    tx.create(requestRef, {
+      uid,
+      diamondsRequested: diamonds,
+      grossUsdEstimate: Number((diamonds / 100000 * 0.81).toFixed(2)),
+      hostUsdEstimate: Number((diamonds / 100000 * 0.71).toFixed(2)),
+      agencyUsdEstimate: Number((diamonds / 100000 * 0.10).toFixed(2)),
+      status: 'pending',
+      createdAt: FieldValue.serverTimestamp()
+    });
+  });
+  return { success: true, requestId: requestRef.id, status: 'pending' };
+});
