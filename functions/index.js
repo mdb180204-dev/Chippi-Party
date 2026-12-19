@@ -122,13 +122,21 @@ exports.recordProfileVisit = onCall({ region: 'asia-south1' }, async (request) =
   const visitorProfile = await db.collection('users').doc(visitorUid).get();
   const targetProfile = await db.collection('users').doc(targetUid).get();
   const visitRef = db.collection('profileVisitors').doc(targetUid).collection('visits').doc(visitorUid);
-  await visitRef.set({
-    visitorUid,
-    visitorName: String(visitorProfile.data()?.name || 'Chippi Party User'),
-    visitorUserId: String(visitorProfile.data()?.userId || ''),
-    visitedAt: FieldValue.serverTimestamp(),
-  }, { merge: true });
-  await db.collection('users').doc(targetUid).set({ profileVisitCount: FieldValue.increment(1) }, { merge: true });
+  const targetRef = db.collection('users').doc(targetUid);
+  await db.runTransaction(async (tx) => {
+    const previous = await tx.get(visitRef);
+    if (!previous.exists) {
+      tx.set(visitRef, {
+        visitorUid,
+        visitorName: String(visitorProfile.data()?.name || 'Chippi Party User'),
+        visitorUserId: String(visitorProfile.data()?.userId || ''),
+        visitedAt: FieldValue.serverTimestamp(),
+      });
+      tx.set(targetRef, { profileVisitCount: FieldValue.increment(1) }, { merge: true });
+    } else {
+      tx.update(visitRef, { visitedAt: FieldValue.serverTimestamp() });
+    }
+  });
   return { success: true, visitedUser: String(targetProfile.data()?.name || 'User') };
 });
 
