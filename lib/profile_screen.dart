@@ -99,6 +99,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (user == null) return;
     final name = TextEditingController(text: (data['name'] ?? user.displayName ?? '').toString());
     final country = TextEditingController(text: (data['country'] ?? 'Bangladesh').toString());
+    final signature = TextEditingController(text: (data['signature'] ?? '').toString());
     final gender = ValueNotifier<String>((data['gender'] ?? 'Not selected').toString());
     DateTime? birthDate;
     final rawDate = data['birthDate'];
@@ -124,6 +125,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 TextField(controller: name, maxLength: 30, decoration: const InputDecoration(labelText: 'Name', prefixIcon: Icon(Icons.person))),
                 const SizedBox(height: 10),
                 TextField(controller: country, maxLength: 40, decoration: const InputDecoration(labelText: 'Country', prefixIcon: Icon(Icons.public))),
+                const SizedBox(height: 10),
+                TextField(controller: signature, maxLength: 120, maxLines: 2, decoration: const InputDecoration(labelText: 'Signature', hintText: 'Write a short profile introduction', prefixIcon: Icon(Icons.edit_note))),
                 const SizedBox(height: 12),
                 ValueListenableBuilder<String>(
                   valueListenable: gender,
@@ -158,6 +161,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       await _profileRef.set({
                         'name': cleanName,
                         'country': cleanCountry,
+                        'signature': signature.text.trim(),
                         'gender': gender.value,
                         'birthDate': selectedDate == null ? null : Timestamp.fromDate(selectedDate!),
                         'updatedAt': FieldValue.serverTimestamp(),
@@ -221,6 +225,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         builder: (context, snapshot) {
           final data = snapshot.data?.data() ?? <String, dynamic>{};
           final name = (data['name'] ?? user.displayName ?? 'Chippi Party User').toString();
+          final signature = (data['signature'] ?? '').toString();
           final country = (data['country'] ?? 'Not set').toString();
           final gender = (data['gender'] ?? 'Not set').toString();
           final cc = (data['cc'] ?? 0).toString();
@@ -302,6 +307,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ],
                     ),
                   ),
+                  if (signature.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(signature, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, fontStyle: FontStyle.italic)),
+                  ],
                   if (user.email != null) ...[const SizedBox(height: 5), Text(user.email!, style: const TextStyle(color: Colors.white70))],
                   const SizedBox(height: 14),
                   FilledButton.tonalIcon(onPressed: () => _editProfile(data), icon: const Icon(Icons.edit), label: const Text('Edit Profile')),
