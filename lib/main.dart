@@ -9,6 +9,7 @@ import 'wallet_screen.dart';
 import 'profile_screen.dart';
 import 'services/auth_service.dart';
 import 'services/audio_room_service.dart';
+import 'public_profile_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -435,23 +436,56 @@ class GameScreen extends StatelessWidget {
   }
 }
 
-class DiscoverScreen extends StatelessWidget {
+class DiscoverScreen extends StatefulWidget {
   const DiscoverScreen({super.key});
+  @override
+  State<DiscoverScreen> createState() => _DiscoverScreenState();
+}
+
+class _DiscoverScreenState extends State<DiscoverScreen> {
+  final controller = TextEditingController();
+
+  @override
+  void dispose() { controller.dispose(); super.dispose(); }
+
+  void _openProfile() {
+    final id = controller.text.trim();
+    if (id.isEmpty) return;
+    Navigator.push(context, MaterialPageRoute(
+      builder: (_) => PublicProfileScreen(publicUserId: id),
+    ));
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Discover')),
-      body: const Padding(
-        padding: EdgeInsets.all(16),
-        child: TextField(
+      backgroundColor: const Color(0xFF120B24),
+      appBar: AppBar(title: const Text('Discover'), backgroundColor: const Color(0xFF24143B)),
+      body: ListView(padding: const EdgeInsets.all(18), children: [
+        const Text('Find Chippi Party Users', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 12),
+        TextField(
+          controller: controller,
+          textCapitalization: TextCapitalization.characters,
           decoration: InputDecoration(
-            hintText: 'Discover audio rooms and people',
-            prefixIcon: Icon(Icons.search),
-            border: OutlineInputBorder(),
+            hintText: 'Enter User ID',
+            prefixIcon: const Icon(Icons.search),
+            suffixIcon: IconButton(icon: const Icon(Icons.arrow_forward), onPressed: _openProfile),
+            filled: true,
+            fillColor: const Color(0xFF302047),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
           ),
+          onSubmitted: (_) => _openProfile(),
         ),
-      ),
+        const SizedBox(height: 20),
+        const Text('Explore Audio Rooms', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        const Card(color: Color(0xFF302047), child: ListTile(
+          leading: Icon(Icons.mic, color: Colors.pinkAccent),
+          title: Text('Discover active voice rooms'),
+          subtitle: Text('Join conversations and meet people.'),
+        )),
+      ]),
     );
   }
 }
