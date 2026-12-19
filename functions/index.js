@@ -65,3 +65,69 @@ exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, asy
 
   return { success: true, giftTransactionId: txRef.id, price, cashback: Math.floor(price * 0.20), diamonds: price };
 });
+
+
+exports.followUser = onCall({ region: 'asia-south1' }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
+  const followerUid = request.auth.uid;
+  const targetPublicId = String(request.data.targetPublicId || '').trim();
+  if (!/^[A-Za-z0-9_-]{1,32}$/.test(targetPublicId)) throw new HttpsError('invalid-argument', 'Invalid User ID.');
+  const targetSnap = await db.collection('userIds').doc(targetPublicId).get();
+  if (!targetSnap.exists) throw new HttpsError('not-found', 'User ID was not found.');
+  const targetUid = targetSnap.data().uid;
+  if (targetUid === followerUid) throw new HttpsError('failed-precondition', 'You cannot follow yourself.');
+  const followingRef = db.collection('follows').doc(followerUid).collection('following').doc(targetUid);
+  const followerRef = db.collection('follows').doc(targetUid).collection('followers').doc(followerUid);
+  await db.runTransaction(async (tx) => {
+    const existing = await tx.get(followingRef);
+    if (existing.exists) return;
+    tx.set(followingRef, { uid: targetUid, publicId: targetPublicId, createdAt: FieldValue.serverTimestamp() });
+    tx.set(followerRef, { uid: followerUid, createdAt: FieldValue.serverTimestamp() });
+    tx.set(db.collection('users').doc(followerUid), { followingCount: FieldValue.increment(1) }, { merge: true });
+    tx.set(db.collection('users').doc(targetUid), { followerCount: FieldValue.increment(1) }, { merge: true });
+  });
+  return { success: true, following: true };
+});
+
+exports.unfollowUser = onCall({ region: 'asia-south1' }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
+  const followerUid = request.auth.uid;
+  const targetPublicId = String(request.data.targetPublicId || '').trim();
+  if (!/^[A-Za-z0-9_-]{1,32}$/.test(targetPublicId)) throw new HttpsError('invalid-argument', 'Invalid User ID.');
+  const targetSnap = await db.collection('userIds').doc(targetPublicId).get();
+  if (!targetSnap.exists) throw new HttpsError('not-found', 'User ID was not found.');
+  const targetUid = targetSnap.data().uid;
+  const followingRef = db.collection('follows').doc(followerUid).collection('following').doc(targetUid);
+  const followerRef = db.collection('follows').doc(targetUid).collection('followers').doc(followerUid);
+  await db.runTransaction(async (tx) => {
+    const existing = await tx.get(followingRef);
+    if (!existing.exists) return;
+    tx.delete(followingRef);
+    tx.delete(followerRef);
+    tx.set(db.collection('users').doc(followerUid), { followingCount: FieldValue.increment(-1) }, { merge: true });
+    tx.set(db.collection('users').doc(targetUid), { followerCount: FieldValue.increment(-1) }, { merge: true });
+  });
+  return { success: true, following: false };
+});
+
+exports.recordProfileVisit = onCall({ region: 'asia-south1' }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
+  const visitorUid = request.auth.uid;
+  const targetPublicId = String(request.data.targetPublicId || '').trim();
+  if (!/^[A-Za-z0-9_-]{1,32}$/.test(targetPublicId)) throw new HttpsError('invalid-argument', 'Invalid User ID.');
+  const targetSnap = await db.collection('userIds').doc(targetPublicId).get();
+  if (!targetSnap.exists) throw new HttpsError('not-found', 'User ID was not found.');
+  const targetUid = targetSnap.data().uid;
+  if (targetUid === visitorUid) return { success: true, selfVisit: true };
+  const visitorProfile = await db.collection('users').doc(visitorUid).get();
+  const targetProfile = await db.collection('users').doc(targetUid).get();
+  const visitRef = db.collection('profileVisitors').doc(targetUid).collection('visits').doc(visitorUid);
+  await visitRef.set({
+    visitorUid,
+    visitorName: String(visitorProfile.data()?.name || 'Chippi Party User'),
+    visitorUserId: String(visitorProfile.data()?.userId || ''),
+    visitedAt: FieldValue.serverTimestamp(),
+  }, { merge: true });
+  await db.collection('users').doc(targetUid).set({ profileVisitCount: FieldValue.increment(1) }, { merge: true });
+  return { success: true, visitedUser: String(targetProfile.data()?.name || 'User') };
+});
