@@ -353,7 +353,7 @@ class _ConnectionList extends StatelessWidget {
                 title: Text(name),
                 subtitle: Text([
                   if (userId.isNotEmpty) 'ID: $userId',
-                  if (addedAt != null) 'Added: \${addedAt.toLocal()}',
+                  if (addedAt != null) 'Added: ${addedAt.toLocal()}',
                 ].join(' • ')),
                 trailing: const Icon(Icons.favorite, color: _pink),
               ),
