@@ -68,10 +68,7 @@ service cloud.firestore {
         allow create, update: if isRoomOwner(roomId)
           && request.resource.data.uid == adminUid
           && adminUid != request.auth.uid;
-        allow delete: if isRoomOwner(roomId) ||
-          (signedIn() && request.auth.uid == targetUid
-            && resource.data.permanent == false
-            && resource.data.expiresAt <= request.time);
+        allow delete: if isRoomOwner(roomId);
       }
 
       match /kicks/{targetUid} {
