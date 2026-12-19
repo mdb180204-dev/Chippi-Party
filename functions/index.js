@@ -1,0 +1,67 @@
+const { onCall, HttpsError } = require('firebase-functions/v2/https');
+const { initializeApp } = require('firebase-admin/app');
+const { getFirestore, FieldValue } = require('firebase-admin/firestore');
+
+initializeApp();
+const db = getFirestore();
+const allowedGiftPrices = new Set([100, 500, 1000, 5000, 10000, 50000, 100000, 500000, 1000000, 2000000]);
+
+exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
+  const senderUid = request.auth.uid;
+  const receiverPublicId = String(request.data.receiverPublicId || '').trim();
+  const giftName = String(request.data.giftName || '').trim();
+  const price = Number(request.data.price);
+  if (!/^[A-Za-z0-9_-]{1,32}$/.test(receiverPublicId) || !giftName || giftName.length > 40 || !allowedGiftPrices.has(price)) {
+    throw new HttpsError('invalid-argument', 'Invalid receiver or gift details.');
+  }
+
+  const idRef = db.collection('userIds').doc(receiverPublicId);
+  const idSnap = await idRef.get();
+  if (!idSnap.exists || typeof idSnap.data().uid !== 'string') {
+    throw new HttpsError('not-found', 'User ID was not found.');
+  }
+  const receiverUid = idSnap.data().uid;
+  const senderRef = db.collection('wallets').doc(senderUid);
+  const receiverRef = db.collection('wallets').doc(receiverUid);
+  const txRef = db.collection('giftTransactions').doc();
+
+  await db.runTransaction(async (tx) => {
+    const senderSnap = await tx.get(senderRef);
+    const receiverSnap = senderUid === receiverUid ? senderSnap : await tx.get(receiverRef);
+    const sender = senderSnap.exists ? senderSnap.data() : {};
+    const receiver = receiverSnap.exists ? receiverSnap.data() : {};
+    const senderBalance = Number(sender.ccBalance || 0);
+    if (!Number.isSafeInteger(senderBalance) || senderBalance < price) {
+      throw new HttpsError('failed-precondition', 'Not enough CC balance.');
+    }
+    const cashback = Math.floor(price * 0.20);
+    const diamonds = price;
+
+    if (senderUid === receiverUid) {
+      tx.set(senderRef, {
+        ccBalance: senderBalance - price + cashback,
+        diamondBalance: Number(sender.diamondBalance || 0) + diamonds,
+        updatedAt: FieldValue.serverTimestamp()
+      }, { merge: true });
+    } else {
+      tx.set(senderRef, {
+        ccBalance: senderBalance - price,
+        updatedAt: FieldValue.serverTimestamp()
+      }, { merge: true });
+      tx.set(receiverRef, {
+        ccBalance: Number(receiver.ccBalance || 0) + cashback,
+        diamondBalance: Number(receiver.diamondBalance || 0) + diamonds,
+        updatedAt: FieldValue.serverTimestamp()
+      }, { merge: true });
+    }
+    tx.set(txRef, {
+      senderUid, receiverUid, receiverPublicId, giftName, price,
+      cashback, diamonds, hostShare: Math.floor(price * 0.60),
+      appShare: price - Math.floor(price * 0.60),
+      createdAt: FieldValue.serverTimestamp()
+    });
+  });
+
+  return { success: true, giftTransactionId: txRef.id, price, cashback: Math.floor(price * 0.20), diamonds: price };
+});
