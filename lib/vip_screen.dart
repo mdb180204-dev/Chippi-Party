@@ -1,4 +1,5 @@
-
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 class VipScreen extends StatelessWidget {
@@ -19,51 +20,46 @@ class VipScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return const Scaffold(body: Center(child: Text('Please sign in.')));
     return Scaffold(
       backgroundColor: const Color(0xFF120B24),
-      appBar: AppBar(
-        title: const Text('Chippi Party VIP 👑'),
-        backgroundColor: const Color(0xFF24143B),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          const Icon(
-            Icons.workspace_premium,
-            size: 85,
-            color: Colors.amber,
-          ),
-          const Center(
-            child: Text(
-              'VIP Membership',
-              style: TextStyle(
-                fontSize: 25,
-                fontWeight: FontWeight.bold,
-                color: Colors.amber,
-              ),
-            ),
-          ),
-          const SizedBox(height: 20),
-          ...vipLevels.map((vip) {
-            return Card(
-              color: const Color(0xFF302047),
-              margin: const EdgeInsets.only(bottom: 12),
-              child: ListTile(
-                leading: const Icon(
-                  Icons.diamond,
-                  color: Colors.amber,
-                  size: 30,
-                ),
-                title: Text(vip['name']),
-                subtitle: Text(vip['benefit']),
-                trailing: const Icon(
-                  Icons.arrow_forward_ios,
-                  size: 16,
-                ),
-              ),
-            );
-          }),
-        ],
+      appBar: AppBar(title: const Text('Chippi Party VIP 👑'), backgroundColor: const Color(0xFF24143B)),
+      body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+        stream: FirebaseFirestore.instance.collection('users').doc(uid).snapshots(),
+        builder: (context, snapshot) {
+          final data = snapshot.data?.data() ?? <String, dynamic>{};
+          final vip = (data['vipLevel'] as num?)?.toInt() ?? 0;
+          final level = (data['level'] as num?)?.toInt() ?? 1;
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              const Icon(Icons.workspace_premium, size: 80, color: Colors.amber),
+              const Center(child: Text('VIP Membership', style: TextStyle(fontSize: 25, fontWeight: FontWeight.bold, color: Colors.amber))),
+              const SizedBox(height: 12),
+              Card(color: const Color(0xFF302047), child: ListTile(
+                title: Text(vip > 0 ? 'Your status: VIP $vip' : 'Your status: Normal'),
+                subtitle: Text('User Level: $level • VIP is granted by the platform Owner.'),
+                leading: const Icon(Icons.verified, color: Colors.amber),
+              )),
+              const SizedBox(height: 16),
+              ...vipLevels.map((item) {
+                final n = item['level'] as int;
+                final active = vip >= n;
+                return Card(
+                  color: const Color(0xFF302047),
+                  margin: const EdgeInsets.only(bottom: 10),
+                  child: ListTile(
+                    leading: Icon(Icons.diamond, color: active ? Colors.amber : Colors.white38, size: 28),
+                    title: Text(item['name'] as String),
+                    subtitle: Text(item['benefit'] as String),
+                    trailing: Icon(active ? Icons.check_circle : Icons.lock_outline, color: active ? Colors.greenAccent : Colors.white38),
+                  ),
+                );
+              }),
+            ],
+          );
+        },
       ),
     );
   }
