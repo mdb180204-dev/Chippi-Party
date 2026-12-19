@@ -524,6 +524,38 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> with WidgetsBindingOb
                     ),
                   ],
                 ),
+                StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                  stream: _roomService.room(widget.roomId).snapshots(),
+                  builder: (context, snapshot) {
+                    final announcement = snapshot.data?.data()?['announcement'] as String?;
+                    if (announcement == null || announcement.trim().isEmpty) {
+                      return const SizedBox.shrink();
+                    }
+                    return Container(
+                      width: double.infinity,
+                      margin: const EdgeInsets.only(top: 8),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF4A2674),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.pinkAccent.withValues(alpha: 0.5)),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(Icons.campaign, color: Colors.amberAccent, size: 20),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              announcement,
+                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
                 const SizedBox(height: 6),
                 Text(
                   _connectionMessage,
