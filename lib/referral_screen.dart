@@ -47,11 +47,10 @@ class _ReferralScreenState extends State<ReferralScreen> {
         const Text('Have a referral ID?',style:TextStyle(fontWeight:FontWeight.bold)),
         TextField(controller:controller,decoration:const InputDecoration(labelText:'Referrer User ID')),
         const SizedBox(height:12),
-        FilledButton(onPressed:loading?_nullSubmit:_submit,child:Text(loading?'Submitting...':'Submit Referral')),
+        FilledButton(onPressed:loading?null:_submit,child:Text(loading?'Submitting...':'Submit Referral')),
         const SizedBox(height:12),
         const Text('Referral rewards are not credited automatically. A platform administrator must verify eligibility and approve rewards.',style:TextStyle(color:Colors.white60)),
       ]),
     );
   }
-  VoidCallback? get _nullSubmit => null;
 }
