@@ -54,6 +54,7 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
             seatCount: room.seatCount,
             channelName: room.channelName,
             roomId: room.id,
+            publicRoomId: room.publicRoomId,
             isHost: true,
           ),
         ),
@@ -77,6 +78,7 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
           seatCount: room.seatCount,
           channelName: room.channelName,
           roomId: room.id,
+          publicRoomId: room.publicRoomId,
           isHost: room.hostUid == FirebaseAuth.instance.currentUser?.uid,
         ),
       ),
@@ -232,9 +234,10 @@ class RoomSeatsScreen extends StatefulWidget {
   final int seatCount;
   final String channelName;
   final String roomId;
+  final String publicRoomId;
   final bool isHost;
 
-  const RoomSeatsScreen({super.key, required this.seatCount, required this.channelName, required this.roomId, required this.isHost});
+  const RoomSeatsScreen({super.key, required this.seatCount, required this.channelName, required this.roomId, required this.publicRoomId, required this.isHost});
 
   @override
   State<RoomSeatsScreen> createState() => _RoomSeatsScreenState();
@@ -466,12 +469,12 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
             style: const TextStyle(color: Colors.pinkAccent, fontSize: 18, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Flexible(child: Text('Room ID: ' + widget.roomId, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 12))),
+            Flexible(child: Text('Room ID: ' + widget.publicRoomId, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 12))),
             IconButton(
               tooltip: 'Copy Room ID',
               icon: const Icon(Icons.copy, color: Colors.pinkAccent, size: 19),
               onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: widget.roomId));
+                await Clipboard.setData(ClipboardData(text: widget.publicRoomId));
                 if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Room ID copied.')));
               },
             ),
