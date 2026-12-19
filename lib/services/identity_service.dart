@@ -84,7 +84,6 @@ class IdentityService {
         'country': (profile['country'] ?? 'Bangladesh').toString(),
         'gender': (profile['gender'] ?? 'Not selected').toString(),
         'userId': userId,
-        'createdAt': profile['createdAt'] ?? FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
       return userId;
