@@ -180,6 +180,35 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  Future<void> _showProfileVisitors() async {
+    await showModalBottomSheet<void>(
+      context: context, isScrollControlled: true, backgroundColor: _panel,
+      builder: (sheetContext) => SizedBox(
+        height: MediaQuery.of(sheetContext).size.height * 0.72,
+        child: Column(children: [
+          const Padding(padding: EdgeInsets.all(18), child: Text('Profile Visitors', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold))),
+          const Divider(height: 1),
+          Expanded(child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            stream: _profileRef.collection('profileVisitors').orderBy('visitedAt', descending: true).limit(100).snapshots(),
+            builder: (context, snapshot) {
+              if (snapshot.hasError) return const Center(child: Text('Could not load visitors.'));
+              if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+              if (snapshot.data!.docs.isEmpty) return const Center(child: Text('No profile visitors yet.'));
+              return ListView.builder(itemCount: snapshot.data!.docs.length, itemBuilder: (context, index) {
+                final data = snapshot.data!.docs[index].data();
+                final raw = data['visitedAt'];
+                final date = raw is Timestamp ? raw.toDate().toLocal() : null;
+                final dateText = date == null ? 'Time unavailable' : '\${date.day.toString().padLeft(2, '0')}/\${date.month.toString().padLeft(2, '0')}/\${date.year}  \${date.hour.toString().padLeft(2, '0')}:\${date.minute.toString().padLeft(2, '0')}';
+                final visitorId = (data['visitorUid'] ?? snapshot.data!.docs[index].id).toString();
+                return ListTile(leading: const CircleAvatar(child: Icon(Icons.person)), title: Text((data['visitorName'] ?? 'Chippi User').toString()), subtitle: Text('User ID: $visitorId\\n$dateText'));
+              });
+            },
+          )),
+        ]),
+      ),
+    );
+  }
+
   Future<void> _copyUserId(String userId) async {
     await Clipboard.setData(ClipboardData(text: userId));
     if (mounted) {
@@ -326,6 +355,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               _infoTile(Icons.cake, 'Date of Birth', _dateText(data['birthDate'])),
               const SizedBox(height: 12),
               _sectionTitle('Account'),
+              _actionTile(Icons.visibility_outlined, 'Profile Visitors', 'See who visited your profile', _showProfileVisitors),
               _actionTile(Icons.account_balance_wallet, 'My Wallet', 'CC, Diamonds and USD', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WalletScreen()))),
               _actionTile(Icons.workspace_premium, 'VIP & Level', 'Membership levels and benefits', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const VipScreen()))),
               _actionTile(Icons.lock_outline, 'Privacy & Security', 'Account privacy settings', () => _showInfo('Privacy & Security', 'Privacy controls will be connected with the account settings service.')),
