@@ -25,6 +25,33 @@ service cloud.firestore {
       allow read: if signedIn() && request.auth.uid == uid;
       allow write: if false;
     }
+    match /walletTransactions/{id} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+    match /supportTickets/{id} {
+      allow read, write: if false;
+    }
+    match /referrals/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+    match /events/{id} {
+      allow read: if signedIn() && resource.data.isPublished == true;
+      allow write: if false;
+    }
+    match /storeCatalog/{id} {
+      allow read: if signedIn() && resource.data.isAvailable == true;
+      allow write: if false;
+    }
+    match /cpSpaces/{id} {
+      allow read: if signedIn() && resource.data.isPublished == true;
+      allow write: if false;
+    }
+    match /userInventory/{uid}/items/{itemId} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
     match /giftTransactions/{id} {
       allow read: if signedIn() &&
         (resource.data.senderUid == request.auth.uid || resource.data.receiverUid == request.auth.uid);
