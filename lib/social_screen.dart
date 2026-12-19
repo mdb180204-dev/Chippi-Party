@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -81,8 +82,17 @@ class SocialScreen extends StatelessWidget {
             final publicId = (data['visitorUserId'] ?? data['publicId'] ?? '').toString();
             final timestamp = data['visitedAt'] ?? data['createdAt'];
             final time = timestamp is Timestamp ? timestamp.toDate().toLocal().toString().substring(0, 16) : 'Time unavailable';
+            final image = data['visitorImageBase64'];
             return ListTile(
-              leading: const CircleAvatar(backgroundColor: Color(0xFF54258A), child: Icon(Icons.person, color: Colors.white)),
+              leading: CircleAvatar(
+                backgroundColor: const Color(0xFF54258A),
+                backgroundImage: image is String && image.isNotEmpty
+                    ? MemoryImage(base64Decode(image))
+                    : null,
+                child: image is String && image.isNotEmpty
+                    ? null
+                    : const Icon(Icons.person, color: Colors.white),
+              ),
               title: Text(name),
               subtitle: Text(publicId.isEmpty ? time : 'ID: $publicId • $time', style: const TextStyle(color: Colors.white60)),
             );
