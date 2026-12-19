@@ -131,3 +131,34 @@ exports.recordProfileVisit = onCall({ region: 'asia-south1' }, async (request) =
   await db.collection('users').doc(targetUid).set({ profileVisitCount: FieldValue.increment(1) }, { merge: true });
   return { success: true, visitedUser: String(targetProfile.data()?.name || 'User') };
 });
+
+
+exports.registerReferral = onCall({ region: 'asia-south1' }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
+  const newUid = request.auth.uid;
+  const referrerPublicId = String(request.data.referrerPublicId || '').trim();
+  if (!/^[A-Za-z0-9_-]{1,32}$/.test(referrerPublicId)) throw new HttpsError('invalid-argument', 'Invalid referral ID.');
+  const referrerSnap = await db.collection('userIds').doc(referrerPublicId).get();
+  if (!referrerSnap.exists) throw new HttpsError('not-found', 'Referral user was not found.');
+  const referrerUid = referrerSnap.data().uid;
+  if (referrerUid === newUid) throw new HttpsError('failed-precondition', 'You cannot use your own referral ID.');
+  const referralRef = db.collection('referrals').doc(newUid);
+  await db.runTransaction(async (tx) => {
+    const existing = await tx.get(referralRef);
+    if (existing.exists) throw new HttpsError('already-exists', 'A referral has already been attached to this account.');
+    tx.set(referralRef, {
+      invitedUid: newUid,
+      referrerUid,
+      referrerPublicId,
+      status: 'pending_review',
+      createdAt: FieldValue.serverTimestamp()
+    });
+    tx.set(db.collection('adminAuditLogs').doc(), {
+      action: 'referral_registered',
+      actorUid: newUid,
+      targetUid: referrerUid,
+      createdAt: FieldValue.serverTimestamp()
+    });
+  });
+  return { success: true, status: 'pending_review' };
+});
