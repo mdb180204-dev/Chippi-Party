@@ -1,25 +1,22 @@
-import 'wallet_service.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 
 class GiftTransactionService {
-  static bool sendGift({
-    required WalletService sender,
-    required WalletService receiver,
-    required int giftPrice,
-  }) {
-    if (giftPrice <= 0) {
-      return false;
-    }
+  GiftTransactionService({FirebaseFunctions? functions})
+      : _functions = functions ?? FirebaseFunctions.instanceFor(region: 'asia-south1');
 
-    // প্রেরকের CC কমানো
-    final success = sender.sendGift(giftPrice);
+  final FirebaseFunctions _functions;
 
-    if (!success) {
-      return false;
-    }
-
-    // প্রাপকের Cashback ও Diamonds যোগ করা
-    receiver.receiveGift(giftPrice);
-
-    return true;
+  Future<Map<String, dynamic>> sendGift({
+    required String receiverPublicId,
+    required String giftName,
+    required int price,
+  }) async {
+    final callable = _functions.httpsCallable('sendGift');
+    final result = await callable.call({
+      'receiverPublicId': receiverPublicId.trim(),
+      'giftName': giftName,
+      'price': price,
+    });
+    return Map<String, dynamic>.from(result.data as Map);
   }
 }
