@@ -106,7 +106,11 @@ service cloud.firestore {
                 && targetUid != request.auth.uid
                 && !exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(targetUid))
                 && targetUid != get(roomPath(roomId)).data.hostUid));
-        allow delete: if isRoomOwner(roomId);
+        allow delete: if isRoomOwner(roomId) ||
+          (signedIn() && request.auth.uid == targetUid
+            && resource.data.permanent != true
+            && resource.data.expiresAt is timestamp
+            && resource.data.expiresAt <= request.time);
       }
 
       match /seats/{seatId} {
