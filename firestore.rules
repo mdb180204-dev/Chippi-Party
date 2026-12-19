@@ -46,6 +46,14 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Reference-video profile collections are private to their owner.
+    // Financial and reward records remain server-managed; clients cannot mint
+    // gifts, medals, referral rewards, recharge credits or exchange balances.
+    match /users/{userId}/{featureCollection}/{recordId} {
+      allow read: if signedIn() && request.auth.uid == userId;
+      allow create, update, delete: if false;
+    }
+
     match /audioRooms/{roomId} {
       allow read: if signedIn();
       allow create: if signedIn()
