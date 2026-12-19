@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'room_screen.dart';
 
@@ -31,16 +30,16 @@ class HomeScreen extends StatelessWidget {
             ),
             const SizedBox(height: 20),
             const Text(
-              'Live Rooms',
+              'Live Audio Rooms',
               style: TextStyle(fontSize: 20),
             ),
             const SizedBox(height: 12),
             Card(
               child: ListTile(
                 leading: const Icon(Icons.mic, color: Colors.purple),
-                title: const Text('Audio Live Room'),
+                title: const Text('Create Audio Room'),
                 subtitle: const Text(
-                  'Choose 3, 5, 10, 16 or 20 microphone seats',
+                  'Choose 3, 5, 10, 16, 20 or 30 microphone seats',
                 ),
                 trailing: const Icon(Icons.arrow_forward_ios),
                 onTap: () {
@@ -51,15 +50,6 @@ class HomeScreen extends StatelessWidget {
                     ),
                   );
                 },
-              ),
-            ),
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.videocam, color: Colors.pink),
-                title: const Text('Video Live Room'),
-                subtitle: const Text('Watch and join live video'),
-                trailing: const Icon(Icons.arrow_forward_ios),
-                onTap: () {},
               ),
             ),
           ],
