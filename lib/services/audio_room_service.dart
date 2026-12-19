@@ -42,7 +42,6 @@ class AudioRoomService {
   Stream<QuerySnapshot<Map<String, dynamic>>> watchMySeatInvites(String roomId) =>
       seatInvites(roomId)
           .where('targetUid', isEqualTo: _uid)
-          .where('status', isEqualTo: 'pending')
           .snapshots();
 
   Future<void> respondToSeatInvite(
