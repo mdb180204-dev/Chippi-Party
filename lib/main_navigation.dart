@@ -39,7 +39,7 @@ class _MainNavigationState extends State<MainNavigation> {
           ),
           NavigationDestination(
             icon: Icon(Icons.mic),
-            label: 'Live',
+            label: 'Audio Rooms',
           ),
           NavigationDestination(
             icon: Icon(Icons.account_balance_wallet),
