@@ -1,14 +1,17 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'dart:math';
+
 import 'package:firebase_auth/firebase_auth.dart';
 
 class AudioRoomInfo {
-  final String id, title, channelName, hostUid, hostName;
+  final String id, publicRoomId, title, channelName, hostUid, hostName;
   final int seatCount;
-  const AudioRoomInfo({required this.id, required this.title, required this.channelName, required this.hostUid, required this.hostName, required this.seatCount});
+  const AudioRoomInfo({required this.id, required this.publicRoomId, required this.title, required this.channelName, required this.hostUid, required this.hostName, required this.seatCount});
   factory AudioRoomInfo.fromDocument(QueryDocumentSnapshot<Map<String, dynamic>> document) {
     final data = document.data();
     return AudioRoomInfo(
       id: document.id,
+      publicRoomId: data['publicRoomId'] as String? ?? document.id,
       title: data['title'] as String? ?? 'Chippi Audio Room',
       channelName: data['channelName'] as String? ?? '',
       hostUid: data['hostUid'] as String? ?? '',
@@ -56,12 +59,39 @@ class AudioRoomService {
     final cleanTitle = title.trim();
     if (cleanTitle.isEmpty || cleanTitle.length > 40) throw ArgumentError('Enter a room name (up to 40 characters).');
     final channel = 'chippi_${DateTime.now().microsecondsSinceEpoch}_${user.uid.hashCode.abs()}';
-    final doc = await _rooms.add({
-      'title': cleanTitle, 'channelName': channel, 'hostUid': user.uid,
-      'hostName': user.displayName?.trim().isNotEmpty == true ? user.displayName!.trim() : 'Chippi User',
-      'seatCount': seatCount, 'isActive': true, 'createdAt': FieldValue.serverTimestamp(),
+    final roomRef = _rooms.doc();
+    final candidates = <String>[];
+    final registryRefs = <DocumentReference<Map<String, dynamic>>>[];
+    final random = Random.secure();
+    for (var i = 0; i < 30; i++) {
+      final candidate = (1000000 + random.nextInt(9000000)).toString();
+      if (candidates.contains(candidate)) continue;
+      candidates.add(candidate);
+      registryRefs.add(_firestore.collection('roomIds').doc(candidate));
+    }
+    final publicRoomId = await _firestore.runTransaction<String>((tx) async {
+      final snapshots = <DocumentSnapshot<Map<String, dynamic>>>[];
+      for (final ref in registryRefs) {
+        snapshots.add(await tx.get(ref));
+      }
+      var selected = -1;
+      for (var i = 0; i < snapshots.length; i++) {
+        if (!snapshots[i].exists) { selected = i; break; }
+      }
+      if (selected < 0) throw StateError('Could not allocate a Room ID. Please try again.');
+      tx.set(registryRefs[selected], {
+        'roomDocId': roomRef.id,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      tx.set(roomRef, {
+        'title': cleanTitle, 'publicRoomId': candidates[selected],
+        'channelName': channel, 'hostUid': user.uid,
+        'hostName': user.displayName?.trim().isNotEmpty == true ? user.displayName!.trim() : 'Chippi User',
+        'seatCount': seatCount, 'isActive': true, 'createdAt': FieldValue.serverTimestamp(),
+      });
+      return candidates[selected];
     });
-    return AudioRoomInfo(id: doc.id, title: cleanTitle, channelName: channel, hostUid: user.uid,
+    return AudioRoomInfo(id: roomRef.id, publicRoomId: publicRoomId, title: cleanTitle, channelName: channel, hostUid: user.uid,
       hostName: user.displayName?.trim().isNotEmpty == true ? user.displayName!.trim() : 'Chippi User', seatCount: seatCount);
   }
 
