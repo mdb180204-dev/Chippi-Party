@@ -10,6 +10,8 @@ import 'profile_screen.dart';
 import 'services/auth_service.dart';
 import 'services/audio_room_service.dart';
 import 'public_profile_screen.dart';
+import 'ranking_screen.dart';
+import 'events_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -356,6 +358,18 @@ class HomeScreen extends StatelessWidget {
                 )).toList(),
               );
             },
+          ),
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              Expanded(child: _featureTile(context, 'Ranking', Icons.leaderboard,
+                const Color(0xFFFFC45C), () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const RankingScreen())))),
+              const SizedBox(width: 10),
+              Expanded(child: _featureTile(context, 'Events & Rewards', Icons.celebration,
+                _pink, () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const EventsScreen())))),
+            ],
           ),
           const SizedBox(height: 18),
           const Text('Explore Chippi Party',
