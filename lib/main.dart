@@ -10,10 +10,13 @@ import 'profile_screen.dart';
 import 'services/auth_service.dart';
 import 'services/audio_room_service.dart';
 import 'public_profile_screen.dart';
+import 'social_screen.dart';
 import 'ranking_screen.dart';
 import 'events_screen.dart';
 import 'gift_wall_screen.dart';
 import 'support_screen.dart';
+import 'cp_space_screen.dart';
+import 'store_screen.dart';
 import 'community_rules_screen.dart';
 import 'backpack_screen.dart';
 import 'referral_screen.dart';
@@ -387,6 +390,18 @@ class HomeScreen extends StatelessWidget {
             Expanded(child: _featureTile(context, 'Community Rules', Icons.gavel, _pink, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CommunityRulesScreen())))),
             const SizedBox(width: 10),
             Expanded(child: _featureTile(context, 'Support', Icons.support_agent, const Color(0xFFFFC45C), () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SupportScreen())))),
+          ]),
+          const SizedBox(height: 18),
+          Row(children: [
+            Expanded(child: _featureTile(context, 'Store', Icons.store, _pink, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StoreScreen())))),
+            const SizedBox(width: 10),
+            Expanded(child: _featureTile(context, 'CP Space', Icons.forum, const Color(0xFFFFC45C), () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CpSpaceScreen())))),
+          ]),
+          const SizedBox(height: 18),
+          Row(children: [
+            Expanded(child: _featureTile(context, 'Gift Wall', Icons.card_giftcard, _pink, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const GiftWallScreen())))),
+            const SizedBox(width: 10),
+            Expanded(child: _featureTile(context, 'My Social', Icons.people, const Color(0xFFFFC45C), () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SocialScreen())))),
           ]),
           const SizedBox(height: 18),
           const Text('Explore Chippi Party',
