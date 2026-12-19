@@ -19,6 +19,16 @@ service cloud.firestore {
          get(kickPath).data.expiresAt > request.time);
     }
 
+    // Platform authority and audit records are server-managed only.
+    // Firebase Admin SDK endpoints enforce the configured Owner UID.
+    match /platformRoles/{targetUid} {
+      allow read, write: if false;
+    }
+
+    match /adminAuditLogs/{logId} {
+      allow read, write: if false;
+    }
+
     match /users/{userId} {
       allow read: if signedIn() && request.auth.uid == userId;
       allow create: if signedIn()
