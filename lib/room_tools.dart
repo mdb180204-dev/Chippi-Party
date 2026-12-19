@@ -201,6 +201,115 @@ class RoomToolsBar extends StatelessWidget {
     }
   }
 
+  void _announcement(BuildContext context) {
+    if (!isHost) {
+      _message(context, 'Only the room host can manage announcements.');
+      return;
+    }
+    final controller = TextEditingController();
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: const Color(0xFF24143B),
+        title: const Text('Room announcement', style: TextStyle(color: Colors.white)),
+        content: TextField(
+          controller: controller,
+          maxLength: 180,
+          maxLines: 3,
+          style: const TextStyle(color: Colors.white),
+          decoration: const InputDecoration(
+            hintText: 'Write an announcement for everyone...',
+            hintStyle: TextStyle(color: Colors.white54),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              try {
+                await service.clearRoomAnnouncement(roomId);
+                if (dialogContext.mounted) Navigator.pop(dialogContext);
+                if (context.mounted) _message(context, 'Announcement cleared.');
+              } catch (error) {
+                if (context.mounted) _message(context, 'Could not clear: $error');
+              }
+            },
+            child: const Text('Clear'),
+          ),
+          TextButton(
+            onPressed: () async {
+              try {
+                await service.postRoomAnnouncement(roomId, controller.text);
+                if (dialogContext.mounted) Navigator.pop(dialogContext);
+                if (context.mounted) _message(context, 'Announcement posted.');
+              } catch (error) {
+                if (context.mounted) _message(context, 'Could not post: $error');
+              }
+            },
+            child: const Text('Post'),
+          ),
+        ],
+      ),
+    ).whenComplete(controller.dispose);
+  }
+
+  void _myInvites(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF24143B),
+      builder: (sheetContext) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.of(context).size.height * .45,
+          child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            stream: service.watchMySeatInvites(roomId),
+            builder: (context, snapshot) {
+              if (snapshot.hasError) return const Center(child: Text('Could not load invitations'));
+              if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+              final docs = snapshot.data!.docs;
+              if (docs.isEmpty) return const Center(child: Text('No pending seat invitations', style: TextStyle(color: Colors.white70)));
+              return ListView(
+                children: docs.map((doc) {
+                  final data = doc.data();
+                  final seat = (data['seatNumber'] as num?)?.toInt() ?? 0;
+                  return ListTile(
+                    title: Text('Invitation to Seat $seat', style: const TextStyle(color: Colors.white)),
+                    subtitle: Text('From: ${data['invitedBy'] ?? 'Room Admin'}', style: const TextStyle(color: Colors.white70)),
+                    trailing: Wrap(
+                      children: [
+                        IconButton(
+                          tooltip: 'Accept invitation',
+                          icon: const Icon(Icons.check_circle, color: Colors.greenAccent),
+                          onPressed: () async {
+                            try {
+                              await service.respondToSeatInvite(roomId, doc.id, true);
+                              if (sheetContext.mounted) _message(sheetContext, 'Invitation accepted. You joined the seat muted.');
+                            } catch (error) {
+                              if (sheetContext.mounted) _message(sheetContext, 'Could not accept: $error');
+                            }
+                          },
+                        ),
+                        IconButton(
+                          tooltip: 'Decline invitation',
+                          icon: const Icon(Icons.cancel, color: Colors.redAccent),
+                          onPressed: () async {
+                            try {
+                              await service.respondToSeatInvite(roomId, doc.id, false);
+                            } catch (error) {
+                              if (sheetContext.mounted) _message(sheetContext, 'Could not decline: $error');
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                  );
+                }).toList(),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
   void _chat(BuildContext context) {
     final controller = TextEditingController();
     bool sending = false;
@@ -332,6 +441,8 @@ class RoomToolsBar extends StatelessWidget {
       top: false,
       child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
         _item(context, Icons.people_alt, 'Members', () => _members(context)),
+        _item(context, Icons.mark_chat_unread, 'Invites', () => _myInvites(context)),
+        _item(context, Icons.campaign, 'Notice', () => _announcement(context)),
         _item(context, Icons.chat_bubble_outline, 'Chat', () => _chat(context)),
         _item(context, Icons.card_giftcard, 'Gift', () => _gifts(context)),
         _item(context, micEnabled ? Icons.mic : Icons.mic_off, micEnabled ? 'Mute' : 'Unmute', onToggleMic),
