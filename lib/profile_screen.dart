@@ -225,6 +225,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         builder: (context, snapshot) {
           final data = snapshot.data?.data() ?? <String, dynamic>{};
           final name = (data['name'] ?? user.displayName ?? 'Chippi Party User').toString();
+          final assignedUserId = (data['userId'] ?? '').toString();
           final signature = (data['signature'] ?? '').toString();
           final country = (data['country'] ?? 'Not set').toString();
           final gender = (data['gender'] ?? 'Not set').toString();
@@ -291,19 +292,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 190),
                           child: SelectableText(
-                            user.uid,
+                            assignedUserId.isEmpty ? 'Not assigned yet' : assignedUserId,
                             style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
                           ),
                         ),
-                        const SizedBox(width: 4),
-                        InkWell(
-                          onTap: () => _copyUserId(user.uid),
-                          borderRadius: BorderRadius.circular(20),
-                          child: const Padding(
-                            padding: EdgeInsets.all(4),
-                            child: Icon(Icons.copy, size: 16, color: Colors.white),
+                        if (assignedUserId.isNotEmpty) ...[
+                          const SizedBox(width: 4),
+                          InkWell(
+                            onTap: () => _copyUserId(assignedUserId),
+                            borderRadius: BorderRadius.circular(20),
+                            child: const Padding(
+                              padding: EdgeInsets.all(4),
+                              child: Icon(Icons.copy, size: 16, color: Colors.white),
+                            ),
                           ),
-                        ),
+                        ],
                       ],
                     ),
                   ),
