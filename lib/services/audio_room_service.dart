@@ -36,6 +36,73 @@ class AudioRoomService {
   CollectionReference<Map<String, dynamic>> admins(String roomId) =>
       room(roomId).collection('admins');
 
+  CollectionReference<Map<String, dynamic>> seatInvites(String roomId) =>
+      room(roomId).collection('seatInvites');
+
+  Stream<QuerySnapshot<Map<String, dynamic>>> watchMySeatInvites(String roomId) =>
+      seatInvites(roomId)
+          .where('targetUid', isEqualTo: _uid)
+          .where('status', isEqualTo: 'pending')
+          .snapshots();
+
+  Future<void> respondToSeatInvite(
+    String roomId, String inviteId, bool accept,
+  ) async {
+    final inviteRef = seatInvites(roomId).doc(inviteId);
+    await _firestore.runTransaction((tx) async {
+      final inviteSnap = await tx.get(inviteRef);
+      final invite = inviteSnap.data();
+      if (!inviteSnap.exists || invite == null ||
+          invite['targetUid'] != _uid || invite['status'] != 'pending') {
+        throw StateError('This invitation is no longer available.');
+      }
+      if (!accept) {
+        tx.update(inviteRef, {'status': 'declined'});
+        return;
+      }
+      final seatNumber = (invite['seatNumber'] as num?)?.toInt();
+      if (seatNumber == null || seatNumber < 1) {
+        throw StateError('Invalid seat invitation.');
+      }
+      final seatRef = seats(roomId).doc('$seatNumber');
+      final seatSnap = await tx.get(seatRef);
+      final seat = seatSnap.data();
+      if (seat?['locked'] == true ||
+          (seat?['uid'] != null && seat?['uid'] != _uid)) {
+        throw StateError('The invited seat is no longer available.');
+      }
+      tx.set(seatRef, {
+        'seatNumber': seatNumber,
+        'uid': _uid,
+        'name': _name,
+        'muted': true,
+        'locked': false,
+        'joinedAt': FieldValue.serverTimestamp(),
+      });
+      tx.update(inviteRef, {'status': 'accepted'});
+    });
+  }
+
+  Future<void> postRoomAnnouncement(String roomId, String message) async {
+    await _verifyHost(roomId);
+    final clean = message.trim();
+    if (clean.isEmpty || clean.length > 180) {
+      throw ArgumentError('Announcement must be 1–180 characters.');
+    }
+    await room(roomId).update({
+      'announcement': clean,
+      'announcementAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  Future<void> clearRoomAnnouncement(String roomId) async {
+    await _verifyHost(roomId);
+    await room(roomId).update({
+      'announcement': FieldValue.delete(),
+      'announcementAt': FieldValue.delete(),
+    });
+  }
+
   Stream<QuerySnapshot<Map<String, dynamic>>> watchAdmins(String roomId) =>
       admins(roomId).orderBy('name').snapshots();
 
