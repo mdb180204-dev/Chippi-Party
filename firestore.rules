@@ -23,7 +23,7 @@ service cloud.firestore {
       allow read: if signedIn() && request.auth.uid == userId;
       allow create: if signedIn()
         && request.auth.uid == userId
-        && request.resource.data.keys().hasOnly(['name', 'country', 'gender', 'birthDate', 'imageBase64', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['name', 'country', 'gender', 'birthDate', 'imageBase64', 'signature', 'updatedAt'])
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
         && request.resource.data.name.size() <= 30
@@ -31,10 +31,11 @@ service cloud.firestore {
         && request.resource.data.country.size() > 0
         && request.resource.data.country.size() <= 40
         && request.resource.data.gender in ['Male', 'Female', 'Other', 'Not selected']
+        && (!('signature' in request.resource.data) || (request.resource.data.signature is string && request.resource.data.signature.size() <= 120))
         && (!('imageBase64' in request.resource.data) || (request.resource.data.imageBase64 is string && request.resource.data.imageBase64.size() <= 600000));
       allow update: if signedIn()
         && request.auth.uid == userId
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'country', 'gender', 'birthDate', 'imageBase64', 'updatedAt'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'country', 'gender', 'birthDate', 'imageBase64', 'signature', 'updatedAt'])
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
         && request.resource.data.name.size() <= 30
@@ -42,6 +43,7 @@ service cloud.firestore {
         && request.resource.data.country.size() > 0
         && request.resource.data.country.size() <= 40
         && request.resource.data.gender in ['Male', 'Female', 'Other', 'Not selected']
+        && (!('signature' in request.resource.data) || (request.resource.data.signature is string && request.resource.data.signature.size() <= 120))
         && (!('imageBase64' in request.resource.data) || (request.resource.data.imageBase64 is string && request.resource.data.imageBase64.size() <= 600000));
       allow delete: if false;
     }
