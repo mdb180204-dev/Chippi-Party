@@ -95,13 +95,19 @@ exports.followUser = onCall({ region: 'asia-south1' }, async (request) => {
   if (!targetSnap.exists) throw new HttpsError('not-found', 'User ID was not found.');
   const targetUid = targetSnap.data().uid;
   if (targetUid === followerUid) throw new HttpsError('failed-precondition', 'You cannot follow yourself.');
+  const [targetProfileSnap, followerProfileSnap] = await Promise.all([
+    db.collection('users').doc(targetUid).get(),
+    db.collection('users').doc(followerUid).get()
+  ]);
+  const targetProfile = targetProfileSnap.data() || {};
+  const followerProfile = followerProfileSnap.data() || {};
   const followingRef = db.collection('follows').doc(followerUid).collection('following').doc(targetUid);
   const followerRef = db.collection('follows').doc(targetUid).collection('followers').doc(followerUid);
   await db.runTransaction(async (tx) => {
     const existing = await tx.get(followingRef);
     if (existing.exists) return;
-    tx.set(followingRef, { uid: targetUid, publicId: targetPublicId, createdAt: FieldValue.serverTimestamp() });
-    tx.set(followerRef, { uid: followerUid, createdAt: FieldValue.serverTimestamp() });
+    tx.set(followingRef, { uid: targetUid, publicId: targetPublicId, name: String(targetProfile.name || 'Chippi Party User'), createdAt: FieldValue.serverTimestamp() });
+    tx.set(followerRef, { uid: followerUid, publicId: String(followerProfile.userId || ''), name: String(followerProfile.name || 'Chippi Party User'), createdAt: FieldValue.serverTimestamp() });
     tx.set(db.collection('users').doc(followerUid), { followingCount: FieldValue.increment(1) }, { merge: true });
     tx.set(db.collection('users').doc(targetUid), { followerCount: FieldValue.increment(1) }, { merge: true });
   });
