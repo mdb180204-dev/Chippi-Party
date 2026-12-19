@@ -7,6 +7,7 @@ import 'package:permission_handler/permission_handler.dart';
 
 import 'agora_config.dart';
 import 'services/audio_room_service.dart';
+import 'widgets/colorful_public_id.dart';
 import 'services/agora_token_service.dart';
 
 class AudioRoomScreen extends StatefulWidget {
@@ -469,7 +470,8 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
             style: const TextStyle(color: Colors.pinkAccent, fontSize: 18, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Flexible(child: Text('Room ID: ' + widget.publicRoomId, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 12))),
+            const Text('Room ID: ', style: TextStyle(color: Colors.white70, fontSize: 12)),
+            Flexible(child: ColorfulPublicId(value: widget.publicRoomId, fontSize: 12)),
             IconButton(
               tooltip: 'Copy Room ID',
               icon: const Icon(Icons.copy, color: Colors.pinkAccent, size: 19),
