@@ -55,12 +55,31 @@ exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, asy
         updatedAt: FieldValue.serverTimestamp()
       }, { merge: true });
     }
+    const createdAt = FieldValue.serverTimestamp();
+    const ledgerRef = db.collection('walletTransactions').doc();
     tx.set(txRef, {
       senderUid, receiverUid, receiverPublicId, giftName, price,
       cashback, diamonds, hostShare: Math.floor(price * 0.60),
       appShare: price - Math.floor(price * 0.60),
-      createdAt: FieldValue.serverTimestamp()
+      createdAt
     });
+    tx.set(ledgerRef, {
+      type: 'gift_sent', uid: senderUid, counterpartyUid: receiverUid,
+      amountCC: -price, referenceId: txRef.id, createdAt
+    });
+    if (senderUid !== receiverUid) {
+      tx.set(db.collection('walletTransactions').doc(), {
+        type: 'gift_received', uid: receiverUid, counterpartyUid: senderUid,
+        amountCC: cashback, amountDiamonds: diamonds,
+        referenceId: txRef.id, createdAt
+      });
+    } else {
+      tx.set(db.collection('walletTransactions').doc(), {
+        type: 'gift_self_received', uid: senderUid, counterpartyUid: senderUid,
+        amountCC: cashback, amountDiamonds: diamonds,
+        referenceId: txRef.id, createdAt
+      });
+    }
   });
 
   return { success: true, giftTransactionId: txRef.id, price, cashback: Math.floor(price * 0.20), diamonds: price };
