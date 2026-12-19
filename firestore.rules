@@ -91,8 +91,16 @@ service cloud.firestore {
       allow update: if signedIn()
         && resource.data.hostUid == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['isActive', 'closedAt'])
-        && request.resource.data.isActive == false;
+          .hasOnly(['isActive', 'closedAt', 'announcement', 'announcementAt'])
+        && (
+          request.resource.data.isActive == false
+          || (
+            request.resource.data.announcement is string
+            && request.resource.data.announcement.size() > 0
+            && request.resource.data.announcement.size() <= 180
+            && request.resource.data.announcementAt == request.time
+          )
+        );
 
       allow delete: if false;
 
