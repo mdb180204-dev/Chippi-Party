@@ -12,6 +12,11 @@ import 'services/audio_room_service.dart';
 import 'public_profile_screen.dart';
 import 'ranking_screen.dart';
 import 'events_screen.dart';
+import 'gift_wall_screen.dart';
+import 'support_screen.dart';
+import 'community_rules_screen.dart';
+import 'backpack_screen.dart';
+import 'referral_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -371,6 +376,18 @@ class HomeScreen extends StatelessWidget {
                   MaterialPageRoute(builder: (_) => const EventsScreen())))),
             ],
           ),
+          const SizedBox(height: 18),
+          Row(children: [
+            Expanded(child: _featureTile(context, 'Invite Friends', Icons.group_add, _pink, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ReferralScreen())))),
+            const SizedBox(width: 10),
+            Expanded(child: _featureTile(context, 'Backpack', Icons.backpack, const Color(0xFFFFC45C), () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BackpackScreen())))),
+          ]),
+          const SizedBox(height: 18),
+          Row(children: [
+            Expanded(child: _featureTile(context, 'Community Rules', Icons.gavel, _pink, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CommunityRulesScreen())))),
+            const SizedBox(width: 10),
+            Expanded(child: _featureTile(context, 'Support', Icons.support_agent, const Color(0xFFFFC45C), () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SupportScreen())))),
+          ]),
           const SizedBox(height: 18),
           const Text('Explore Chippi Party',
               style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
