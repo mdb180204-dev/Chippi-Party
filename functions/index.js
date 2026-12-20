@@ -222,3 +222,6 @@ exports.ownerSetRoomId = onCall({ region: 'asia-south1' }, async (request) => {
   });
   return { success: true, roomId: newId };
 });
+
+// Load Owner role and account administration callables.
+Object.assign(exports, require('./owner_admin'));
