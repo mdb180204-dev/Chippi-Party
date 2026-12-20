@@ -47,6 +47,21 @@ exports.ownerSetPlatformRole = onCall({ region: 'asia-south1' }, async (request)
     if (!parentPublicId) throw new HttpsError('invalid-argument', 'A parent public User ID is required for this role.');
     const parent = await resolveUser(parentPublicId);
     parentUid = parent.uid;
+    // Reject a hierarchy cycle (including assigning a user beneath one of
+    // their own descendants). Bound the walk to the supported role depth.
+    let ancestorUid = parentUid;
+    const visited = new Set();
+    for (let depth = 0; depth < 8 && ancestorUid; depth++) {
+      if (ancestorUid === target.uid) {
+        throw new HttpsError('failed-precondition', 'This assignment would create a role hierarchy cycle.');
+      }
+      if (visited.has(ancestorUid)) {
+        throw new HttpsError('failed-precondition', 'The existing role hierarchy contains a cycle.');
+      }
+      visited.add(ancestorUid);
+      const ancestorSnap = await db.collection('platformRoles').doc(ancestorUid).get();
+      ancestorUid = String(ancestorSnap.data()?.parentUid || '');
+    }
     const parentRoleSnap = await db.collection('platformRoles').doc(parentUid).get();
     const parentRole = String(parentRoleSnap.data()?.role || 'User');
     if (!(allowedParents[role] || []).includes(parentRole)) {
