@@ -144,22 +144,35 @@ class AudioRoomService {
   }
 
   Future<void> joinSeat(String roomId, int seatNumber) async {
-    final kick = await kicks(roomId).doc(_uid).get();
-    if (kick.exists) {
-      final data = kick.data()!;
-      final permanent = data['permanent'] == true;
-      final expiry = data['expiresAt'];
-      final active = permanent || (expiry is Timestamp && expiry.toDate().isAfter(DateTime.now()));
-      if (active) throw StateError('You are kicked from this room.');
-      await kick.reference.delete();
-    }
-    final ref = seats(roomId).doc('$seatNumber');
+    final kickRef = kicks(roomId).doc(_uid);
+    final seatRef = seats(roomId).doc('$seatNumber');
     await _firestore.runTransaction((tx) async {
-      final snap = await tx.get(ref);
-      final data = snap.data();
+      // Read every document before writing so kick expiry and seat allocation
+      // are evaluated atomically and cannot race with a concurrent kick.
+      final kickSnap = await tx.get(kickRef);
+      final seatSnap = await tx.get(seatRef);
+      if (kickSnap.exists) {
+        final data = kickSnap.data()!;
+        final permanent = data['permanent'] == true;
+        final expiry = data['expiresAt'];
+        final active = permanent ||
+            (expiry is Timestamp && expiry.toDate().isAfter(DateTime.now()));
+        if (active) throw StateError('You are kicked from this room.');
+        tx.delete(kickRef);
+      }
+      final data = seatSnap.data();
       if (data?['locked'] == true) throw StateError('This seat is locked.');
-      if (data?['uid'] != null && data?['uid'] != _uid) throw StateError('This seat is occupied.');
-      tx.set(ref, {'seatNumber': seatNumber, 'uid': _uid, 'name': _name, 'muted': true, 'locked': false, 'joinedAt': FieldValue.serverTimestamp()});
+      if (data?['uid'] != null && data?['uid'] != _uid) {
+        throw StateError('This seat is occupied.');
+      }
+      tx.set(seatRef, {
+        'seatNumber': seatNumber,
+        'uid': _uid,
+        'name': _name,
+        'muted': true,
+        'locked': false,
+        'joinedAt': FieldValue.serverTimestamp(),
+      });
     });
   }
 
@@ -214,8 +227,24 @@ class AudioRoomService {
   }
 
   Future<void> setSeatMuted(String roomId, int seatNumber, bool muted) async {
-    if (!await canKick(roomId)) throw StateError('Only the Room Owner or appointed Admins can mute members.');
-    await seats(roomId).doc('$seatNumber').update({'muted': muted});
+    final owner = await isRoomOwner(roomId);
+    if (!owner && !await isRoomAdmin(roomId)) {
+      throw StateError('Only the Room Owner or appointed Admins can mute members.');
+    }
+    final ref = seats(roomId).doc('$seatNumber');
+    final snap = await ref.get();
+    final targetUid = snap.data()?['uid'] as String? ?? '';
+    if (targetUid.isEmpty) throw StateError('This seat is empty.');
+    if (!owner) {
+      final roomSnap = await room(roomId).get();
+      if (targetUid == roomSnap.data()?['hostUid']) {
+        throw StateError('Room Admins cannot mute the Room Owner.');
+      }
+      if ((await admins(roomId).doc(targetUid).get()).exists) {
+        throw StateError('Room Admins can only mute ordinary members.');
+      }
+    }
+    await ref.update({'muted': muted});
   }
 
   Future<void> removeSeatMember(String roomId, int seatNumber) async {
