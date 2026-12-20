@@ -135,7 +135,7 @@ class _DiamondExchangeScreenState extends State<DiamondExchangeScreen> {
                     child: ListTile(
                       title: Text('${x['diamondsRequested'] ?? 0} Diamonds'),
                       subtitle: Text('Status: ${x['status'] ?? 'pending'}'),
-                      trailing: Text('\\$$hostUsd'),
+                      trailing: Text('\$hostUsd'),
                     ),
                   );
                 }).toList(),
