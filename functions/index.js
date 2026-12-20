@@ -27,6 +27,11 @@ exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, asy
   await db.runTransaction(async (tx) => {
     const senderSnap = await tx.get(senderRef);
     const receiverSnap = senderUid === receiverUid ? senderSnap : await tx.get(receiverRef);
+    const senderBanSnap = await tx.get(db.collection('accountBans').doc(senderUid));
+    const receiverBanSnap = senderUid === receiverUid ? senderBanSnap : await tx.get(db.collection('accountBans').doc(receiverUid));
+    if (senderBanSnap.data()?.active === true || receiverBanSnap.data()?.active === true) {
+      throw new HttpsError('permission-denied', 'A restricted account cannot send or receive gifts.');
+    }
     const sender = senderSnap.data() || {};
     const receiver = receiverSnap.data() || {};
     const senderBalance = Number(sender.ccBalance || 0);
@@ -95,6 +100,8 @@ exports.redeemCrystals = onCall({ region: 'asia-south1' }, async (request) => {
   const redemptionRef = db.collection('crystalRedemptions').doc();
   await db.runTransaction(async (tx) => {
     const walletSnap = await tx.get(walletRef);
+    const banSnap = await tx.get(db.collection('accountBans').doc(uid));
+    if (banSnap.data()?.active === true) throw new HttpsError('permission-denied', 'This account is restricted.');
     const wallet = walletSnap.data() || {};
     const crystals = Number(wallet.crystalBalance || 0);
     const cc = Number(wallet.ccBalance || 0);
@@ -174,7 +181,6 @@ exports.recordProfileVisit = onCall({ region: 'asia-south1' }, async (request) =
   if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
   const visitorUid = request.auth.uid;
   const targetPublicId = normalizePublicIdentifier(request.data.targetPublicId, 'User ID');
-  if (!/^[A-Za-z0-9_-]{1,32}$/.test(targetPublicId)) throw new HttpsError('invalid-argument', 'Invalid User ID.');
   const targetSnap = await db.collection('userIds').doc(targetPublicId).get();
   if (!targetSnap.exists) throw new HttpsError('not-found', 'User ID was not found.');
   const targetUid = targetSnap.data().uid;
