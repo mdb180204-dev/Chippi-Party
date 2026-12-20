@@ -12,6 +12,9 @@ class _OwnerPlatformAdminScreenState extends State<OwnerPlatformAdminScreen> {
   final _id = TextEditingController();
   final _reason = TextEditingController();
   final _parentId = TextEditingController();
+  final _mintAmount = TextEditingController();
+  final _mintReason = TextEditingController();
+  Map<String, dynamic>? _treasury;
   String _role = 'Manager';
   String? _message;
   bool _busy = false;
@@ -21,7 +24,46 @@ class _OwnerPlatformAdminScreenState extends State<OwnerPlatformAdminScreen> {
     _id.dispose();
     _reason.dispose();
     _parentId.dispose();
+    _mintAmount.dispose();
+    _mintReason.dispose();
     super.dispose();
+  }
+
+
+  Future<void> _loadTreasury() async {
+    try {
+      final result = await FirebaseFunctions.instanceFor(region: 'asia-south1')
+          .httpsCallable('getCcTreasurySummary').call();
+      if (mounted) setState(() => _treasury = Map<String, dynamic>.from(result.data as Map));
+    } catch (_) {
+      if (mounted) setState(() => _message = 'Could not load CC Treasury.');
+    }
+  }
+
+  Future<void> _mintCc() async {
+    final amount = int.tryParse(_mintAmount.text.trim());
+    if (amount == null || amount <= 0 || _mintReason.text.trim().length < 3) {
+      setState(() => _message = 'Enter a valid whole CC amount and minting reason.');
+      return;
+    }
+    setState(() { _busy = true; _message = null; });
+    try {
+      final result = await FirebaseFunctions.instanceFor(region: 'asia-south1')
+          .httpsCallable('ownerMintCc').call({'amount': amount, 'reason': _mintReason.text.trim()});
+      if (!mounted) return;
+      setState(() {
+        _message = 'Minted $amount CC. Treasury balance: ${result.data['treasuryBalance']} CC.';
+        _treasury = {'balance': result.data['treasuryBalance']};
+      });
+      _mintAmount.clear();
+      _mintReason.clear();
+    } on FirebaseFunctionsException catch (e) {
+      if (mounted) setState(() => _message = e.message ?? 'Mint failed.');
+    } catch (_) {
+      if (mounted) setState(() => _message = 'Mint failed.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _run(String action) async {
@@ -96,6 +138,21 @@ class _OwnerPlatformAdminScreenState extends State<OwnerPlatformAdminScreen> {
             icon: const Icon(Icons.admin_panel_settings),
             label: const Text('Save role'),
           ),
+
+          const Divider(height: 32),
+          const Text('CC Treasury (Owner only)', style: TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          if (_treasury != null)
+            Text('Available: ${(_treasury!['balance'] as num? ?? 0).toInt()} CC'),
+          TextField(controller: _mintAmount, keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'CC amount to mint', border: OutlineInputBorder())),
+          const SizedBox(height: 8),
+          TextField(controller: _mintReason, maxLength: 240,
+            decoration: const InputDecoration(labelText: 'Minting reason', border: OutlineInputBorder())),
+          const SizedBox(height: 8),
+          FilledButton.icon(onPressed: _busy ? null : _mintCc,
+            icon: const Icon(Icons.add_circle), label: const Text('Mint CC to Treasury')),
+
           const Divider(height: 32),
           const Text('Account ban controls', style: TextStyle(fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
