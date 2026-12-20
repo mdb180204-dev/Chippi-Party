@@ -1,10 +1,12 @@
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
+const { normalizePublicIdentifier, assertActive } = require('./identity_utils');
 
 const db = getFirestore();
 const ASSIGNABLE_ROLES = ['User', 'Manager', 'Super Admin', 'Admin', 'BD', 'Agency', 'Host', 'Seller'];
 
 async function assertOwner(uid) {
+  await assertActive(uid);
   const snap = await db.collection('platformRoles').doc(uid).get();
   if (String(snap.data()?.role || '').toLowerCase() !== 'owner') {
     throw new HttpsError('permission-denied', 'Only the Owner can manage platform roles and account bans.');
@@ -12,10 +14,7 @@ async function assertOwner(uid) {
 }
 
 async function resolveUser(publicId) {
-  const id = String(publicId || '').trim();
-  if (!/^[A-Za-z0-9_-]{1,32}$/.test(id)) {
-    throw new HttpsError('invalid-argument', 'Enter a valid public User ID.');
-  }
+  const id = normalizePublicIdentifier(publicId, 'User ID');
   const snap = await db.collection('userIds').doc(id).get();
   if (!snap.exists || typeof snap.data()?.uid !== 'string') {
     throw new HttpsError('not-found', 'User ID was not found.');
