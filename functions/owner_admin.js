@@ -2,7 +2,7 @@ const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 
 const db = getFirestore();
-const ASSIGNABLE_ROLES = ['User', 'Manager', 'Super Admin', 'Admin', 'BD', 'Agency', 'Host'];
+const ASSIGNABLE_ROLES = ['User', 'Manager', 'Super Admin', 'Admin', 'BD', 'Agency', 'Host', 'Seller'];
 
 async function assertOwner(uid) {
   const snap = await db.collection('platformRoles').doc(uid).get();
@@ -48,6 +48,7 @@ exports.ownerSetPlatformRole = onCall({ region: 'asia-south1' }, async (request)
       'BD': ['Super Admin', 'Admin'],
       'Agency': ['Super Admin', 'Admin', 'BD'],
       'Host': ['Super Admin', 'Admin', 'BD', 'Agency'],
+      'Seller': ['Manager', 'Super Admin'],
     };
     if (!(allowedParents[role] || []).includes(parentRole)) {
       throw new HttpsError('failed-precondition', 'The selected parent role is not allowed for this role.');
