@@ -11,6 +11,7 @@ class OwnerPlatformAdminScreen extends StatefulWidget {
 class _OwnerPlatformAdminScreenState extends State<OwnerPlatformAdminScreen> {
   final _id = TextEditingController();
   final _reason = TextEditingController();
+  final _parentId = TextEditingController();
   String _role = 'Manager';
   String? _message;
   bool _busy = false;
@@ -19,6 +20,7 @@ class _OwnerPlatformAdminScreenState extends State<OwnerPlatformAdminScreen> {
   void dispose() {
     _id.dispose();
     _reason.dispose();
+    _parentId.dispose();
     super.dispose();
   }
 
@@ -33,7 +35,10 @@ class _OwnerPlatformAdminScreenState extends State<OwnerPlatformAdminScreen> {
       final functions = FirebaseFunctions.instanceFor(region: 'asia-south1');
       final callable = functions.httpsCallable(action);
       final payload = <String, dynamic>{'targetPublicId': id};
-      if (action == 'ownerSetPlatformRole') payload['role'] = _role;
+      if (action == 'ownerSetPlatformRole') {
+        payload['role'] = _role;
+        if (_role != 'Manager' && _role != 'User') payload['parentPublicId'] = _parentId.text.trim();
+      }
       if (action == 'ownerBanUser') payload['reason'] = _reason.text.trim();
       final result = await callable.call(payload);
       if (!mounted) return;
@@ -77,6 +82,14 @@ class _OwnerPlatformAdminScreenState extends State<OwnerPlatformAdminScreen> {
             onChanged: _busy ? null : (v) { if (v != null) setState(() => _role = v); },
             decoration: const InputDecoration(border: OutlineInputBorder()),
           ),
+          if (_role != 'Manager' && _role != 'User') ...[
+            const SizedBox(height: 10),
+            TextField(controller: _parentId, decoration: const InputDecoration(
+              labelText: 'Parent manager User ID',
+              helperText: 'The parent must have the correct higher role for this assignment.',
+              border: OutlineInputBorder(),
+            )),
+          ],
           const SizedBox(height: 10),
           FilledButton.icon(
             onPressed: _busy ? null : () => _run('ownerSetPlatformRole'),
