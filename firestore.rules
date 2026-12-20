@@ -119,7 +119,7 @@ service cloud.firestore {
       allow update, delete: if false;
     }
     match /audioRooms/{roomId} {
-      allow read: if signedIn();
+      allow read: if activeUser();
       allow create: if activeUser()
         && request.resource.data.hostUid == request.auth.uid
         && request.resource.data.publicRoomId is string
@@ -131,7 +131,7 @@ service cloud.firestore {
         && request.resource.data.isActive == false;
       allow delete: if false;
       match /admins/{adminUid} {
-        allow read: if signedIn();
+        allow read: if activeUser();
         allow create: if roomOwner(roomId) && accountActive(adminUid) && adminUid != request.auth.uid
           && request.resource.data.uid == adminUid
           && request.resource.data.appointedBy == request.auth.uid;
@@ -139,24 +139,44 @@ service cloud.firestore {
         allow delete: if roomOwner(roomId);
       }
       match /kicks/{targetUid} {
-        allow read: if signedIn();
+        allow read: if activeUser();
         allow create, update: if activeUser() && accountActive(targetUid)
           && request.resource.data.uid == targetUid
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.duration in ['5 minutes', '1 hour', '1 day', '1 month', 'Permanent']
+          && request.resource.data.permanent is bool
+          && ((request.resource.data.duration == 'Permanent' && request.resource.data.permanent == true && request.resource.data.expiresAt == null)
+            || (request.resource.data.duration != 'Permanent' && request.resource.data.permanent == false && request.resource.data.expiresAt is timestamp))
+          && targetUid != get(/databases/$(database)/documents/audioRooms/$(roomId)).data.hostUid
           && (roomOwner(roomId) || (roomAdmin(roomId)
             && targetUid != request.auth.uid
-            && !exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(targetUid))
-            && targetUid != get(/databases/$(database)/documents/audioRooms/$(roomId)).data.hostUid));
+            && !exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(targetUid))));
         allow delete: if roomOwner(roomId);
       }
       match /seats/{seatId} {
-        allow read: if signedIn();
-        allow create, update: if activeUser() && accountActive(request.resource.data.uid)
-          && (roomOwner(roomId) || roomAdmin(roomId) || request.resource.data.uid == request.auth.uid);
+        allow read: if activeUser();
+        allow create, update: if activeUser()
+          && request.resource.data.seatNumber is int
+          && request.resource.data.seatNumber >= 1
+          && request.resource.data.seatNumber <= get(/databases/$(database)/documents/audioRooms/$(roomId)).data.seatCount
+          && (request.resource.data.uid == null || accountActive(request.resource.data.uid))
+          && (roomOwner(roomId)
+            || (roomAdmin(roomId)
+              && (request.resource.data.uid == null
+                || (request.resource.data.uid != get(/databases/$(database)/documents/audioRooms/$(roomId)).data.hostUid
+                  && !exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(request.resource.data.uid)))))
+            || (request.resource.data.uid == request.auth.uid
+              && (!exists(/databases/$(database)/documents/audioRooms/$(roomId)/seats/$(seatId)) || resource.data.uid == request.auth.uid)
+              && resource.data.locked != true));
         allow delete: if activeUser()
-          && (roomOwner(roomId) || roomAdmin(roomId) || resource.data.uid == request.auth.uid);
+          && (roomOwner(roomId)
+            || (roomAdmin(roomId)
+              && resource.data.uid != get(/databases/$(database)/documents/audioRooms/$(roomId)).data.hostUid
+              && !exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(resource.data.uid)))
+            || resource.data.uid == request.auth.uid);
       }
       match /messages/{messageId} {
-        allow read: if signedIn();
+        allow read: if activeUser();
         allow create: if activeUser()
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.text is string
