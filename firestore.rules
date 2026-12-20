@@ -10,8 +10,10 @@ service cloud.firestore {
       return signedIn() && accountActive(request.auth.uid);
     }
     function validPublicId(id) {
-      return id is string && id.size() > 0 && id.size() <= 32 &&
-        id.matches('^[A-Za-z0-9_ .-]+$');
+      // Backend enforces the 32-code-point Unicode policy. Rules additionally
+      // reject empty IDs, oversized UTF-8 strings, and Firestore path separators.
+      return id is string && id.size() > 0 && id.size() <= 128 &&
+        !id.matches('.*[/].*');
     }
     function roomOwner(roomId) {
       return activeUser() &&
