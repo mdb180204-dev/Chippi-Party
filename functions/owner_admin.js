@@ -142,10 +142,17 @@ exports.getMyAccountStatus = onCall({ region: 'asia-south1' }, async (request) =
     db.collection('platformRoles').doc(request.auth.uid).get(),
   ]);
   const ban = banSnap.data() || {};
+  const role = String(roleSnap.data()?.role || 'User');
   return {
     banned: ban.active === true,
     reason: ban.active === true ? String(ban.reason || '') : '',
-    role: String(roleSnap.data()?.role || 'User'),
+    role,
+    hierarchy: {
+      parentUid: String(roleSnap.data()?.parentUid || ''),
+      canViewTeamFinancials: ['Manager', 'Super Admin', 'Admin', 'BD', 'Agency'].includes(role),
+      visibleFields: role === 'BD' ? ['usdBalance', 'diamondBalance'] :
+        ['Manager', 'Super Admin', 'Admin', 'Agency'].includes(role) ? ['usdBalance'] : [],
+    },
   };
 });
 
