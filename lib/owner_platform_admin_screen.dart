@@ -1,5 +1,6 @@
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
+import 'owner_identifier_admin_screen.dart';
 
 class OwnerPlatformAdminScreen extends StatefulWidget {
   const OwnerPlatformAdminScreen({super.key});
@@ -177,6 +178,17 @@ class _OwnerPlatformAdminScreenState extends State<OwnerPlatformAdminScreen> {
         children: [
           const Text('Only the Owner account can perform these actions. Every change is recorded in the audit log.',
               style: TextStyle(color: Colors.white70)),
+          const SizedBox(height: 18),
+          Card(
+            color: const Color(0xFF302047),
+            child: ListTile(
+              leading: const Icon(Icons.badge, color: Colors.amber),
+              title: const Text('Public User ID / Room ID Control'),
+              subtitle: const Text('Assign custom public IDs separately from Firebase internal IDs'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const OwnerIdentifierAdminScreen())),
+            ),
+          ),
           const SizedBox(height: 18),
           TextField(controller: _id, decoration: const InputDecoration(
             labelText: 'Target public User ID',
