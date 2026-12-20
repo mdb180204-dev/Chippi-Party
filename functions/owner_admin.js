@@ -1,5 +1,5 @@
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
-const { getFirestore, FieldValue } = require('firebase-admin/firestore');
+const { getFirestore, FieldValue, FieldPath } = require('firebase-admin/firestore');
 const { normalizePublicIdentifier, assertActive } = require('./identity_utils');
 
 const db = getFirestore();
@@ -253,4 +253,64 @@ exports.getRoleScopedFinancialOverview = onCall({ region: 'asia-south1' }, async
     accounts.push(row);
   }
   return { role: ownRole, accounts };
+});
+
+
+// Owner-only, paginated financial oversight. This reads wallet documents
+// without changing balances; all money movement remains in transaction callables.
+exports.ownerGetFinancialOverview = onCall({ region: 'asia-south1' }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
+  await assertOwner(request.auth.uid);
+  const requestedLimit = Number(request.data?.limit || 50);
+  const limit = Number.isInteger(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 100) : 50;
+  const cursor = String(request.data?.cursor || '');
+  let query = db.collection('wallets').orderBy(FieldPath.documentId()).limit(limit + 1);
+  if (cursor) query = query.startAfter(cursor);
+  const walletSnap = await query.get();
+  const hasMore = walletSnap.docs.length > limit;
+  const page = walletSnap.docs.slice(0, limit);
+  const accounts = await Promise.all(page.map(async (walletDoc) => {
+    const uid = walletDoc.id;
+    const [profileSnap, roleSnap, banSnap] = await Promise.all([
+      db.collection('users').doc(uid).get(),
+      db.collection('platformRoles').doc(uid).get(),
+      db.collection('accountBans').doc(uid).get(),
+    ]);
+    const wallet = walletDoc.data() || {};
+    const profile = profileSnap.data() || {};
+    const role = roleSnap.data() || {};
+    return {
+      uid,
+      userId: String(profile.userId || ''),
+      name: String(profile.name || 'Chippi Party User'),
+      role: String(role.role || 'User'),
+      parentUid: String(role.parentUid || ''),
+      banned: banSnap.data()?.active === true,
+      ccBalance: Number(wallet.ccBalance || 0),
+      diamondBalance: Number(wallet.diamondBalance || 0),
+      crystalBalance: Number(wallet.crystalBalance || 0),
+      usdBalance: Number(wallet.usdBalance || 0),
+    };
+  }));
+  const [treasurySnap, roleCountsSnap] = await Promise.all([
+    db.collection('ccTreasury').doc('main').get(),
+    db.collection('platformRoles').get(),
+  ]);
+  const roleCounts = {};
+  for (const doc of roleCountsSnap.docs) {
+    const role = String(doc.data()?.role || 'User');
+    roleCounts[role] = (roleCounts[role] || 0) + 1;
+  }
+  const treasury = treasurySnap.data() || {};
+  return {
+    accounts,
+    nextCursor: hasMore ? page[page.length - 1].id : null,
+    hasMore,
+    treasury: {
+      balance: Number(treasury.balance || 0),
+      totalMinted: Number(treasury.totalMinted || 0),
+    },
+    roleCounts,
+    walletAccountsReturned: accounts.length,
+  };
 });
