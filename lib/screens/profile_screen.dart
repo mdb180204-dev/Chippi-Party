@@ -1,6 +1,7 @@
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 import '../owner_platform_admin_screen.dart';
+import '../role_financial_overview_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -57,6 +58,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
           const Center(child: Text('Your public profile and account settings')),
           const SizedBox(height: 24),
           if (_loading) const Center(child: CircularProgressIndicator()),
+          if (!_loading && ['manager', 'super admin', 'admin', 'bd', 'agency'].contains(_role.toLowerCase()))
+            Card(
+              color: const Color(0xFF2D1948),
+              child: ListTile(
+                leading: const Icon(Icons.account_tree, color: Colors.amber),
+                title: const Text('Team Financial Overview'),
+                subtitle: const Text('View USD and permitted team balances'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(context, MaterialPageRoute(
+                  builder: (_) => const RoleFinancialOverviewScreen(),
+                )),
+              ),
+            ),
           if (!_loading && _role.toLowerCase() == 'owner')
             Card(
               color: const Color(0xFF2D1948),
