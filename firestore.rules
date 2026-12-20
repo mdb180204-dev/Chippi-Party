@@ -151,7 +151,11 @@ service cloud.firestore {
           && (roomOwner(roomId) || (roomAdmin(roomId)
             && targetUid != request.auth.uid
             && !exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(targetUid))));
-        allow delete: if roomOwner(roomId);
+        allow delete: if roomOwner(roomId)
+          || (activeUser() && request.auth.uid == targetUid
+            && resource.data.permanent == false
+            && resource.data.expiresAt is timestamp
+            && resource.data.expiresAt <= request.time);
       }
       match /seats/{seatId} {
         allow read: if activeUser();
@@ -167,7 +171,7 @@ service cloud.firestore {
                   && !exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(request.resource.data.uid)))))
             || (request.resource.data.uid == request.auth.uid
               && (!exists(/databases/$(database)/documents/audioRooms/$(roomId)/seats/$(seatId)) || resource.data.uid == request.auth.uid)
-              && resource.data.locked != true));
+              && request.resource.data.locked != true));
         allow delete: if activeUser()
           && (roomOwner(roomId)
             || (roomAdmin(roomId)
