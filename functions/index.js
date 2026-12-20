@@ -21,34 +21,42 @@ exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, asy
   const senderRef = db.collection('wallets').doc(senderUid);
   const receiverRef = db.collection('wallets').doc(receiverUid);
   const giftRef = db.collection('giftTransactions').doc();
+  const crystalsAwarded = Math.floor(price * 0.20);
   await db.runTransaction(async (tx) => {
     const senderSnap = await tx.get(senderRef);
     const receiverSnap = senderUid === receiverUid ? senderSnap : await tx.get(receiverRef);
     const sender = senderSnap.data() || {};
     const receiver = receiverSnap.data() || {};
     const senderBalance = Number(sender.ccBalance || 0);
+    const diamondBalance = Number(receiver.diamondBalance || 0);
+    const crystalBalance = Number(receiver.crystalBalance || 0);
     if (!Number.isSafeInteger(senderBalance) || senderBalance < price) throw new HttpsError('failed-precondition', 'Not enough CC balance.');
-    // Recipient receives the full gift face value as Diamonds at a 1:1 rate.
-    // No 20% CC cashback is applied; sender only pays the gift's CC price.
-    const cashback = 0;
-    const diamonds = price;
+    if (!Number.isSafeInteger(diamondBalance) || !Number.isSafeInteger(crystalBalance) ||
+        !Number.isSafeInteger(diamondBalance + price) || !Number.isSafeInteger(crystalBalance + crystalsAwarded)) {
+      throw new HttpsError('failed-precondition', 'Wallet balance is invalid or exceeds the supported limit.');
+    }
+    // Gift recipient receives Diamonds 1:1. The company-funded 20% bonus
+    // is credited separately as spendable Crystals, never as CC or Diamonds.
+    const updatedSender = {
+      ccBalance: senderBalance - price,
+      updatedAt: FieldValue.serverTimestamp(),
+    };
+    const updatedReceiver = {
+      diamondBalance: diamondBalance + price,
+      crystalBalance: crystalBalance + crystalsAwarded,
+      updatedAt: FieldValue.serverTimestamp(),
+    };
     if (senderUid === receiverUid) {
-      tx.set(senderRef, {
-        ccBalance: senderBalance - price,
-        diamondBalance: Number(sender.diamondBalance || 0) + diamonds,
-        updatedAt: FieldValue.serverTimestamp(),
-      }, { merge: true });
+      tx.set(senderRef, { ...updatedSender, ...updatedReceiver }, { merge: true });
     } else {
-      tx.set(senderRef, { ccBalance: senderBalance - price, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
-      tx.set(receiverRef, {
-        diamondBalance: Number(receiver.diamondBalance || 0) + diamonds,
-        updatedAt: FieldValue.serverTimestamp(),
-      }, { merge: true });
+      tx.set(senderRef, updatedSender, { merge: true });
+      tx.set(receiverRef, updatedReceiver, { merge: true });
     }
     const createdAt = FieldValue.serverTimestamp();
     tx.set(giftRef, {
       senderUid, receiverUid, receiverPublicId, giftName, price,
-      cashback, diamonds, recipientCreditDiamonds: diamonds,
+      diamonds: price, recipientCreditDiamonds: price,
+      crystalsAwarded, crystalBonusRate: 0.20,
       hostShare: Math.floor(price * 0.60),
       appShare: price - Math.floor(price * 0.60),
       createdAt,
@@ -60,11 +68,59 @@ exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, asy
     tx.set(db.collection('walletTransactions').doc(), {
       type: senderUid === receiverUid ? 'gift_self_received' : 'gift_received',
       uid: receiverUid, counterpartyUid: senderUid,
-      amountCC: 0, amountDiamonds: diamonds,
+      amountCC: 0, amountDiamonds: price, amountCrystals: crystalsAwarded,
       referenceId: giftRef.id, createdAt,
     });
+    tx.set(db.collection('crystalTransactions').doc(), {
+      uid: receiverUid, type: 'gift_bonus_credit', amount: crystalsAwarded,
+      giftTransactionId: giftRef.id, source: 'company_gift_bonus', createdAt,
+    });
   });
-  return { success: true, giftTransactionId: giftRef.id, price, cashback: 0, diamonds: price, recipientCreditDiamonds: price };
+  return {
+    success: true, giftTransactionId: giftRef.id, price,
+    diamonds: price, recipientCreditDiamonds: price, crystalsAwarded,
+  };
+});
+
+// Convert spendable Crystals into the main CC balance at the confirmed 1:1 rate.
+exports.redeemCrystals = onCall({ region: 'asia-south1' }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
+  const uid = request.auth.uid;
+  const amount = Number(request.data.amount);
+  if (!Number.isSafeInteger(amount) || amount <= 0) {
+    throw new HttpsError('invalid-argument', 'Enter a valid positive whole-number Crystal amount.');
+  }
+  const walletRef = db.collection('wallets').doc(uid);
+  const redemptionRef = db.collection('crystalRedemptions').doc();
+  await db.runTransaction(async (tx) => {
+    const walletSnap = await tx.get(walletRef);
+    const wallet = walletSnap.data() || {};
+    const crystals = Number(wallet.crystalBalance || 0);
+    const cc = Number(wallet.ccBalance || 0);
+    if (!Number.isSafeInteger(crystals) || !Number.isSafeInteger(cc) ||
+        crystals < amount || !Number.isSafeInteger(cc + amount)) {
+      throw new HttpsError('failed-precondition', 'Insufficient Crystal balance or invalid wallet balance.');
+    }
+    tx.set(walletRef, {
+      crystalBalance: crystals - amount,
+      ccBalance: cc + amount,
+      updatedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
+    const createdAt = FieldValue.serverTimestamp();
+    tx.create(redemptionRef, {
+      uid, crystalsDebited: amount, ccCredited: amount, rate: 1,
+      status: 'completed', createdAt,
+    });
+    tx.set(db.collection('crystalTransactions').doc(), {
+      uid, type: 'crystal_redeemed', amount: -amount,
+      referenceId: redemptionRef.id, createdAt,
+    });
+    tx.set(db.collection('walletTransactions').doc(), {
+      uid, type: 'crystal_to_cc_conversion', amountCC: amount,
+      amountCrystals: -amount, referenceId: redemptionRef.id, createdAt,
+    });
+  });
+  return { success: true, crystalsRedeemed: amount, ccCredited: amount, rate: 1 };
 });
 
 exports.followUser = onCall({ region: 'asia-south1' }, async (request) => {
