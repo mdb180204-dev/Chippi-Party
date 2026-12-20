@@ -57,8 +57,6 @@ exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, asy
       senderUid, receiverUid, receiverPublicId, giftName, price,
       diamonds: price, recipientCreditDiamonds: price,
       crystalsAwarded, crystalBonusRate: 0.20,
-      hostShare: Math.floor(price * 0.60),
-      appShare: price - Math.floor(price * 0.60),
       createdAt,
     });
     tx.set(db.collection('walletTransactions').doc(), {
