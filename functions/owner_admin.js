@@ -54,11 +54,32 @@ exports.ownerSetPlatformRole = onCall({ region: 'asia-south1' }, async (request)
     }
   }
   const roleRef = db.collection('platformRoles').doc(target.uid);
+  const targetBanRef = db.collection('accountBans').doc(target.uid);
+  const parentRoleRef = parentUid ? db.collection('platformRoles').doc(parentUid) : null;
+  const parentBanRef = parentUid ? db.collection('accountBans').doc(parentUid) : null;
   const auditRef = db.collection('adminAuditLogs').doc();
   await db.runTransaction(async (tx) => {
+    // Read role and ban state inside the transaction to prevent stale hierarchy
+    // decisions while another Owner action changes a parent or target.
     const oldSnap = await tx.get(roleRef);
+    const targetBanSnap = await tx.get(targetBanRef);
+    const parentRoleSnap = parentRoleRef ? await tx.get(parentRoleRef) : null;
+    const parentBanSnap = parentBanRef ? await tx.get(parentBanRef) : null;
     const oldRole = String(oldSnap.data()?.role || 'User');
     if (oldRole === 'Owner') throw new HttpsError('permission-denied', 'The Owner role is protected.');
+    if (targetBanSnap.data()?.active === true) {
+      throw new HttpsError('failed-precondition', 'Unban the target account before changing its role.');
+    }
+    if (parentUid) {
+      if (parentBanSnap?.data()?.active === true) {
+        throw new HttpsError('failed-precondition', 'A restricted account cannot be assigned as a parent.');
+      }
+      const currentParentRole = String(parentRoleSnap?.data()?.role || 'User');
+      if (!(allowedParents[role] || []).includes(currentParentRole)) {
+        throw new HttpsError('failed-precondition', 'The parent role changed or is not allowed for this assignment.');
+      }
+      if (parentUid === target.uid) throw new HttpsError('failed-precondition', 'An account cannot be its own parent.');
+    }
     tx.set(roleRef, {
       role,
       parentUid: parentUid || null,
