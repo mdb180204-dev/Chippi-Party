@@ -47,7 +47,7 @@ exports.ownerSetPlatformRole = onCall({ region: 'asia-south1' }, async (request)
       'Admin': ['Super Admin'],
       'BD': ['Super Admin', 'Admin'],
       'Agency': ['Super Admin', 'Admin', 'BD'],
-      'Host': ['Super Admin', 'Admin', 'BD', 'Agency'],
+      'Host': ['Agency'],
       'Seller': ['Manager', 'Super Admin'],
     };
     if (!(allowedParents[role] || []).includes(parentRole)) {
