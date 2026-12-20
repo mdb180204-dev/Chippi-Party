@@ -243,6 +243,8 @@ exports.requestDiamondExchange = onCall({ region: 'asia-south1' }, async (reques
   const requestRef = db.collection('diamondExchangeRequests').doc();
   await db.runTransaction(async (tx) => {
     const walletSnap = await tx.get(walletRef);
+    const banSnap = await tx.get(db.collection('accountBans').doc(uid));
+    if (banSnap.data()?.active === true) throw new HttpsError('permission-denied', 'This account is restricted.');
     const wallet = walletSnap.data() || {};
     const diamonds = Number(wallet.diamondBalance || 0);
     if (!Number.isSafeInteger(diamonds) || diamonds < 100000) throw new HttpsError('failed-precondition', 'At least 100,000 Diamonds are required.');
