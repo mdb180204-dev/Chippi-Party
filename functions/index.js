@@ -225,3 +225,4 @@ exports.ownerSetRoomId = onCall({ region: 'asia-south1' }, async (request) => {
 
 // Load Owner role and account administration callables.
 Object.assign(exports, require('./owner_admin'));
+Object.assign(exports, require('./coin_treasury'));
