@@ -44,22 +44,22 @@ service cloud.firestore {
       allow write: if false;
     }
     match /walletTransactions/{id} {
-      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow read: if activeUser() && resource.data.uid == request.auth.uid;
       allow write: if false;
     }
     match /crystalTransactions/{id} {
-      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow read: if activeUser() && resource.data.uid == request.auth.uid;
       allow write: if false;
     }
     match /crystalRedemptions/{id} {
-      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow read: if activeUser() && resource.data.uid == request.auth.uid;
       allow write: if false;
     }
     match /supportTickets/{id} {
       allow read, write: if false;
     }
     match /referrals/{uid} {
-      allow read: if signedIn() && request.auth.uid == uid;
+      allow read: if activeUser() && request.auth.uid == uid;
       allow write: if false;
     }
     match /events/{id} {
@@ -75,12 +75,11 @@ service cloud.firestore {
       allow write: if false;
     }
     match /userInventory/{uid}/items/{itemId} {
-      allow read: if signedIn() && request.auth.uid == uid;
+      allow read: if activeUser() && request.auth.uid == uid;
       allow write: if false;
     }
     match /giftTransactions/{id} {
-      allow read: if signedIn() &&
-        (resource.data.senderUid == request.auth.uid || resource.data.receiverUid == request.auth.uid);
+      allow read: if activeUser() && (resource.data.senderUid == request.auth.uid || resource.data.receiverUid == request.auth.uid);
       allow write: if false;
     }
     match /users/{uid} {
@@ -206,38 +205,38 @@ service cloud.firestore {
     match /platformRoles/{id} { allow read, write: if false; }
     match /adminAuditLogs/{id} { allow read, write: if false; }
     match /wallets/{uid} {
-      allow read: if signedIn() && request.auth.uid == uid;
+      allow read: if activeUser() && request.auth.uid == uid;
       allow write: if false;
     }
     match /follows/{uid}/{collection}/{personUid} {
-      allow read: if signedIn() && request.auth.uid == uid && collection in ['followers', 'following'];
+      allow read: if activeUser() && request.auth.uid == uid && collection in ['followers', 'following'];
       allow write: if false;
     }
     match /profileVisitors/{uid}/visits/{visitorUid} {
-      allow read: if signedIn() && request.auth.uid == uid;
+      allow read: if activeUser() && request.auth.uid == uid;
       allow write: if false;
     }
     match /diamondExchangeRequests/{id} {
-      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow read: if activeUser() && resource.data.uid == request.auth.uid;
       allow write: if false;
     }
     match /walletTransactions/{id} {
-      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow read: if activeUser() && resource.data.uid == request.auth.uid;
       allow write: if false;
     }
     match /crystalTransactions/{id} {
-      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow read: if activeUser() && resource.data.uid == request.auth.uid;
       allow write: if false;
     }
     match /crystalRedemptions/{id} {
-      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow read: if activeUser() && resource.data.uid == request.auth.uid;
       allow write: if false;
     }
     match /supportTickets/{id} {
       allow read, write: if false;
     }
     match /referrals/{uid} {
-      allow read: if signedIn() && request.auth.uid == uid;
+      allow read: if activeUser() && request.auth.uid == uid;
       allow write: if false;
     }
     match /events/{id} {
@@ -253,12 +252,11 @@ service cloud.firestore {
       allow write: if false;
     }
     match /userInventory/{uid}/items/{itemId} {
-      allow read: if signedIn() && request.auth.uid == uid;
+      allow read: if activeUser() && request.auth.uid == uid;
       allow write: if false;
     }
     match /giftTransactions/{id} {
-      allow read: if signedIn() &&
-        (resource.data.senderUid == request.auth.uid || resource.data.receiverUid == request.auth.uid);
+      allow read: if activeUser() && (resource.data.senderUid == request.auth.uid || resource.data.receiverUid == request.auth.uid);
       allow write: if false;
     }
     match /users/{uid} {
