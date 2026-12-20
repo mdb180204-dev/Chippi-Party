@@ -132,8 +132,6 @@ exports.followUser = onCall({ region: 'asia-south1' }, async (request) => {
   const targetSnap = await db.collection('userIds').doc(targetPublicId).get();
   if (!targetSnap.exists) throw new HttpsError('not-found', 'User ID was not found.');
   const targetUid = targetSnap.data().uid;
-  await Promise.all([assertActive(visitorUid), assertActive(targetUid)]);
-  await Promise.all([assertActive(followerUid), assertActive(targetUid)]);
   await Promise.all([assertActive(followerUid), assertActive(targetUid)]);
   if (targetUid === followerUid) throw new HttpsError('failed-precondition', 'You cannot follow yourself.');
   const [targetProfileSnap, followerProfileSnap] = await Promise.all([db.collection('users').doc(targetUid).get(), db.collection('users').doc(followerUid).get()]);
@@ -156,7 +154,6 @@ exports.unfollowUser = onCall({ region: 'asia-south1' }, async (request) => {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
   const followerUid = request.auth.uid;
   const targetPublicId = normalizePublicIdentifier(request.data.targetPublicId, 'User ID');
-  if (!/^[A-Za-z0-9_-]{1,32}$/.test(targetPublicId)) throw new HttpsError('invalid-argument', 'Invalid User ID.');
   const targetSnap = await db.collection('userIds').doc(targetPublicId).get();
   if (!targetSnap.exists) throw new HttpsError('not-found', 'User ID was not found.');
   const targetUid = targetSnap.data().uid;
@@ -180,6 +177,7 @@ exports.recordProfileVisit = onCall({ region: 'asia-south1' }, async (request) =
   const targetSnap = await db.collection('userIds').doc(targetPublicId).get();
   if (!targetSnap.exists) throw new HttpsError('not-found', 'User ID was not found.');
   const targetUid = targetSnap.data().uid;
+  await Promise.all([assertActive(visitorUid), assertActive(targetUid)]);
   if (targetUid === visitorUid) return { success: true, selfVisit: true };
   const [visitorProfile, targetProfile] = await Promise.all([db.collection('users').doc(visitorUid).get(), db.collection('users').doc(targetUid).get()]);
   const visitRef = db.collection('profileVisitors').doc(targetUid).collection('visits').doc(visitorUid);
