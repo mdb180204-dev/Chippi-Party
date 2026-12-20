@@ -107,8 +107,14 @@ exports.ownerBanUser = onCall({ region: 'asia-south1' }, async (request) => {
   if (target.uid === request.auth.uid) throw new HttpsError('failed-precondition', 'Owner cannot ban their own account.');
   const reason = String(request.data.reason || 'Policy violation').trim().slice(0, 240);
   const banRef = db.collection('accountBans').doc(target.uid);
+  const targetRoleRef = db.collection('platformRoles').doc(target.uid);
   const auditRef = db.collection('adminAuditLogs').doc();
   await db.runTransaction(async (tx) => {
+    const roleSnap = await tx.get(targetRoleRef);
+    const role = String(roleSnap.data()?.role || 'User');
+    if (role.toLowerCase() === 'owner') {
+      throw new HttpsError('permission-denied', 'The Owner account is protected from bans.');
+    }
     tx.set(banRef, {
       uid: target.uid,
       publicId: target.publicId,
@@ -122,6 +128,7 @@ exports.ownerBanUser = onCall({ region: 'asia-south1' }, async (request) => {
       actorUid: request.auth.uid,
       targetUid: target.uid,
       targetPublicId: target.publicId,
+      targetRole: role,
       reason,
       createdAt: FieldValue.serverTimestamp(),
     });
