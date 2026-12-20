@@ -1,6 +1,7 @@
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 
 import 'audio_room.dart';
@@ -66,7 +67,53 @@ class AuthGate extends StatelessWidget {
         }
 
         if (snapshot.hasData) {
-          return const MainNavigation();
+          return FutureBuilder<Map<String, dynamic>>(
+            future: FirebaseFunctions.instanceFor(region: 'asia-south1')
+                .httpsCallable('getMyAccountStatus')
+                .call()
+                .then((result) => Map<String, dynamic>.from(result.data as Map)),
+            builder: (context, status) {
+              if (status.connectionState == ConnectionState.waiting) {
+                return const Scaffold(body: Center(child: CircularProgressIndicator()));
+              }
+              if (status.hasError) {
+                return const Scaffold(
+                  body: Center(child: Text('Unable to verify account status. Please check your connection and retry.')),
+                );
+              }
+              if (status.data?['banned'] == true) {
+                return Scaffold(
+                  backgroundColor: const Color(0xFF120B24),
+                  body: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.block, color: Colors.redAccent, size: 64),
+                          const SizedBox(height: 16),
+                          const Text('Account Restricted', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+                          const SizedBox(height: 10),
+                          Text(
+                            (status.data?['reason'] as String?)?.isNotEmpty == true
+                                ? status.data!['reason'] as String
+                                : 'This account has been restricted by the Owner.',
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 20),
+                          FilledButton(
+                            onPressed: () => FirebaseAuth.instance.signOut(),
+                            child: const Text('Sign out'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              }
+              return const MainNavigation();
+            },
+          );
         }
 
         return const GoogleLoginScreen();
