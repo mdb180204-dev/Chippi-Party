@@ -3,7 +3,7 @@
   "private": true,
   "engines": { "node": "20" },
   "main": "index.js",
-  "scripts": { "lint": "node --check index.js" },
+  "scripts": { "lint": "node --check index.js && node --check owner_admin.js && node --check coin_treasury.js" },
   "dependencies": {
     "firebase-admin": "^12.7.0",
     "firebase-functions": "^6.1.1"
