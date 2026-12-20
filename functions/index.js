@@ -247,3 +247,87 @@ exports.requestDiamondExchange = onCall({ region: 'asia-south1' }, async (reques
   });
   return { success: true, requestId: requestRef.id, status: 'pending' };
 });
+
+// Owner-only identifier administration. User IDs and Room IDs live in separate
+// registries, so the same public string may safely exist in both namespaces.
+async function requireOwner(uid) {
+  const roleSnap = await db.collection('platformRoles').doc(uid).get();
+  if (String(roleSnap.data()?.role || '').toLowerCase() !== 'owner') {
+    throw new HttpsError('permission-denied', 'Only the Owner can change public identifiers.');
+  }
+}
+
+function validatePublicIdentifier(value, label) {
+  const id = String(value || '').trim();
+  if (!/^[A-Za-z0-9_-]{1,32}$/.test(id)) {
+    throw new HttpsError('invalid-argument', label + ' must be 1–32 letters, numbers, underscores, or hyphens.');
+  }
+  return id;
+}
+
+exports.ownerSetUserId = onCall({ region: 'asia-south1' }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
+  await requireOwner(request.auth.uid);
+  const targetUid = String(request.data.targetUid || '').trim();
+  const newId = validatePublicIdentifier(request.data.userId, 'User ID');
+  if (!targetUid) throw new HttpsError('invalid-argument', 'Target user is required.');
+
+  const profileRef = db.collection('users').doc(targetUid);
+  const newRegistryRef = db.collection('userIds').doc(newId);
+  const auditRef = db.collection('adminAuditLogs').doc();
+  await db.runTransaction(async (tx) => {
+    const [profileSnap, newRegistrySnap] = await Promise.all([
+      tx.get(profileRef), tx.get(newRegistryRef)
+    ]);
+    if (!profileSnap.exists) throw new HttpsError('not-found', 'User profile was not found.');
+    if (newRegistrySnap.exists && newRegistrySnap.data()?.uid !== targetUid) {
+      throw new HttpsError('already-exists', 'This User ID is already assigned.');
+    }
+    const oldId = String(profileSnap.data()?.userId || '');
+    const oldRegistryRef = oldId ? db.collection('userIds').doc(oldId) : null;
+    const oldRegistrySnap = oldRegistryRef ? await tx.get(oldRegistryRef) : null;
+    tx.set(newRegistryRef, { uid: targetUid, assignedBy: request.auth.uid, updatedAt: FieldValue.serverTimestamp() });
+    if (oldRegistryRef && oldId !== newId && oldRegistrySnap?.data()?.uid === targetUid) tx.delete(oldRegistryRef);
+    tx.set(profileRef, { userId: newId, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    tx.set(auditRef, {
+      action: 'owner_changed_user_id', actorUid: request.auth.uid,
+      targetUid, oldId, newId, createdAt: FieldValue.serverTimestamp()
+    });
+  });
+  return { success: true, userId: newId };
+});
+
+exports.ownerSetRoomId = onCall({ region: 'asia-south1' }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
+  await requireOwner(request.auth.uid);
+  const roomDocId = String(request.data.roomDocId || '').trim();
+  const newId = validatePublicIdentifier(request.data.roomId, 'Room ID');
+  if (!roomDocId) throw new HttpsError('invalid-argument', 'Target room is required.');
+
+  const roomRef = db.collection('audioRooms').doc(roomDocId);
+  const newRegistryRef = db.collection('roomIds').doc(newId);
+  const auditRef = db.collection('adminAuditLogs').doc();
+  await db.runTransaction(async (tx) => {
+    const [roomSnap, newRegistrySnap] = await Promise.all([
+      tx.get(roomRef), tx.get(newRegistryRef)
+    ]);
+    if (!roomSnap.exists) throw new HttpsError('not-found', 'Audio room was not found.');
+    if (newRegistrySnap.exists && newRegistrySnap.data()?.roomDocId !== roomDocId) {
+      throw new HttpsError('already-exists', 'This Room ID is already assigned.');
+    }
+    const oldId = String(roomSnap.data()?.publicRoomId || '');
+    const oldRegistryRef = oldId ? db.collection('roomIds').doc(oldId) : null;
+    const oldRegistrySnap = oldRegistryRef ? await tx.get(oldRegistryRef) : null;
+    tx.set(newRegistryRef, {
+      roomDocId, hostUid: roomSnap.data()?.hostUid || '',
+      assignedBy: request.auth.uid, updatedAt: FieldValue.serverTimestamp()
+    });
+    if (oldRegistryRef && oldId !== newId && oldRegistrySnap?.data()?.roomDocId === roomDocId) tx.delete(oldRegistryRef);
+    tx.update(roomRef, { publicRoomId: newId, updatedAt: FieldValue.serverTimestamp() });
+    tx.set(auditRef, {
+      action: 'owner_changed_room_id', actorUid: request.auth.uid,
+      roomDocId, oldId, newId, createdAt: FieldValue.serverTimestamp()
+    });
+  });
+  return { success: true, roomId: newId };
+});
