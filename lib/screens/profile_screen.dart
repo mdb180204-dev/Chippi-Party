@@ -2,6 +2,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 import '../owner_platform_admin_screen.dart';
 import '../role_financial_overview_screen.dart';
+import '../coin_distribution_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -68,6 +69,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.push(context, MaterialPageRoute(
                   builder: (_) => const RoleFinancialOverviewScreen(),
+                )),
+              ),
+            ),
+          if (!_loading && ['owner', 'manager', 'super admin', 'seller'].contains(_role.toLowerCase()))
+            Card(
+              color: const Color(0xFF2D1948),
+              child: ListTile(
+                leading: const Icon(Icons.monetization_on, color: Colors.amber),
+                title: const Text('CC Distribution'),
+                subtitle: const Text('Transfer CC to permitted accounts'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(context, MaterialPageRoute(
+                  builder: (_) => const CoinDistributionScreen(),
                 )),
               ),
             ),
