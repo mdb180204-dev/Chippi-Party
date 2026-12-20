@@ -15,6 +15,7 @@ class _OwnerPlatformAdminScreenState extends State<OwnerPlatformAdminScreen> {
   final _mintAmount = TextEditingController();
   final _mintReason = TextEditingController();
   Map<String, dynamic>? _treasury;
+  List<Map<String, dynamic>> _ledger = [];
   String _role = 'Manager';
   String? _message;
   bool _busy = false;
@@ -40,7 +41,13 @@ class _OwnerPlatformAdminScreenState extends State<OwnerPlatformAdminScreen> {
     try {
       final result = await FirebaseFunctions.instanceFor(region: 'asia-south1')
           .httpsCallable('getCcTreasurySummary').call();
-      if (mounted) setState(() => _treasury = Map<String, dynamic>.from(result.data as Map));
+      final ledgerResult = await FirebaseFunctions.instanceFor(region: 'asia-south1')
+          .httpsCallable('getCcSupplyLedger').call();
+      if (mounted) setState(() {
+        _treasury = Map<String, dynamic>.from(result.data as Map);
+        _ledger = (ledgerResult.data['entries'] as List? ?? [])
+            .map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      });
     } catch (_) {
       if (mounted) setState(() => _message = 'Could not load CC Treasury.');
     }
@@ -158,6 +165,18 @@ class _OwnerPlatformAdminScreenState extends State<OwnerPlatformAdminScreen> {
           const SizedBox(height: 8),
           FilledButton.icon(onPressed: _busy ? null : _mintCc,
             icon: const Icon(Icons.add_circle), label: const Text('Mint CC to Treasury')),
+
+          const SizedBox(height: 12),
+          const Text('Recent CC Supply Ledger', style: TextStyle(fontWeight: FontWeight.bold)),
+          if (_ledger.isEmpty)
+            const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('No minting entries yet.', style: TextStyle(color: Colors.white60))),
+          ..._ledger.map((entry) => ListTile(
+            dense: true,
+            leading: const Icon(Icons.receipt_long, color: Colors.pinkAccent),
+            title: Text('+ ${entry['amount']} CC • ${entry['type']}'),
+            subtitle: Text('${entry['reason']}'),
+            trailing: Text('Bal. ${entry['balanceAfter']}'),
+          )),
 
           const Divider(height: 32),
           const Text('Account ban controls', style: TextStyle(fontWeight: FontWeight.bold)),
