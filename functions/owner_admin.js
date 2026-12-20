@@ -161,6 +161,8 @@ exports.getRoleScopedFinancialOverview = onCall({ region: 'asia-south1' }, async
   const uid = request.auth.uid;
   const ownRoleSnap = await db.collection('platformRoles').doc(uid).get();
   const ownRole = String(ownRoleSnap.data()?.role || 'User');
+  const banSnap = await db.collection('accountBans').doc(uid).get();
+  if (banSnap.data()?.active === true) throw new HttpsError('permission-denied', 'This account is restricted.');
   if (ownRole === 'Owner') {
     throw new HttpsError('failed-precondition', 'Owner-wide financial reporting requires the separate Owner treasury dashboard.');
   }
