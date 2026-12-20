@@ -200,30 +200,38 @@ class AudioRoomService {
   }
 
   Future<void> kickUser(String roomId, {required String targetUid, required String targetName, required String duration}) async {
-    final owner = await isRoomOwner(roomId);
+    final roomSnap = await room(roomId).get();
+    final hostUid = roomSnap.data()?['hostUid'] as String?;
+    final owner = hostUid == _uid;
     final admin = await isRoomAdmin(roomId);
     if (!owner && !admin) throw StateError('Only appointed Room Admins can kick members.');
-    if (targetUid == _uid && !owner) throw StateError('You cannot kick yourself.');
+    if (targetUid == hostUid) throw StateError('The Room Owner cannot be kicked.');
+    if (targetUid == _uid) throw StateError('You cannot kick yourself.');
     if (!owner && (await admins(roomId).doc(targetUid).get()).exists) {
       throw StateError('Admins cannot kick another Admin.');
-    }
-    if (targetUid == (await room(roomId).get()).data()?['hostUid'] && !owner) {
-      throw StateError('Admins cannot kick the Room Owner.');
     }
     final permanent = duration == 'Permanent';
     final length = kickDurations[duration];
     if (!permanent && length == null) throw ArgumentError('Invalid kick duration.');
     final now = DateTime.now();
-    await kicks(roomId).doc(targetUid).set({
-      'uid': targetUid, 'name': targetName, 'duration': duration,
+    final kickRef = kicks(roomId).doc(targetUid);
+    final occupied = await seats(roomId).where('uid', isEqualTo: targetUid).get();
+    // Commit the kick and seat removals together. A concurrent join reads the
+    // same kick document in its transaction, so Firestore forces it to retry.
+    final batch = _firestore.batch();
+    batch.set(kickRef, {
+      'uid': targetUid,
+      'name': targetName,
+      'duration': duration,
       'permanent': permanent,
       'expiresAt': permanent ? null : Timestamp.fromDate(now.add(length!)),
-      'createdBy': _uid, 'createdAt': FieldValue.serverTimestamp(),
+      'createdBy': _uid,
+      'createdAt': FieldValue.serverTimestamp(),
     });
-    final occupied = await seats(roomId).where('uid', isEqualTo: targetUid).get();
-    final batch = _firestore.batch();
-    for (final doc in occupied.docs) { batch.delete(doc.reference); }
-    if (occupied.docs.isNotEmpty) await batch.commit();
+    for (final doc in occupied.docs) {
+      batch.delete(doc.reference);
+    }
+    await batch.commit();
   }
 
   Future<void> unkickUser(String roomId, String targetUid) async {
@@ -261,24 +269,30 @@ class AudioRoomService {
   }
 
   Future<void> setSeatMuted(String roomId, int seatNumber, bool muted) async {
-    final owner = await isRoomOwner(roomId);
-    if (!owner && !await isRoomAdmin(roomId)) {
-      throw StateError('Only the Room Owner or appointed Admins can mute members.');
-    }
-    final ref = seats(roomId).doc('$seatNumber');
-    final snap = await ref.get();
-    final targetUid = snap.data()?['uid'] as String? ?? '';
-    if (targetUid.isEmpty) throw StateError('This seat is empty.');
-    if (!owner) {
-      final roomSnap = await room(roomId).get();
-      if (targetUid == roomSnap.data()?['hostUid']) {
-        throw StateError('Room Admins cannot mute the Room Owner.');
+    final seatRef = seats(roomId).doc('$seatNumber');
+    final roomRef = room(roomId);
+    final myAdminRef = admins(roomId).doc(_uid);
+    await _firestore.runTransaction((tx) async {
+      final seatSnap = await tx.get(seatRef);
+      final roomSnap = await tx.get(roomRef);
+      final myAdminSnap = await tx.get(myAdminRef);
+      final targetUid = seatSnap.data()?['uid'] as String? ?? '';
+      if (targetUid.isEmpty) throw StateError('This seat is empty.');
+      final owner = roomSnap.data()?['hostUid'] == _uid;
+      if (!owner && !myAdminSnap.exists) {
+        throw StateError('Only the Room Owner or appointed Admins can mute members.');
       }
-      if ((await admins(roomId).doc(targetUid).get()).exists) {
-        throw StateError('Room Admins can only mute ordinary members.');
+      if (!owner) {
+        if (targetUid == roomSnap.data()?['hostUid']) {
+          throw StateError('Room Admins cannot mute the Room Owner.');
+        }
+        final targetAdminSnap = await tx.get(admins(roomId).doc(targetUid));
+        if (targetAdminSnap.exists) {
+          throw StateError('Room Admins can only mute ordinary members.');
+        }
       }
-    }
-    await ref.update({'muted': muted});
+      tx.update(seatRef, {'muted': muted});
+    });
   }
 
   Future<void> removeSeatMember(String roomId, int seatNumber) async {
