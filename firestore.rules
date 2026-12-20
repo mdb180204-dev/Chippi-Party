@@ -24,7 +24,12 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(request.auth.uid));
     }
 
-    match /accountBans/{uid} { allow read, write: if false; }
+    match /accountBans/{uid} {
+      // A signed-in user may read only their own restriction status.
+      // No client can create, update, or delete ban records.
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
     match /platformRoles/{id} { allow read, write: if false; }
     match /adminAuditLogs/{id} { allow read, write: if false; }
     match /wallets/{uid} {
