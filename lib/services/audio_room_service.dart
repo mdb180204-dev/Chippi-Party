@@ -217,11 +217,22 @@ class AudioRoomService {
   }
 
   Future<void> setSeatLocked(String roomId, int seatNumber, bool locked) async {
-    if (!await isRoomOwner(roomId)) throw StateError('Only the Room Owner can manage seat locks.');
+    final owner = await isRoomOwner(roomId);
+    final admin = await isRoomAdmin(roomId);
+    if (!owner && !admin) {
+      throw StateError('Only the Room Owner or an appointed Room Admin can lock or unlock seats.');
+    }
     final ref = seats(roomId).doc('$seatNumber');
+    final snap = await ref.get();
+    final data = snap.data();
+    final occupiedUid = data?['uid'] as String? ?? '';
     if (locked) {
+      if (occupiedUid.isNotEmpty) {
+        throw StateError('Only an empty seat can be locked.');
+      }
       await ref.set({'seatNumber': seatNumber, 'uid': null, 'name': '', 'muted': true, 'locked': true});
     } else {
+      if (data?['locked'] != true) return;
       await ref.delete();
     }
   }
