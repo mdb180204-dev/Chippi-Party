@@ -131,9 +131,18 @@ service cloud.firestore {
       allow delete: if false;
       match /admins/{adminUid} {
         allow read: if activeUser();
-        allow create: if roomOwner(roomId) && accountActive(adminUid) && adminUid != request.auth.uid
+        allow create: if roomOwner(roomId)
+          && accountActive(adminUid)
+          && adminUid != request.auth.uid
           && request.resource.data.uid == adminUid
-          && request.resource.data.appointedBy == request.auth.uid;
+          && request.resource.data.publicUserId is string
+          && validPublicId(request.resource.data.publicUserId)
+          && exists(/databases/$(database)/documents/userIds/$(request.resource.data.publicUserId))
+          && get(/databases/$(database)/documents/userIds/$(request.resource.data.publicUserId)).data.uid == adminUid
+          && request.resource.data.appointedBy == request.auth.uid
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 30;
         allow update: if false;
         allow delete: if roomOwner(roomId);
       }
