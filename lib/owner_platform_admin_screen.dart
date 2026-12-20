@@ -16,6 +16,12 @@ class _OwnerPlatformAdminScreenState extends State<OwnerPlatformAdminScreen> {
   final _mintReason = TextEditingController();
   Map<String, dynamic>? _treasury;
   List<Map<String, dynamic>> _ledger = [];
+  List<Map<String, dynamic>> _accounts = [];
+  List<Map<String, dynamic>> _audit = [];
+  String? _accountCursor;
+  String? _auditCursor;
+  bool _accountsMore = false;
+  bool _auditMore = false;
   String _role = 'Manager';
   String? _message;
   bool _busy = false;
@@ -53,6 +59,55 @@ class _OwnerPlatformAdminScreenState extends State<OwnerPlatformAdminScreen> {
     }
   }
 
+  Future<void> _loadOwnerAccounts({bool next = false}) async {
+    setState(() { _busy = true; _message = null; });
+    try {
+      final payload = <String, dynamic>{'limit': 40};
+      if (next && _accountCursor != null) payload['cursor'] = _accountCursor;
+      final result = await FirebaseFunctions.instanceFor(region: 'asia-south1')
+          .httpsCallable('ownerGetFinancialOverview').call(payload);
+      final data = Map<String, dynamic>.from(result.data as Map);
+      final rows = (data['accounts'] as List? ?? [])
+          .map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      if (!mounted) return;
+      setState(() {
+        _accounts = next ? [..._accounts, ...rows] : rows;
+        _accountCursor = data['nextCursor'] as String?;
+        _accountsMore = data['hasMore'] == true;
+      });
+    } on FirebaseFunctionsException catch (e) {
+      if (mounted) setState(() => _message = e.message ?? 'Could not load Owner financial overview.');
+    } catch (_) {
+      if (mounted) setState(() => _message = 'Could not load Owner financial overview.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _loadOwnerAudit({bool next = false}) async {
+    setState(() { _busy = true; _message = null; });
+    try {
+      final payload = <String, dynamic>{'limit': 40};
+      if (next && _auditCursor != null) payload['cursor'] = _auditCursor;
+      final result = await FirebaseFunctions.instanceFor(region: 'asia-south1')
+          .httpsCallable('ownerGetAuditLogs').call(payload);
+      final data = Map<String, dynamic>.from(result.data as Map);
+      final rows = (data['entries'] as List? ?? [])
+          .map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      if (!mounted) return;
+      setState(() {
+        _audit = next ? [..._audit, ...rows] : rows;
+        _auditCursor = data['nextCursor'] as String?;
+        _auditMore = data['hasMore'] == true;
+      });
+    } on FirebaseFunctionsException catch (e) {
+      if (mounted) setState(() => _message = e.message ?? 'Could not load Owner audit log.');
+    } catch (_) {
+      if (mounted) setState(() => _message = 'Could not load Owner audit log.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
   Future<void> _mintCc() async {
     final amount = int.tryParse(_mintAmount.text.trim());
     if (amount == null || amount <= 0 || _mintReason.text.trim().length < 3) {
@@ -177,6 +232,31 @@ class _OwnerPlatformAdminScreenState extends State<OwnerPlatformAdminScreen> {
             subtitle: Text('${entry['reason']}'),
             trailing: Text('Bal. ${entry['balanceAfter']}'),
           )),
+
+          const Divider(height: 32),
+          const Text('Owner Financial Overview', style: TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(onPressed: _busy ? null : () => _loadOwnerAccounts(), icon: const Icon(Icons.account_balance_wallet), label: const Text('Load wallet accounts')),
+          ..._accounts.map((account) => ListTile(
+            dense: true,
+            leading: Icon(account['banned'] == true ? Icons.block : Icons.person, color: account['banned'] == true ? Colors.redAccent : Colors.pinkAccent),
+            title: Text('${account['name']} • ${account['userId']}'),
+            subtitle: Text('${account['role']} • CC ${account['ccBalance']} • Diamonds ${account['diamondBalance']} • Crystals ${account['crystalBalance']}'),
+            trailing: Text('\$ ${(account['usdBalance'] as num? ?? 0).toStringAsFixed(2)}'),
+          )),
+          if (_accountsMore) TextButton(onPressed: _busy ? null : () => _loadOwnerAccounts(next: true), child: const Text('Load more accounts')),
+
+          const Divider(height: 32),
+          const Text('Owner Audit Log', style: TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(onPressed: _busy ? null : () => _loadOwnerAudit(), icon: const Icon(Icons.receipt_long), label: const Text('Load audit log')),
+          ..._audit.map((entry) => ListTile(
+            dense: true,
+            title: Text('${entry['action']}'),
+            subtitle: Text('Target: ${entry['targetPublicId']} • ${entry['reason']}'),
+            trailing: Text('${entry['amount']}'),
+          )),
+          if (_auditMore) TextButton(onPressed: _busy ? null : () => _loadOwnerAudit(next: true), child: const Text('Load more audit entries')),
 
           const Divider(height: 32),
           const Text('Account ban controls', style: TextStyle(fontWeight: FontWeight.bold)),
