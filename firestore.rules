@@ -11,6 +11,7 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(request.auth.uid));
     }
 
+    match /accountBans/{uid} { allow read, write: if false; }
     match /platformRoles/{id} { allow read, write: if false; }
     match /adminAuditLogs/{id} { allow read, write: if false; }
     match /wallets/{uid} {
