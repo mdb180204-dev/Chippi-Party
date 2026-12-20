@@ -35,20 +35,20 @@ exports.ownerSetPlatformRole = onCall({ region: 'asia-south1' }, async (request)
   }
   const parentPublicId = String(request.data.parentPublicId || '').trim();
   let parentUid = '';
+  const allowedParents = {
+    'Super Admin': ['Manager'],
+    'Admin': ['Super Admin'],
+    'BD': ['Super Admin', 'Admin'],
+    'Agency': ['Super Admin', 'Admin', 'BD'],
+    'Host': ['Agency'],
+    'Seller': ['Manager', 'Super Admin'],
+  };
   if (role !== 'Manager' && role !== 'User') {
     if (!parentPublicId) throw new HttpsError('invalid-argument', 'A parent public User ID is required for this role.');
     const parent = await resolveUser(parentPublicId);
     parentUid = parent.uid;
     const parentRoleSnap = await db.collection('platformRoles').doc(parentUid).get();
     const parentRole = String(parentRoleSnap.data()?.role || 'User');
-    const allowedParents = {
-      'Super Admin': ['Manager'],
-      'Admin': ['Super Admin'],
-      'BD': ['Super Admin', 'Admin'],
-      'Agency': ['Super Admin', 'Admin', 'BD'],
-      'Host': ['Agency'],
-      'Seller': ['Manager', 'Super Admin'],
-    };
     if (!(allowedParents[role] || []).includes(parentRole)) {
       throw new HttpsError('failed-precondition', 'The selected parent role is not allowed for this role.');
     }
