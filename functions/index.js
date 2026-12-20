@@ -28,20 +28,43 @@ exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, asy
     const receiver = receiverSnap.data() || {};
     const senderBalance = Number(sender.ccBalance || 0);
     if (!Number.isSafeInteger(senderBalance) || senderBalance < price) throw new HttpsError('failed-precondition', 'Not enough CC balance.');
-    const cashback = Math.floor(price * 0.20);
+    // Recipient receives the full gift face value as Diamonds at a 1:1 rate.
+    // No 20% CC cashback is applied; sender only pays the gift's CC price.
+    const cashback = 0;
     const diamonds = price;
     if (senderUid === receiverUid) {
-      tx.set(senderRef, { ccBalance: senderBalance - price + cashback, diamondBalance: Number(sender.diamondBalance || 0) + diamonds, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      tx.set(senderRef, {
+        ccBalance: senderBalance - price,
+        diamondBalance: Number(sender.diamondBalance || 0) + diamonds,
+        updatedAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
     } else {
       tx.set(senderRef, { ccBalance: senderBalance - price, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
-      tx.set(receiverRef, { ccBalance: Number(receiver.ccBalance || 0) + cashback, diamondBalance: Number(receiver.diamondBalance || 0) + diamonds, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      tx.set(receiverRef, {
+        diamondBalance: Number(receiver.diamondBalance || 0) + diamonds,
+        updatedAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
     }
     const createdAt = FieldValue.serverTimestamp();
-    tx.set(giftRef, { senderUid, receiverUid, receiverPublicId, giftName, price, cashback, diamonds, hostShare: Math.floor(price * 0.60), appShare: price - Math.floor(price * 0.60), createdAt });
-    tx.set(db.collection('walletTransactions').doc(), { type: 'gift_sent', uid: senderUid, counterpartyUid: receiverUid, amountCC: -price, referenceId: giftRef.id, createdAt });
-    tx.set(db.collection('walletTransactions').doc(), { type: senderUid === receiverUid ? 'gift_self_received' : 'gift_received', uid: receiverUid, counterpartyUid: senderUid, amountCC: cashback, amountDiamonds: diamonds, referenceId: giftRef.id, createdAt });
+    tx.set(giftRef, {
+      senderUid, receiverUid, receiverPublicId, giftName, price,
+      cashback, diamonds, recipientCreditDiamonds: diamonds,
+      hostShare: Math.floor(price * 0.60),
+      appShare: price - Math.floor(price * 0.60),
+      createdAt,
+    });
+    tx.set(db.collection('walletTransactions').doc(), {
+      type: 'gift_sent', uid: senderUid, counterpartyUid: receiverUid,
+      amountCC: -price, referenceId: giftRef.id, createdAt,
+    });
+    tx.set(db.collection('walletTransactions').doc(), {
+      type: senderUid === receiverUid ? 'gift_self_received' : 'gift_received',
+      uid: receiverUid, counterpartyUid: senderUid,
+      amountCC: 0, amountDiamonds: diamonds,
+      referenceId: giftRef.id, createdAt,
+    });
   });
-  return { success: true, giftTransactionId: giftRef.id, price, cashback: Math.floor(price * 0.20), diamonds: price };
+  return { success: true, giftTransactionId: giftRef.id, price, cashback: 0, diamonds: price, recipientCreditDiamonds: price };
 });
 
 exports.followUser = onCall({ region: 'asia-south1' }, async (request) => {
