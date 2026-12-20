@@ -188,7 +188,7 @@ exports.getRoleScopedFinancialOverview = onCall({ region: 'asia-south1' }, async
     throw new HttpsError('failed-precondition', 'Owner-wide financial reporting requires the separate Owner treasury dashboard.');
   }
   const visibleRoles = {
-    'Manager': ['Super Admin', 'Admin', 'BD', 'Agency', 'Host'],
+    'Manager': ['Super Admin', 'Admin', 'BD', 'Agency', 'Host', 'Seller', 'User'],
     'Super Admin': ['Admin', 'BD', 'Agency', 'Host'],
     'Admin': ['BD', 'Agency', 'Host'],
     'BD': ['Agency', 'Host'],
@@ -212,10 +212,13 @@ exports.getRoleScopedFinancialOverview = onCall({ region: 'asia-south1' }, async
   const accounts = [];
   for (const [targetUid, targetRole] of descendants.entries()) {
     if (!visibleRoles[ownRole].includes(targetRole)) continue;
-    const [profileSnap, walletSnap] = await Promise.all([
+    const [profileSnap, walletSnap, banSnap] = await Promise.all([
       db.collection('users').doc(targetUid).get(),
       db.collection('wallets').doc(targetUid).get(),
+      db.collection('accountBans').doc(targetUid).get(),
     ]);
+    // Restricted accounts are excluded from team financial summaries.
+    if (banSnap.data()?.active === true) continue;
     const profile = profileSnap.data() || {};
     const wallet = walletSnap.data() || {};
     const row = {
