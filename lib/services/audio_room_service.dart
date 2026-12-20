@@ -129,11 +129,26 @@ class AudioRoomService {
     await snap.reference.delete();
   }
 
-  Future<void> appointAdmin(String roomId, {required String userId, required String name}) async {
+  Future<void> appointAdmin(String roomId, {required String publicUserId}) async {
     if (!await isRoomOwner(roomId)) throw StateError('Only the Room Owner can appoint Admins.');
-    if (userId == _uid) throw StateError('Room Owner does not need Admin permission.');
-    await admins(roomId).doc(userId).set({
-      'uid': userId, 'name': name, 'appointedBy': _uid,
+    final cleanPublicId = publicUserId.trim();
+    if (cleanPublicId.isEmpty || cleanPublicId.contains('/')) {
+      throw ArgumentError('Enter a valid public User ID.');
+    }
+    final idSnap = await _firestore.collection('userIds').doc(cleanPublicId).get();
+    final targetUid = idSnap.data()?['uid'] as String?;
+    if (!idSnap.exists || targetUid == null || targetUid.isEmpty) {
+      throw StateError('That public User ID was not found.');
+    }
+    if (targetUid == _uid) throw StateError('Room Owner does not need Admin permission.');
+    final profileSnap = await _firestore.collection('users').doc(targetUid).get();
+    if (!profileSnap.exists) throw StateError('User profile was not found.');
+    final targetName = (profileSnap.data()?['name'] as String?)?.trim();
+    await admins(roomId).doc(targetUid).set({
+      'uid': targetUid,
+      'publicUserId': cleanPublicId,
+      'name': targetName?.isNotEmpty == true ? targetName : 'Chippi User',
+      'appointedBy': _uid,
       'appointedAt': FieldValue.serverTimestamp(),
     });
   }
