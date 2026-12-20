@@ -1,48 +1,91 @@
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
+import '../owner_platform_admin_screen.dart';
 
-class ProfileScreen extends StatelessWidget {
+class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
+
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  String _role = 'User';
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRole();
+  }
+
+  Future<void> _loadRole() async {
+    try {
+      final result = await FirebaseFunctions.instanceFor(region: 'asia-south1')
+          .httpsCallable('getMyAccountStatus').call();
+      if (!mounted) return;
+      setState(() {
+        _role = result.data['role']?.toString() ?? 'User';
+        _loading = false;
+      });
+      if (result.data['banned'] == true && mounted) {
+        await FirebaseFunctions.instanceFor(region: 'asia-south1')
+            .httpsCallable('getMyAccountStatus').call();
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('My Profile'),
-        centerTitle: true,
-      ),
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const CircleAvatar(
-              radius: 50,
-              child: Icon(Icons.person, size: 55),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Chippi Party User',
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
+      backgroundColor: const Color(0xFF120B24),
+      appBar: AppBar(title: const Text('My Profile'), backgroundColor: const Color(0xFF24143B)),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          const Center(child: CircleAvatar(
+            radius: 46,
+            backgroundColor: Color(0xFF4A2674),
+            child: Icon(Icons.person, size: 52, color: Colors.white),
+          )),
+          const SizedBox(height: 14),
+          const Center(child: Text('Chippi Party User',
+            style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold))),
+          const SizedBox(height: 8),
+          const Center(child: Text('Your public profile and account settings')),
+          const SizedBox(height: 24),
+          if (_loading) const Center(child: CircularProgressIndicator()),
+          if (!_loading && _role.toLowerCase() == 'owner')
+            Card(
+              color: const Color(0xFF2D1948),
+              child: ListTile(
+                leading: const Icon(Icons.admin_panel_settings, color: Colors.amber),
+                title: const Text('Owner Platform Control'),
+                subtitle: const Text('Roles, bans and account administration'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(context, MaterialPageRoute(
+                  builder: (_) => const OwnerPlatformAdminScreen(),
+                )),
               ),
             ),
-            const SizedBox(height: 8),
-            const Text('User ID: Not assigned'),
-            const SizedBox(height: 24),
-            ListTile(
-              leading: const Icon(Icons.settings),
-              title: const Text('Settings'),
-              trailing: const Icon(Icons.arrow_forward_ios),
-              onTap: () {},
+          Card(
+            color: const Color(0xFF2D1948),
+            child: const ListTile(
+              leading: Icon(Icons.settings),
+              title: Text('Settings'),
+              subtitle: Text('Profile editing and preferences'),
             ),
-            ListTile(
-              leading: const Icon(Icons.help_outline),
-              title: const Text('Help & Support'),
-              trailing: const Icon(Icons.arrow_forward_ios),
-              onTap: () {},
+          ),
+          Card(
+            color: const Color(0xFF2D1948),
+            child: const ListTile(
+              leading: Icon(Icons.help_outline),
+              title: Text('Help & Support'),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
