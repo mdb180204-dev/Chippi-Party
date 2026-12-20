@@ -11,7 +11,9 @@ service cloud.firestore {
     }
     function validPublicId(id) {
       return id is string && id.size() > 0 && id.size() <= 32 &&
-        id.matches('^[\\p{L}\\p{N}\\p{M} _.-]+    function roomOwner(roomId) {
+        id.matches('^[A-Za-z0-9_ .-]+$');
+    }
+    function roomOwner(roomId) {
       return activeUser() &&
         get(/databases/$(database)/documents/audioRooms/$(roomId)).data.hostUid == request.auth.uid;
     }
