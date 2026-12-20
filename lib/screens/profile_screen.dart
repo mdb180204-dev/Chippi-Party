@@ -14,6 +14,8 @@ class ProfileScreen extends StatefulWidget {
 class _ProfileScreenState extends State<ProfileScreen> {
   String _role = 'User';
   bool _loading = true;
+  bool _banned = false;
+  String _banReason = '';
 
   @override
   void initState() {
@@ -28,12 +30,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (!mounted) return;
       setState(() {
         _role = result.data['role']?.toString() ?? 'User';
+        _banned = result.data['banned'] == true;
+        _banReason = result.data['reason']?.toString() ?? '';
         _loading = false;
       });
-      if (result.data['banned'] == true && mounted) {
-        await FirebaseFunctions.instanceFor(region: 'asia-south1')
-            .httpsCallable('getMyAccountStatus').call();
-      }
     } catch (_) {
       if (mounted) setState(() => _loading = false);
     }
@@ -59,6 +59,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
           const Center(child: Text('Your public profile and account settings')),
           const SizedBox(height: 24),
           if (_loading) const Center(child: CircularProgressIndicator()),
+          if (!_loading && _banned)
+            Card(
+              color: const Color(0xFF4A1728),
+              child: ListTile(
+                leading: const Icon(Icons.block, color: Colors.redAccent),
+                title: const Text('Account restricted'),
+                subtitle: Text(_banReason.isEmpty ? 'Contact support for assistance.' : _banReason),
+              ),
+            ),
           if (!_loading && ['manager', 'super admin', 'admin', 'bd', 'agency'].contains(_role.toLowerCase()))
             Card(
               color: const Color(0xFF2D1948),
