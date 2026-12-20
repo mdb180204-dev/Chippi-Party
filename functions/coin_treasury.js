@@ -87,6 +87,11 @@ exports.transferCc = onCall({ region: 'asia-south1' }, async (request) => {
   let recipientBalanceAfter = 0;
   await db.runTransaction(async (tx) => {
     const recipientSnap = await tx.get(recipientWallet);
+    const senderBanSnap = await tx.get(db.collection('accountBans').doc(senderUid));
+    const recipientBanSnap = await tx.get(db.collection('accountBans').doc(recipientUid));
+    if (senderBanSnap.data()?.active === true || recipientBanSnap.data()?.active === true) {
+      throw new HttpsError('permission-denied', 'A restricted account cannot transfer or receive CC.');
+    }
     const recipientBalance = Number(recipientSnap.data()?.ccBalance || 0);
     if (!Number.isSafeInteger(recipientBalance) || recipientBalance < 0 || recipientBalance + amount > Number.MAX_SAFE_INTEGER) {
       throw new HttpsError('failed-precondition', 'Recipient wallet balance is invalid.');
