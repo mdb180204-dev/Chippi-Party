@@ -20,6 +20,12 @@ class _OwnerPlatformAdminScreenState extends State<OwnerPlatformAdminScreen> {
   bool _busy = false;
 
   @override
+  void initState() {
+    super.initState();
+    _loadTreasury();
+  }
+
+  @override
   void dispose() {
     _id.dispose();
     _reason.dispose();
@@ -100,7 +106,7 @@ class _OwnerPlatformAdminScreenState extends State<OwnerPlatformAdminScreen> {
 
   @override
   Widget build(BuildContext context) {
-    const roles = ['User', 'Manager', 'Super Admin', 'Admin', 'BD', 'Agency', 'Host'];
+    const roles = ['User', 'Manager', 'Super Admin', 'Admin', 'BD', 'Agency', 'Host', 'Seller'];
     return Scaffold(
       backgroundColor: const Color(0xFF120B24),
       appBar: AppBar(title: const Text('Owner Platform Control'), backgroundColor: const Color(0xFF24143B)),
