@@ -292,15 +292,7 @@ exports.ownerGetFinancialOverview = onCall({ region: 'asia-south1' }, async (req
       usdBalance: Number(wallet.usdBalance || 0),
     };
   }));
-  const [treasurySnap, roleCountsSnap] = await Promise.all([
-    db.collection('ccTreasury').doc('main').get(),
-    db.collection('platformRoles').get(),
-  ]);
-  const roleCounts = {};
-  for (const doc of roleCountsSnap.docs) {
-    const role = String(doc.data()?.role || 'User');
-    roleCounts[role] = (roleCounts[role] || 0) + 1;
-  }
+  const treasurySnap = await db.collection('ccTreasury').doc('main').get();
   const treasury = treasurySnap.data() || {};
   return {
     accounts,
@@ -310,7 +302,42 @@ exports.ownerGetFinancialOverview = onCall({ region: 'asia-south1' }, async (req
       balance: Number(treasury.balance || 0),
       totalMinted: Number(treasury.totalMinted || 0),
     },
-    roleCounts,
     walletAccountsReturned: accounts.length,
+  };
+});
+
+
+// Owner-only audit feed, paginated newest first.
+exports.ownerGetAuditLogs = onCall({ region: 'asia-south1' }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
+  await assertOwner(request.auth.uid);
+  const requestedLimit = Number(request.data?.limit || 50);
+  const limit = Number.isInteger(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 100) : 50;
+  const cursor = String(request.data?.cursor || '');
+  let query = db.collection('adminAuditLogs').orderBy('createdAt', 'desc').limit(limit + 1);
+  if (cursor) {
+    const cursorSnap = await db.collection('adminAuditLogs').doc(cursor).get();
+    if (!cursorSnap.exists) throw new HttpsError('invalid-argument', 'Invalid audit cursor.');
+    query = query.startAfter(cursorSnap);
+  }
+  const snap = await query.get();
+  const hasMore = snap.docs.length > limit;
+  const docs = snap.docs.slice(0, limit);
+  return {
+    entries: docs.map((doc) => {
+      const data = doc.data() || {};
+      return {
+        id: doc.id,
+        action: String(data.action || ''),
+        actorUid: String(data.actorUid || ''),
+        targetUid: String(data.targetUid || ''),
+        targetPublicId: String(data.targetPublicId || ''),
+        amount: Number(data.amount || 0),
+        reason: String(data.reason || ''),
+        createdAt: data.createdAt?.toDate?.().toISOString?.() || null,
+      };
+    }),
+    nextCursor: hasMore ? docs[docs.length - 1].id : null,
+    hasMore,
   };
 });
