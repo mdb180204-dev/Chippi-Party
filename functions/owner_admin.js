@@ -34,6 +34,25 @@ exports.ownerSetPlatformRole = onCall({ region: 'asia-south1' }, async (request)
   if (target.uid === request.auth.uid) {
     throw new HttpsError('failed-precondition', 'Owner role cannot be changed here.');
   }
+  const parentPublicId = String(request.data.parentPublicId || '').trim();
+  let parentUid = '';
+  if (role !== 'Manager' && role !== 'User') {
+    if (!parentPublicId) throw new HttpsError('invalid-argument', 'A parent public User ID is required for this role.');
+    const parent = await resolveUser(parentPublicId);
+    parentUid = parent.uid;
+    const parentRoleSnap = await db.collection('platformRoles').doc(parentUid).get();
+    const parentRole = String(parentRoleSnap.data()?.role || 'User');
+    const allowedParents = {
+      'Super Admin': ['Manager'],
+      'Admin': ['Super Admin'],
+      'BD': ['Super Admin', 'Admin'],
+      'Agency': ['Super Admin', 'Admin', 'BD'],
+      'Host': ['Super Admin', 'Admin', 'BD', 'Agency'],
+    };
+    if (!(allowedParents[role] || []).includes(parentRole)) {
+      throw new HttpsError('failed-precondition', 'The selected parent role is not allowed for this role.');
+    }
+  }
   const roleRef = db.collection('platformRoles').doc(target.uid);
   const auditRef = db.collection('adminAuditLogs').doc();
   await db.runTransaction(async (tx) => {
@@ -42,6 +61,7 @@ exports.ownerSetPlatformRole = onCall({ region: 'asia-south1' }, async (request)
     if (oldRole === 'Owner') throw new HttpsError('permission-denied', 'The Owner role is protected.');
     tx.set(roleRef, {
       role,
+      parentUid: parentUid || null,
       assignedBy: request.auth.uid,
       updatedAt: FieldValue.serverTimestamp(),
     }, { merge: true });
@@ -52,6 +72,7 @@ exports.ownerSetPlatformRole = onCall({ region: 'asia-south1' }, async (request)
       targetPublicId: target.publicId,
       oldRole,
       newRole: role,
+      parentUid: parentUid || null,
       createdAt: FieldValue.serverTimestamp(),
     });
   });
@@ -126,4 +147,55 @@ exports.getMyAccountStatus = onCall({ region: 'asia-south1' }, async (request) =
     reason: ban.active === true ? String(ban.reason || '') : '',
     role: String(roleSnap.data()?.role || 'User'),
   };
+});
+
+exports.getRoleScopedFinancialOverview = onCall({ region: 'asia-south1' }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
+  const uid = request.auth.uid;
+  const ownRoleSnap = await db.collection('platformRoles').doc(uid).get();
+  const ownRole = String(ownRoleSnap.data()?.role || 'User');
+  if (ownRole === 'Owner') {
+    throw new HttpsError('failed-precondition', 'Owner-wide financial reporting requires the separate Owner treasury dashboard.');
+  }
+  const visibleRoles = {
+    'Manager': ['Super Admin', 'Admin', 'BD', 'Agency', 'Host'],
+    'Super Admin': ['Admin', 'BD', 'Agency', 'Host'],
+    'Admin': ['BD', 'Agency', 'Host'],
+    'BD': ['Agency', 'Host'],
+    'Agency': ['Host'],
+  };
+  if (!visibleRoles[ownRole]) return { role: ownRole, accounts: [] };
+  const descendants = new Map();
+  let frontier = [uid];
+  for (let depth = 0; depth < 5 && frontier.length; depth++) {
+    const next = [];
+    for (const parentUid of frontier) {
+      const children = await db.collection('platformRoles').where('parentUid', '==', parentUid).limit(500).get();
+      for (const doc of children.docs) {
+        if (descendants.has(doc.id)) continue;
+        descendants.set(doc.id, String(doc.data().role || 'User'));
+        next.push(doc.id);
+      }
+    }
+    frontier = next;
+  }
+  const accounts = [];
+  for (const [targetUid, targetRole] of descendants.entries()) {
+    if (!visibleRoles[ownRole].includes(targetRole)) continue;
+    const [profileSnap, walletSnap] = await Promise.all([
+      db.collection('users').doc(targetUid).get(),
+      db.collection('wallets').doc(targetUid).get(),
+    ]);
+    const profile = profileSnap.data() || {};
+    const wallet = walletSnap.data() || {};
+    const row = {
+      userId: String(profile.userId || ''),
+      name: String(profile.name || 'Chippi Party User'),
+      role: targetRole,
+      usdBalance: Number(wallet.usdBalance || 0),
+    };
+    if (ownRole === 'BD') row.diamondBalance = Number(wallet.diamondBalance || 0);
+    accounts.push(row);
+  }
+  return { role: ownRole, accounts };
 });
