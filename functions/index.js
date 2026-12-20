@@ -157,6 +157,7 @@ exports.unfollowUser = onCall({ region: 'asia-south1' }, async (request) => {
   const targetSnap = await db.collection('userIds').doc(targetPublicId).get();
   if (!targetSnap.exists) throw new HttpsError('not-found', 'User ID was not found.');
   const targetUid = targetSnap.data().uid;
+  await Promise.all([assertActive(followerUid), assertActive(targetUid)]);
   const followingRef = db.collection('follows').doc(followerUid).collection('following').doc(targetUid);
   const followerRef = db.collection('follows').doc(targetUid).collection('followers').doc(followerUid);
   await db.runTransaction(async (tx) => {
