@@ -115,3 +115,24 @@ exports.transferCc = onCall({ region: 'asia-south1' }, async (request) => {
   });
   return { success: true, amount, recipientPublicId, recipientBalance: recipientBalanceAfter, senderBalance: senderBalanceAfter };
 });
+
+exports.getCcSupplyLedger = onCall({ region: 'asia-south1' }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
+  await assertActive(request.auth.uid);
+  const role = await roleOf(request.auth.uid);
+  if (String(role.role || '').toLowerCase() !== 'owner') throw new HttpsError('permission-denied', 'Only the Owner can view the CC supply ledger.');
+  const snap = await db.collection('ccSupplyLedger').orderBy('createdAt', 'desc').limit(50).get();
+  return {
+    entries: snap.docs.map((doc) => {
+      const d = doc.data();
+      return {
+        id: doc.id,
+        type: String(d.type || ''),
+        amount: Number(d.amount || 0),
+        balanceAfter: Number(d.balanceAfter || 0),
+        reason: String(d.reason || ''),
+        createdAt: d.createdAt?.toDate?.().toISOString?.() || null,
+      };
+    }),
+  };
+});
