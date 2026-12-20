@@ -1,14 +1,11 @@
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const db = getFirestore();
+const { normalizePublicIdentifier, assertActive } = require('./identity_utils');
 
 async function roleOf(uid) {
   const snap = await db.collection('platformRoles').doc(uid).get();
   return snap.data() || { role: 'User' };
-}
-async function assertActive(uid) {
-  const ban = await db.collection('accountBans').doc(uid).get();
-  if (ban.data()?.active === true) throw new HttpsError('permission-denied', 'This account is restricted.');
 }
 
 exports.ownerMintCc = onCall({ region: 'asia-south1' }, async (request) => {
@@ -57,12 +54,12 @@ exports.transferCc = onCall({ region: 'asia-south1' }, async (request) => {
   const senderUid = request.auth.uid;
   await assertActive(senderUid);
   const amount = Number(request.data.amount);
-  const recipientPublicId = String(request.data.recipientPublicId || '').trim();
+  const recipientPublicId = normalizePublicIdentifier(request.data.recipientPublicId, 'User ID');
   const note = String(request.data.note || '').trim().slice(0, 160);
   if (!Number.isSafeInteger(amount) || amount <= 0 || amount > 100000000) {
     throw new HttpsError('invalid-argument', 'Enter a positive whole CC amount.');
   }
-  if (!/^[A-Za-z0-9_-]{1,32}$/.test(recipientPublicId)) throw new HttpsError('invalid-argument', 'Enter a valid recipient User ID.');
+  
   const idSnap = await db.collection('userIds').doc(recipientPublicId).get();
   if (!idSnap.exists || typeof idSnap.data()?.uid !== 'string') throw new HttpsError('not-found', 'Recipient User ID was not found.');
   const recipientUid = idSnap.data().uid;
