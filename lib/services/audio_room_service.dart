@@ -223,18 +223,26 @@ class AudioRoomService {
       throw StateError('Only the Room Owner or an appointed Room Admin can lock or unlock seats.');
     }
     final ref = seats(roomId).doc('$seatNumber');
-    final snap = await ref.get();
-    final data = snap.data();
-    final occupiedUid = data?['uid'] as String? ?? '';
-    if (locked) {
-      if (occupiedUid.isNotEmpty) {
-        throw StateError('Only an empty seat can be locked.');
+    await _firestore.runTransaction((tx) async {
+      final snap = await tx.get(ref);
+      final data = snap.data();
+      final occupiedUid = data?['uid'] as String? ?? '';
+      if (locked) {
+        if (occupiedUid.isNotEmpty) {
+          throw StateError('Only an empty seat can be locked.');
+        }
+        tx.set(ref, {
+          'seatNumber': seatNumber,
+          'uid': null,
+          'name': '',
+          'muted': true,
+          'locked': true,
+        });
+      } else {
+        if (data?['locked'] != true) return;
+        tx.delete(ref);
       }
-      await ref.set({'seatNumber': seatNumber, 'uid': null, 'name': '', 'muted': true, 'locked': true});
-    } else {
-      if (data?['locked'] != true) return;
-      await ref.delete();
-    }
+    });
   }
 
   Future<void> setSeatMuted(String roomId, int seatNumber, bool muted) async {
