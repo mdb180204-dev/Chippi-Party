@@ -69,6 +69,16 @@ class _WalletScreenState extends State<WalletScreen> {
       appBar: AppBar(
         title: const Text('My Wallet'),
         backgroundColor: const Color(0xFF24143B),
+        actions: [
+          IconButton(
+            tooltip: 'Wallet history',
+            icon: const Icon(Icons.history),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const WalletHistoryScreen()),
+            ),
+          ),
+        ],
       ),
       body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
         stream: ref.snapshots(),
