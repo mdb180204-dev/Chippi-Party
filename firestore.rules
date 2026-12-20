@@ -184,8 +184,9 @@ service cloud.firestore {
         allow delete: if activeUser()
           && (roomOwner(roomId)
             || (roomAdmin(roomId)
-              && resource.data.uid != get(/databases/$(database)/documents/audioRooms/$(roomId)).data.hostUid
-              && !exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(resource.data.uid)))
+              && (resource.data.uid == null
+                || (resource.data.uid != get(/databases/$(database)/documents/audioRooms/$(roomId)).data.hostUid
+                  && !exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(resource.data.uid)))))
             || resource.data.uid == request.auth.uid);
       }
       match /messages/{messageId} {
