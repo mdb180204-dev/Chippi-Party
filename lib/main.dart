@@ -1,7 +1,7 @@
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_functions/cloud_functions.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import 'audio_room.dart';
@@ -65,58 +65,115 @@ class AuthGate extends StatelessWidget {
             body: Center(child: CircularProgressIndicator()),
           );
         }
+        final user = snapshot.data;
+        if (user == null) return const GoogleLoginScreen();
+        return AccountStatusGate(uid: user.uid);
+      },
+    );
+  }
+}
 
-        if (snapshot.hasData) {
-          return FutureBuilder<Map<String, dynamic>>(
-            future: FirebaseFunctions.instanceFor(region: 'asia-south1')
-                .httpsCallable('getMyAccountStatus')
-                .call()
-                .then((result) => Map<String, dynamic>.from(result.data as Map)),
-            builder: (context, status) {
-              if (status.connectionState == ConnectionState.waiting) {
-                return const Scaffold(body: Center(child: CircularProgressIndicator()));
-              }
-              if (status.hasError) {
-                return const Scaffold(
-                  body: Center(child: Text('Unable to verify account status. Please check your connection and retry.')),
-                );
-              }
-              if (status.data?['banned'] == true) {
-                return Scaffold(
-                  backgroundColor: const Color(0xFF120B24),
-                  body: Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.block, color: Colors.redAccent, size: 64),
-                          const SizedBox(height: 16),
-                          const Text('Account Restricted', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-                          const SizedBox(height: 10),
-                          Text(
-                            (status.data?['reason'] as String?)?.isNotEmpty == true
-                                ? status.data!['reason'] as String
-                                : 'This account has been restricted by the Owner.',
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 20),
-                          FilledButton(
-                            onPressed: () => FirebaseAuth.instance.signOut(),
-                            child: const Text('Sign out'),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-              }
-              return const MainNavigation();
-            },
+/// Reads only the signed-in user's own ban record from Firestore.
+/// This avoids requiring a deployed Cloud Function just to enter the app.
+class AccountStatusGate extends StatefulWidget {
+  const AccountStatusGate({super.key, required this.uid});
+  final String uid;
+
+  @override
+  State<AccountStatusGate> createState() => _AccountStatusGateState();
+}
+
+class _AccountStatusGateState extends State<AccountStatusGate> {
+  late Future<Map<String, dynamic>> _statusFuture;
+
+  Future<Map<String, dynamic>> _loadStatus() async {
+    final snapshot = await FirebaseFirestore.instance
+        .collection('accountBans')
+        .doc(widget.uid)
+        .get();
+    return snapshot.data() ?? <String, dynamic>{};
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _statusFuture = _loadStatus();
+  }
+
+  void _retry() {
+    setState(() => _statusFuture = _loadStatus());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<Map<String, dynamic>>(
+      future: _statusFuture,
+      builder: (context, status) {
+        if (status.connectionState == ConnectionState.waiting) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
           );
         }
-
-        return const GoogleLoginScreen();
+        if (status.hasError) {
+          return Scaffold(
+            backgroundColor: const Color(0xFF120B24),
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.wifi_off, size: 48, color: Colors.orangeAccent),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Unable to verify account status. Please check your connection and retry.',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton.icon(
+                      onPressed: _retry,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
+        if (status.data?['active'] == true) {
+          final reason = (status.data?['reason'] as String?) ?? '';
+          return Scaffold(
+            backgroundColor: const Color(0xFF120B24),
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.block, color: Colors.redAccent, size: 64),
+                    const SizedBox(height: 16),
+                    const Text('Account Restricted',
+                        style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 10),
+                    Text(
+                      reason.isNotEmpty
+                          ? reason
+                          : 'This account has been restricted by the Owner.',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 20),
+                    FilledButton(
+                      onPressed: () => FirebaseAuth.instance.signOut(),
+                      child: const Text('Sign out'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
+        return const MainNavigation();
       },
     );
   }
