@@ -1,6 +1,7 @@
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
+const { normalizePublicIdentifier, assertActive } = require('./identity_utils');
 
 initializeApp();
 const db = getFirestore();
@@ -9,15 +10,16 @@ const allowedGiftPrices = new Set([100, 500, 1000, 5000, 10000, 50000, 100000, 5
 exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, async (request) => {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
   const senderUid = request.auth.uid;
-  const receiverPublicId = String(request.data.receiverPublicId || '').trim();
+  const receiverPublicId = normalizePublicIdentifier(request.data.receiverPublicId, 'User ID');
   const giftName = String(request.data.giftName || '').trim();
   const price = Number(request.data.price);
-  if (!/^[A-Za-z0-9_-]{1,32}$/.test(receiverPublicId) || !giftName || giftName.length > 40 || !allowedGiftPrices.has(price)) {
+  if (!giftName || giftName.length > 40 || !allowedGiftPrices.has(price)) {
     throw new HttpsError('invalid-argument', 'Invalid receiver or gift details.');
   }
   const idSnap = await db.collection('userIds').doc(receiverPublicId).get();
   if (!idSnap.exists || typeof idSnap.data().uid !== 'string') throw new HttpsError('not-found', 'User ID was not found.');
   const receiverUid = idSnap.data().uid;
+  await Promise.all([assertActive(senderUid), assertActive(receiverUid)]);
   const senderRef = db.collection('wallets').doc(senderUid);
   const receiverRef = db.collection('wallets').doc(receiverUid);
   const giftRef = db.collection('giftTransactions').doc();
@@ -84,6 +86,7 @@ exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, asy
 exports.redeemCrystals = onCall({ region: 'asia-south1' }, async (request) => {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
   const uid = request.auth.uid;
+  await assertActive(uid);
   const amount = Number(request.data.amount);
   if (!Number.isSafeInteger(amount) || amount <= 0) {
     throw new HttpsError('invalid-argument', 'Enter a valid positive whole-number Crystal amount.');
@@ -124,11 +127,14 @@ exports.redeemCrystals = onCall({ region: 'asia-south1' }, async (request) => {
 exports.followUser = onCall({ region: 'asia-south1' }, async (request) => {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
   const followerUid = request.auth.uid;
-  const targetPublicId = String(request.data.targetPublicId || '').trim();
-  if (!/^[A-Za-z0-9_-]{1,32}$/.test(targetPublicId)) throw new HttpsError('invalid-argument', 'Invalid User ID.');
+  const targetPublicId = normalizePublicIdentifier(request.data.targetPublicId, 'User ID');
+  
   const targetSnap = await db.collection('userIds').doc(targetPublicId).get();
   if (!targetSnap.exists) throw new HttpsError('not-found', 'User ID was not found.');
   const targetUid = targetSnap.data().uid;
+  await Promise.all([assertActive(visitorUid), assertActive(targetUid)]);
+  await Promise.all([assertActive(followerUid), assertActive(targetUid)]);
+  await Promise.all([assertActive(followerUid), assertActive(targetUid)]);
   if (targetUid === followerUid) throw new HttpsError('failed-precondition', 'You cannot follow yourself.');
   const [targetProfileSnap, followerProfileSnap] = await Promise.all([db.collection('users').doc(targetUid).get(), db.collection('users').doc(followerUid).get()]);
   const targetProfile = targetProfileSnap.data() || {};
@@ -149,7 +155,7 @@ exports.followUser = onCall({ region: 'asia-south1' }, async (request) => {
 exports.unfollowUser = onCall({ region: 'asia-south1' }, async (request) => {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
   const followerUid = request.auth.uid;
-  const targetPublicId = String(request.data.targetPublicId || '').trim();
+  const targetPublicId = normalizePublicIdentifier(request.data.targetPublicId, 'User ID');
   if (!/^[A-Za-z0-9_-]{1,32}$/.test(targetPublicId)) throw new HttpsError('invalid-argument', 'Invalid User ID.');
   const targetSnap = await db.collection('userIds').doc(targetPublicId).get();
   if (!targetSnap.exists) throw new HttpsError('not-found', 'User ID was not found.');
@@ -169,7 +175,7 @@ exports.unfollowUser = onCall({ region: 'asia-south1' }, async (request) => {
 exports.recordProfileVisit = onCall({ region: 'asia-south1' }, async (request) => {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
   const visitorUid = request.auth.uid;
-  const targetPublicId = String(request.data.targetPublicId || '').trim();
+  const targetPublicId = normalizePublicIdentifier(request.data.targetPublicId, 'User ID');
   if (!/^[A-Za-z0-9_-]{1,32}$/.test(targetPublicId)) throw new HttpsError('invalid-argument', 'Invalid User ID.');
   const targetSnap = await db.collection('userIds').doc(targetPublicId).get();
   if (!targetSnap.exists) throw new HttpsError('not-found', 'User ID was not found.');
@@ -193,11 +199,12 @@ exports.recordProfileVisit = onCall({ region: 'asia-south1' }, async (request) =
 exports.registerReferral = onCall({ region: 'asia-south1' }, async (request) => {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
   const newUid = request.auth.uid;
-  const referrerPublicId = String(request.data.referrerPublicId || '').trim();
-  if (!/^[A-Za-z0-9_-]{1,32}$/.test(referrerPublicId)) throw new HttpsError('invalid-argument', 'Invalid referral ID.');
+  const referrerPublicId = normalizePublicIdentifier(request.data.referrerPublicId, 'Referral ID');
+  
   const referrerSnap = await db.collection('userIds').doc(referrerPublicId).get();
   if (!referrerSnap.exists) throw new HttpsError('not-found', 'Referral user was not found.');
   const referrerUid = referrerSnap.data().uid;
+  await Promise.all([assertActive(newUid), assertActive(referrerUid)]);
   if (referrerUid === newUid) throw new HttpsError('failed-precondition', 'You cannot use your own referral ID.');
   const referralRef = db.collection('referrals').doc(newUid);
   await db.runTransaction(async (tx) => {
@@ -211,6 +218,7 @@ exports.registerReferral = onCall({ region: 'asia-south1' }, async (request) => 
 
 exports.submitSupportTicket = onCall({ region: 'asia-south1' }, async (request) => {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
+  await assertActive(request.auth.uid);
   const category = String(request.data.category || '').trim();
   const message = String(request.data.message || '').trim();
   if (!['Account', 'Audio Room', 'Gift or Wallet', 'Safety', 'Feedback', 'Other'].includes(category) || message.length < 10 || message.length > 2000) {
@@ -223,6 +231,7 @@ exports.submitSupportTicket = onCall({ region: 'asia-south1' }, async (request) 
 exports.requestDiamondExchange = onCall({ region: 'asia-south1' }, async (request) => {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
   const uid = request.auth.uid;
+  await assertActive(uid);
   const roleSnap = await db.collection('platformRoles').doc(uid).get();
   if (String(roleSnap.data()?.role || '') !== 'Host') throw new HttpsError('permission-denied', 'Only approved Hosts can request Diamond Exchange.');
   const walletRef = db.collection('wallets').doc(uid);
@@ -241,19 +250,19 @@ exports.requestDiamondExchange = onCall({ region: 'asia-south1' }, async (reques
 
 // Owner-only identifier administration. User and Room IDs use separate registries.
 async function requireOwner(uid) {
+  await assertActive(uid);
   const roleSnap = await db.collection('platformRoles').doc(uid).get();
   if (String(roleSnap.data()?.role || '').toLowerCase() !== 'owner') throw new HttpsError('permission-denied', 'Only the Owner can change public identifiers.');
 }
 function validatePublicIdentifier(value, label) {
-  const id = String(value || '').trim();
-  if (!/^[A-Za-z0-9_-]{1,32}$/.test(id)) throw new HttpsError('invalid-argument', label + ' must be 1–32 letters, numbers, underscores, or hyphens.');
-  return id;
+  return normalizePublicIdentifier(value, label);
 }
 
 exports.ownerSetUserId = onCall({ region: 'asia-south1' }, async (request) => {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
   await requireOwner(request.auth.uid);
   const targetUid = String(request.data.targetUid || '').trim();
+  await assertActive(targetUid);
   const newId = validatePublicIdentifier(request.data.userId, 'User ID');
   if (!targetUid) throw new HttpsError('invalid-argument', 'Target user is required.');
   const profileRef = db.collection('users').doc(targetUid);
