@@ -52,7 +52,7 @@ class _GiftScreenState extends State<GiftScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Gift sent! ${result['diamonds']} Diamonds and ${result['cashback']} CC cashback.',
+            'Gift sent! ${result['diamonds']} Diamonds and ${result['crystalBonus']} Crystals awarded.',
           ),
         ),
       );
@@ -135,7 +135,7 @@ class _GiftScreenState extends State<GiftScreen> {
                 Text('Selected: ${gift['name']}'),
                 Text('Price: $price CC',
                     style: const TextStyle(color: Colors.amber)),
-                Text('Receiver Cashback: ${price * 20 ~/ 100} CC',
+                Text('Crystal Bonus: ${price * 20 ~/ 100} Crystals',
                     style: const TextStyle(color: Colors.greenAccent)),
                 Text('Receiver Diamonds: $price',
                     style: const TextStyle(color: Colors.lightBlueAccent)),
