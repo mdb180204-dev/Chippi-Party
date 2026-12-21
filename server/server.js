@@ -356,6 +356,115 @@ app.post("/owner/recharge/:requestId/reject", requireFirebaseUser, requireOwner,
 
 
 
+
+app.post("/distribution/seller/cc/issue", requireFirebaseUser, async (req, res) => {
+  try {
+    const senderUid = req.user.uid;
+    const sellerPublicId = String((req.body && req.body.sellerUserId) || "").trim();
+    const amountCC = Number(req.body && req.body.amountCC);
+    if (!/^[A-Za-z0-9_-]{1,32}$/.test(sellerPublicId) ||
+        !Number.isSafeInteger(amountCC) || amountCC < 1 || amountCC > MAX_RECHARGE_CC) {
+      return res.status(400).json({ error: "Enter a valid Seller User ID and CC amount." });
+    }
+
+    const senderRoleRef = db().collection("platformRoles").doc(senderUid);
+    const sellerIdRef = db().collection("userIds").doc(sellerPublicId);
+    const senderWalletRef = db().collection("wallets").doc(senderUid);
+    const auditRef = db().collection("adminAuditLogs").doc();
+    const ledgerRef = db().collection("walletTransactions").doc();
+    let senderRole = "";
+    let senderBalanceAfter = 0;
+    let sellerBalanceAfter = 0;
+    let sellerUid = "";
+
+    await db().runTransaction(async (tx) => {
+      const [senderRoleSnap, sellerIdSnap] = await Promise.all([
+        tx.get(senderRoleRef), tx.get(sellerIdRef)
+      ]);
+      senderRole = String(senderRoleSnap.data()?.role || "");
+      if (!["Manager", "Super Admin"].includes(senderRole)) {
+        const error = new Error("Only a Manager or Super Admin can issue Seller CC stock.");
+        error.statusCode = 403;
+        throw error;
+      }
+      if (!sellerIdSnap.exists || typeof sellerIdSnap.get("uid") !== "string") {
+        const error = new Error("Seller User ID was not found.");
+        error.statusCode = 404;
+        throw error;
+      }
+      sellerUid = sellerIdSnap.get("uid");
+      if (sellerUid === senderUid) {
+        const error = new Error("You cannot issue Seller stock to your own account.");
+        error.statusCode = 400;
+        throw error;
+      }
+
+      const sellerRoleRef = db().collection("platformRoles").doc(sellerUid);
+      const sellerWalletRef = db().collection("wallets").doc(sellerUid);
+      const [sellerRoleSnap, senderWalletSnap, sellerWalletSnap] = await Promise.all([
+        tx.get(sellerRoleRef), tx.get(senderWalletRef), tx.get(sellerWalletRef)
+      ]);
+      if (!sellerRoleSnap.exists || sellerRoleSnap.get("role") !== "Seller") {
+        const error = new Error("Selected account is not an active Seller.");
+        error.statusCode = 400;
+        throw error;
+      }
+
+      const senderBalance = Number(senderWalletSnap.data()?.ccBalance || 0);
+      const sellerBalance = Number(sellerWalletSnap.data()?.ccBalance || 0);
+      if (!Number.isSafeInteger(senderBalance) || senderBalance < amountCC) {
+        const error = new Error("Insufficient CC in your wallet to issue Seller stock.");
+        error.statusCode = 409;
+        throw error;
+      }
+      if (!Number.isSafeInteger(sellerBalance) || sellerBalance < 0 ||
+          sellerBalance + amountCC > Number.MAX_SAFE_INTEGER) {
+        const error = new Error("Seller wallet balance is invalid.");
+        error.statusCode = 409;
+        throw error;
+      }
+
+      senderBalanceAfter = senderBalance - amountCC;
+      sellerBalanceAfter = sellerBalance + amountCC;
+      const now = admin.firestore.FieldValue.serverTimestamp();
+      tx.set(senderWalletRef, { ccBalance: senderBalanceAfter, updatedAt: now }, { merge: true });
+      tx.set(sellerWalletRef, { ccBalance: sellerBalanceAfter, updatedAt: now }, { merge: true });
+      tx.create(ledgerRef, {
+        type: "seller_cc_stock_received",
+        uid: sellerUid,
+        counterpartyUid: senderUid,
+        amountCC,
+        senderRole,
+        createdAt: now
+      });
+      tx.create(auditRef, {
+        action: "SELLER_CC_STOCK_ISSUED",
+        actorUid: senderUid,
+        actorRole: senderRole,
+        targetUid: sellerUid,
+        sellerPublicId,
+        amountCC,
+        senderBalanceAfter,
+        sellerBalanceAfter,
+        createdAt: now
+      });
+    });
+
+    return res.json({
+      success: true,
+      sellerUserId: sellerPublicId,
+      issuedCC: amountCC,
+      senderBalance: senderBalanceAfter,
+      sellerStock: sellerBalanceAfter
+    });
+  } catch (error) {
+    const status = Number(error && error.statusCode) || 500;
+    return res.status(status).json({
+      error: status === 500 ? "Could not issue CC stock to Seller." : error.message
+    });
+  }
+});
+
 app.get("/seller/recharge/me", requireFirebaseUser, async (req, res) => {
   try {
     const uid = req.user.uid;
