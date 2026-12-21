@@ -588,6 +588,35 @@ app.post("/seller/recharge/issue", requireFirebaseUser, async (req, res) => {
 // Owner-only reversal for an erroneous Seller direct recharge.
 // Reversal is all-or-nothing: if any of the credited CC has been spent,
 // the operation is rejected rather than creating a negative wallet balance.
+
+// Owner-only list of recent Seller direct recharge ledger entries.
+app.get("/owner/cc/seller-recharges", requireFirebaseUser, requireOwner, async (req, res) => {
+  try {
+    const snapshot = await db().collection("walletTransactions")
+      .where("type", "==", "seller_direct_recharge")
+      .limit(100)
+      .get();
+    const transactions = snapshot.docs.map((doc) => {
+      const data = doc.data() || {};
+      const createdAt = data.createdAt && typeof data.createdAt.toDate === "function"
+        ? data.createdAt.toDate().toISOString()
+        : null;
+      return {
+        transactionId: doc.id,
+        userId: String(data.publicUserId || ""),
+        buyerUid: String(data.uid || ""),
+        sellerUid: String(data.sellerUid || ""),
+        amountCC: Number(data.amountCC) || 0,
+        createdAt,
+        reversed: Boolean(data.reversedAt || data.reversedBy || data.reversalTransactionId)
+      };
+    }).sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+    return res.json({ success: true, transactions });
+  } catch (_) {
+    return res.status(500).json({ error: "Could not load Seller recharge history." });
+  }
+});
+
 app.post("/owner/cc/reverse-seller-recharge", requireFirebaseUser, requireOwner, async (req, res) => {
   try {
     const transactionId = String((req.body && req.body.transactionId) || "").trim();
