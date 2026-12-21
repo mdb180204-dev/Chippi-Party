@@ -172,7 +172,14 @@ service cloud.firestore {
         // Only signed-in, non-kicked users may chat while the room is active.
         allow create: if signedIn()
           && get(/databases/$(database)/documents/audioRooms/$(roomId)).data.isActive == true
-          && !exists(/databases/$(database)/documents/audioRooms/$(roomId)/kicks/$(request.auth.uid))
+          && (
+            !exists(/databases/$(database)/documents/audioRooms/$(roomId)/kicks/$(request.auth.uid))
+            || (
+              get(/databases/$(database)/documents/audioRooms/$(roomId)/kicks/$(request.auth.uid)).data.permanent != true
+              && get(/databases/$(database)/documents/audioRooms/$(roomId)/kicks/$(request.auth.uid)).data.expiresAt is timestamp
+              && get(/databases/$(database)/documents/audioRooms/$(roomId)/kicks/$(request.auth.uid)).data.expiresAt <= request.time
+            )
+          )
           && request.resource.data.keys().hasOnly(['uid','name','text','createdAt'])
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.name is string
