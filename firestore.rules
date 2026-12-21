@@ -13,6 +13,12 @@ service cloud.firestore {
 
     match /platformRoles/{id} { allow read, write: if false; }
     match /adminAuditLogs/{id} { allow read, write: if false; }
+    // A signed-in user can read only their own Owner-managed restriction status.
+    // Clients are never allowed to create, modify, or delete restriction records.
+    match /accountBans/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
     match /wallets/{uid} {
       allow read: if signedIn() && request.auth.uid == uid;
       allow write: if false;
