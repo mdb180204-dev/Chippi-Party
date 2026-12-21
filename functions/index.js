@@ -12,19 +12,19 @@ exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, asy
   const receiverPublicId = String(request.data.receiverPublicId || '').trim();
   const giftName = String(request.data.giftName || '').trim();
   const price = Number(request.data.price);
-  if (!/^[A-Za-z0-9_-]{1,32}$/.test(receiverPublicId) || !giftName || giftName.length > 40 || !allowedGiftPrices.has(price)) {
+  if (!/^[A-Za-z0-9_-]{1,32}$/.test(receiverPublicId) || !giftName || giftName.length > 40 ||
+      !Number.isSafeInteger(price) || !allowedGiftPrices.has(price)) {
     throw new HttpsError('invalid-argument', 'Invalid receiver or gift details.');
   }
 
-  const idRef = db.collection('userIds').doc(receiverPublicId);
-  const idSnap = await idRef.get();
+  const idSnap = await db.collection('userIds').doc(receiverPublicId).get();
   if (!idSnap.exists || typeof idSnap.data().uid !== 'string') {
     throw new HttpsError('not-found', 'User ID was not found.');
   }
   const receiverUid = idSnap.data().uid;
   const senderRef = db.collection('wallets').doc(senderUid);
   const receiverRef = db.collection('wallets').doc(receiverUid);
-  const txRef = db.collection('giftTransactions').doc();
+  const giftRef = db.collection('giftTransactions').doc();
 
   await db.runTransaction(async (tx) => {
     const senderSnap = await tx.get(senderRef);
@@ -32,16 +32,26 @@ exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, asy
     const sender = senderSnap.exists ? senderSnap.data() : {};
     const receiver = receiverSnap.exists ? receiverSnap.data() : {};
     const senderBalance = Number(sender.ccBalance || 0);
+    const receiverDiamonds = Number(receiver.diamondBalance || 0);
+    const receiverCrystals = Number(receiver.crystalBalance || 0);
     if (!Number.isSafeInteger(senderBalance) || senderBalance < price) {
       throw new HttpsError('failed-precondition', 'Not enough CC balance.');
     }
-    const cashback = Math.floor(price * 0.20);
+    if (!Number.isSafeInteger(receiverDiamonds) || !Number.isSafeInteger(receiverCrystals) ||
+        receiverDiamonds + price > Number.MAX_SAFE_INTEGER ||
+        receiverCrystals + Math.floor(price * 0.20) > Number.MAX_SAFE_INTEGER) {
+      throw new HttpsError('failed-precondition', 'Wallet balance limit reached. Contact support.');
+    }
+
+    const crystalBonus = Math.floor(price * 0.20);
     const diamonds = price;
+    const createdAt = FieldValue.serverTimestamp();
 
     if (senderUid === receiverUid) {
       tx.set(senderRef, {
-        ccBalance: senderBalance - price + cashback,
-        diamondBalance: Number(sender.diamondBalance || 0) + diamonds,
+        ccBalance: senderBalance - price,
+        diamondBalance: receiverDiamonds + diamonds,
+        crystalBalance: receiverCrystals + crystalBonus,
         updatedAt: FieldValue.serverTimestamp()
       }, { merge: true });
     } else {
@@ -50,41 +60,36 @@ exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, asy
         updatedAt: FieldValue.serverTimestamp()
       }, { merge: true });
       tx.set(receiverRef, {
-        ccBalance: Number(receiver.ccBalance || 0) + cashback,
-        diamondBalance: Number(receiver.diamondBalance || 0) + diamonds,
+        diamondBalance: receiverDiamonds + diamonds,
+        crystalBalance: receiverCrystals + crystalBonus,
         updatedAt: FieldValue.serverTimestamp()
       }, { merge: true });
     }
-    const createdAt = FieldValue.serverTimestamp();
-    const ledgerRef = db.collection('walletTransactions').doc();
-    tx.set(txRef, {
+
+    tx.set(giftRef, {
       senderUid, receiverUid, receiverPublicId, giftName, price,
-      cashback, diamonds, hostShare: Math.floor(price * 0.60),
-      appShare: price - Math.floor(price * 0.60),
-      createdAt
+      crystalBonus, diamonds, createdAt
     });
-    tx.set(ledgerRef, {
+    tx.set(db.collection('walletTransactions').doc(), {
       type: 'gift_sent', uid: senderUid, counterpartyUid: receiverUid,
-      amountCC: -price, referenceId: txRef.id, createdAt
+      amountCC: -price, referenceId: giftRef.id, createdAt
     });
-    if (senderUid !== receiverUid) {
-      tx.set(db.collection('walletTransactions').doc(), {
-        type: 'gift_received', uid: receiverUid, counterpartyUid: senderUid,
-        amountCC: cashback, amountDiamonds: diamonds,
-        referenceId: txRef.id, createdAt
-      });
-    } else {
-      tx.set(db.collection('walletTransactions').doc(), {
-        type: 'gift_self_received', uid: senderUid, counterpartyUid: senderUid,
-        amountCC: cashback, amountDiamonds: diamonds,
-        referenceId: txRef.id, createdAt
-      });
-    }
+    tx.set(db.collection('walletTransactions').doc(), {
+      type: senderUid === receiverUid ? 'gift_self_received' : 'gift_received',
+      uid: receiverUid, counterpartyUid: senderUid,
+      amountDiamonds: diamonds, amountCrystals: crystalBonus,
+      referenceId: giftRef.id, createdAt
+    });
   });
 
-  return { success: true, giftTransactionId: txRef.id, price, cashback: Math.floor(price * 0.20), diamonds: price };
+  return {
+    success: true,
+    giftTransactionId: giftRef.id,
+    price,
+    crystalBonus: Math.floor(price * 0.20),
+    diamonds: price
+  };
 });
-
 
 exports.followUser = onCall({ region: 'asia-south1' }, async (request) => {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
@@ -246,4 +251,41 @@ exports.requestDiamondExchange = onCall({ region: 'asia-south1' }, async (reques
     });
   });
   return { success: true, requestId: requestRef.id, status: 'pending' };
+});
+
+
+exports.convertCrystalsToCC = onCall({ region: 'asia-south1' }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
+  const uid = request.auth.uid;
+  const amount = Number(request.data.amount);
+  if (!Number.isSafeInteger(amount) || amount <= 0) {
+    throw new HttpsError('invalid-argument', 'Enter a valid positive whole-number Crystal amount.');
+  }
+  const walletRef = db.collection('wallets').doc(uid);
+  const ledgerRef = db.collection('walletTransactions').doc();
+  await db.runTransaction(async (tx) => {
+    const walletSnap = await tx.get(walletRef);
+    if (!walletSnap.exists) throw new HttpsError('failed-precondition', 'Wallet not found.');
+    const wallet = walletSnap.data() || {};
+    const crystals = Number(wallet.crystalBalance || 0);
+    const cc = Number(wallet.ccBalance || 0);
+    if (!Number.isSafeInteger(crystals) || !Number.isSafeInteger(cc) ||
+        crystals < amount || cc + amount > Number.MAX_SAFE_INTEGER) {
+      throw new HttpsError('failed-precondition', 'Insufficient Crystal balance or wallet limit reached.');
+    }
+    const createdAt = FieldValue.serverTimestamp();
+    tx.update(walletRef, {
+      crystalBalance: crystals - amount,
+      ccBalance: cc + amount,
+      updatedAt: FieldValue.serverTimestamp()
+    });
+    tx.set(ledgerRef, {
+      type: 'crystal_converted_to_cc',
+      uid,
+      amountCC: amount,
+      amountCrystals: -amount,
+      createdAt
+    });
+  });
+  return { success: true, convertedCrystals: amount, receivedCC: amount };
 });
