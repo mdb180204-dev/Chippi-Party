@@ -355,6 +355,25 @@ app.post("/owner/recharge/:requestId/reject", requireFirebaseUser, requireOwner,
 });
 
 
+
+app.get("/seller/recharge/me", requireFirebaseUser, async (req, res) => {
+  try {
+    const uid = req.user.uid;
+    const [roleSnap, walletSnap] = await Promise.all([
+      db().collection("platformRoles").doc(uid).get(),
+      db().collection("wallets").doc(uid).get()
+    ]);
+    const isSeller = roleSnap.exists && roleSnap.get("role") === "Seller";
+    const stock = Number(walletSnap.data()?.ccBalance || 0);
+    if (!Number.isSafeInteger(stock) || stock < 0) {
+      return res.status(409).json({ error: "Seller CC stock is invalid." });
+    }
+    return res.json({ isSeller, ccStock: isSeller ? stock : 0 });
+  } catch (_) {
+    return res.status(500).json({ error: "Could not load Seller recharge access." });
+  }
+});
+
 // Seller-to-user CC recharge. Seller confirms receipt of the user's direct payment
 // outside the app, then transfers CC from the Seller's own wallet inventory.
 // The transfer is atomic: the Seller is debited and the buyer is credited once.
