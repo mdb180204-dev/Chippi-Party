@@ -169,6 +169,37 @@ app.delete("/owner/roles/:targetUid", requireFirebaseUser, requireOwner, async (
 
 const MAX_RECHARGE_CC = 10000000;
 
+// Owner-only queue for reviewing the latest recharge submissions.
+// The endpoint exposes only the fields needed to verify and process a request.
+app.get("/owner/recharge/pending", requireFirebaseUser, requireOwner, async (req, res) => {
+  try {
+    const snapshot = await db().collection("rechargeRequests")
+      .orderBy("createdAt", "desc")
+      .limit(200)
+      .get();
+    const requests = snapshot.docs
+      .filter((doc) => doc.get("status") === "pending")
+      .slice(0, 100)
+      .map((doc) => {
+        const data = doc.data();
+        const createdAt = data.createdAt && typeof data.createdAt.toDate === "function"
+          ? data.createdAt.toDate().toISOString()
+          : null;
+        return {
+          requestId: doc.id,
+          buyerUid: data.uid || null,
+          sellerUid: data.sellerUid || null,
+          amountCC: Number(data.amountCC) || 0,
+          paymentReference: data.paymentReference || "",
+          createdAt
+        };
+      });
+    return res.json({ success: true, requests, scanned: snapshot.size });
+  } catch (_) {
+    return res.status(500).json({ error: "Could not load pending recharge requests." });
+  }
+});
+
 // A recharge request never credits a wallet. CC is credited only after the
 // Owner independently verifies the payment and approves the request.
 app.post("/recharge/request", requireFirebaseUser, async (req, res) => {
