@@ -159,7 +159,7 @@ class AudioRoomService {
       final data = snap.data();
       if (data?['locked'] == true) throw StateError('This seat is locked.');
       if (data?['uid'] != null && data?['uid'] != _uid) throw StateError('This seat is occupied.');
-      tx.set(ref, {'seatNumber': seatNumber, 'uid': _uid, 'name': _name, 'muted': true, 'locked': false, 'joinedAt': FieldValue.serverTimestamp()});
+      tx.set(ref, {'seatNumber': seatNumber, 'uid': _uid, 'name': _name, 'muted': true, 'moderatorMuted': false, 'locked': false, 'joinedAt': FieldValue.serverTimestamp()});
     });
   }
 
@@ -225,7 +225,16 @@ class AudioRoomService {
 
   Future<void> setSeatMuted(String roomId, int seatNumber, bool muted) async {
     if (!await canKick(roomId)) throw StateError('Only the Room Owner or appointed Admins can mute members.');
-    await seats(roomId).doc('$seatNumber').update({'muted': muted});
+    await seats(roomId).doc('$seatNumber').update({'moderatorMuted': muted});
+  }
+
+  Future<void> setOwnSeatMuted(String roomId, int seatNumber, bool muted) async {
+    final ref = seats(roomId).doc('$seatNumber');
+    final snap = await ref.get();
+    if (snap.data()?['uid'] != _uid) {
+      throw StateError('You can change the microphone only on your own seat.');
+    }
+    await ref.update({'muted': muted});
   }
 
   Future<void> removeSeatMember(String roomId, int seatNumber) async {
