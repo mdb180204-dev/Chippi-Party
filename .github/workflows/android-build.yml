@@ -8,7 +8,7 @@ on:
       - main
   push:
     branches:
-      - main
+      - '**'
 
 jobs:
   build:
@@ -45,6 +45,13 @@ jobs:
 
       - name: Install dependencies
         run: flutter pub get
+
+      - name: Check Cloud Functions JavaScript syntax
+        run: |
+          node --check functions/index.js
+          node --check functions/owner_admin.js
+          node --check functions/coin_treasury.js
+          node --check functions/identity_utils.js
 
       - name: Build Signed Release APK
         run: flutter build apk --release

@@ -40,7 +40,7 @@ class HomeScreen extends StatelessWidget {
                 leading: const Icon(Icons.mic, color: Colors.purple),
                 title: const Text('Audio Live Room'),
                 subtitle: const Text(
-                  'Choose 3, 5, 10, 16 or 20 microphone seats',
+                  'Choose 3, 5, 10, 16, 20 or 30 microphone seats',
                 ),
                 trailing: const Icon(Icons.arrow_forward_ios),
                 onTap: () {
@@ -51,15 +51,6 @@ class HomeScreen extends StatelessWidget {
                     ),
                   );
                 },
-              ),
-            ),
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.videocam, color: Colors.pink),
-                title: const Text('Video Live Room'),
-                subtitle: const Text('Watch and join live video'),
-                trailing: const Icon(Icons.arrow_forward_ios),
-                onTap: () {},
               ),
             ),
           ],

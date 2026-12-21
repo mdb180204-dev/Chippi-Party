@@ -331,8 +331,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   }
 
   Future<void> _manageAdmins() async {
-    final uidController = TextEditingController();
-    final nameController = TextEditingController();
+    final publicIdController = TextEditingController();
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -364,19 +363,18 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
               },
             ),
             const Divider(),
-            TextField(controller: uidController, decoration: const InputDecoration(labelText: 'User ID (UID)')),
-            TextField(controller: nameController, decoration: const InputDecoration(labelText: 'User name')),
+            TextField(controller: publicIdController, decoration: const InputDecoration(labelText: 'Public User ID')),
           ],
         )),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
           FilledButton(
             onPressed: () async {
-              final uid = uidController.text.trim(), name = nameController.text.trim();
-              if (uid.isEmpty || name.isEmpty) return;
+              final publicId = publicIdController.text.trim();
+              if (publicId.isEmpty) return;
               try {
-                await _service.appointAdmin(widget.roomId, userId: uid, name: name);
-                uidController.clear(); nameController.clear();
+                await _service.appointAdmin(widget.roomId, publicUserId: publicId);
+                publicIdController.clear();
               } catch (e) {
                 if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
               }
@@ -386,7 +384,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
         ],
       ),
     );
-    uidController.dispose(); nameController.dispose();
+    publicIdController.dispose();
   }
 
   Future<void> _showKickList() async {
@@ -515,7 +513,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
                       else if (!occupied && !locked) TextButton(onPressed: () => _joinSeat(number), child: const Text('Join Seat'))
                       else if (occupied) const Text('Occupied', style: TextStyle(color: Colors.white60)),
                       if (canModerate) Wrap(alignment: WrapAlignment.center, spacing: 0, children: [
-                        if (_isOwner) IconButton(visualDensity: VisualDensity.compact, tooltip: locked ? 'Unlock Seat' : 'Lock Seat', onPressed: () => _toggleLock(number, locked), icon: Icon(locked ? Icons.lock_open : Icons.lock, color: Colors.orangeAccent, size: 19)),
+                        if (canModerate && (!occupied || locked)) IconButton(visualDensity: VisualDensity.compact, tooltip: locked ? 'Unlock Seat' : 'Lock Seat', onPressed: () => _toggleLock(number, locked), icon: Icon(locked ? Icons.lock_open : Icons.lock, color: Colors.orangeAccent, size: 19)),
                         if (occupied) ...[
                           IconButton(visualDensity: VisualDensity.compact, tooltip: muted ? 'Unmute' : 'Mute', onPressed: () => _toggleMute(number, muted, uid), icon: Icon(muted ? Icons.mic : Icons.mic_off, color: Colors.amber, size: 19)),
                           IconButton(visualDensity: VisualDensity.compact, tooltip: 'Kick', onPressed: () => _showKickOptions(uid, name), icon: const Icon(Icons.person_remove, color: Colors.redAccent, size: 19)),
