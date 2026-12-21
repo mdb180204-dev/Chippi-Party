@@ -248,6 +248,8 @@ class RoomSeatsScreen extends StatefulWidget {
 
 class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   final AudioRoomService _service = AudioRoomService();
+  final TextEditingController _messageController = TextEditingController();
+  bool _sendingMessage = false;
   late RtcEngine _engine;
   bool _engineInitialized = false, _joined = false, _connecting = true;
   bool _isOwner = false, _isAdmin = false;
@@ -477,7 +479,110 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   }
 
   @override
-  void dispose() { _seatSubscription?.cancel(); _leaveAgora(); super.dispose(); }
+  void dispose() { _messageController.dispose(); _seatSubscription?.cancel(); _leaveAgora(); super.dispose(); }
+
+  Future<void> _sendRoomMessage() async {
+    if (_sendingMessage) return;
+    final text = _messageController.text.trim();
+    if (text.isEmpty) return;
+    setState(() => _sendingMessage = true);
+    try {
+      await _service.sendMessage(widget.roomId, text);
+      _messageController.clear();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Message not sent: ${e.toString()}')),
+      );
+    } finally {
+      if (mounted) setState(() => _sendingMessage = false);
+    }
+  }
+
+  Widget _buildRoomChat() {
+    return Container(
+      height: 210,
+      decoration: const BoxDecoration(
+        color: Color(0xFF1B102D),
+        border: Border(top: BorderSide(color: Color(0xFF4A2674))),
+      ),
+      child: Column(children: [
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          child: Row(children: [
+            Icon(Icons.chat_bubble_outline, color: Colors.pinkAccent, size: 17),
+            SizedBox(width: 7),
+            Text('Room Chat', style: TextStyle(fontWeight: FontWeight.bold)),
+          ]),
+        ),
+        Expanded(child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: _service.watchMessages(widget.roomId),
+          builder: (context, snapshot) {
+            if (snapshot.hasError) return const Center(child: Text('Chat is temporarily unavailable.', style: TextStyle(color: Colors.white60)));
+            if (!snapshot.hasData) return const Center(child: CircularProgressIndicator(strokeWidth: 2));
+            final docs = snapshot.data!.docs;
+            if (docs.isEmpty) return const Center(child: Text('No messages yet. Start the conversation!', style: TextStyle(color: Colors.white54, fontSize: 12)));
+            return ListView(
+              reverse: true,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              children: docs.map((doc) {
+                final message = doc.data();
+                final mine = message['uid'] == _myId;
+                final created = message['createdAt'];
+                final time = created is Timestamp ? TimeOfDay.fromDateTime(created.toDate().toLocal()).format(context) : '';
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 7),
+                  child: Align(
+                    alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+                    child: Container(
+                      constraints: const BoxConstraints(maxWidth: 290),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: mine ? const Color(0xFF63358B) : const Color(0xFF302047),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text((message['name'] ?? 'Chippi User').toString(), style: const TextStyle(color: Colors.pinkAccent, fontSize: 10, fontWeight: FontWeight.bold)),
+                        Text((message['text'] ?? '').toString(), style: const TextStyle(color: Colors.white, fontSize: 13)),
+                        if (time.isNotEmpty) Align(alignment: Alignment.centerRight, child: Text(time, style: const TextStyle(color: Colors.white54, fontSize: 9))),
+                      ]),
+                    ),
+                  ),
+                );
+              }).toList(),
+            );
+          },
+        )),
+        SafeArea(top: false, child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
+          child: Row(children: [
+            Expanded(child: TextField(
+              controller: _messageController,
+              maxLength: 300,
+              minLines: 1,
+              maxLines: 2,
+              textInputAction: TextInputAction.send,
+              onSubmitted: (_) => _sendRoomMessage(),
+              decoration: const InputDecoration(
+                hintText: 'Write a message...',
+                counterText: '',
+                isDense: true,
+                filled: true,
+                fillColor: Color(0xFF302047),
+                border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(22))),
+                contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              ),
+            )),
+            const SizedBox(width: 7),
+            IconButton(
+              tooltip: 'Send message',
+              onPressed: _sendingMessage ? null : _sendRoomMessage,
+              icon: _sendingMessage ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.send_rounded, color: Colors.pinkAccent),
+            ),
+          ]),
+        )),
+      ]),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -512,7 +617,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
           Text(_connectionMessage, textAlign: TextAlign.center, style: TextStyle(color: _joined ? Colors.greenAccent : Colors.orangeAccent)),
           if (_connecting) const Padding(padding: EdgeInsets.all(8), child: CircularProgressIndicator()),
         ])),
-        Expanded(child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        Expanded(flex: 6, child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
           stream: _service.watchSeats(widget.roomId),
           builder: (context, snapshot) {
             if (snapshot.hasError) return const Center(child: Text('Could not load room seats.'));
@@ -567,6 +672,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
             );
           },
         )),
+        _buildRoomChat(),
       ]),
     );
   }
