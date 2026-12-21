@@ -29,6 +29,7 @@ class WalletHistoryScreen extends StatelessWidget {
               final when = date is Timestamp ? date.toDate().toLocal().toString().substring(0, 16) : 'Pending';
               final amount = (d['amountCC'] as num?)?.toInt();
               final diamonds = (d['amountDiamonds'] as num?)?.toInt();
+              final crystals = (d['amountCrystals'] as num?)?.toInt();
               return Card(
                 color: const Color(0xFF302047),
                 child: ListTile(
@@ -41,6 +42,7 @@ class WalletHistoryScreen extends StatelessWidget {
                   trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
                     if (amount != null) Text('${amount > 0 ? '+' : ''}$amount CC', style: const TextStyle(color: Colors.amber)),
                     if (diamonds != null) Text('${diamonds > 0 ? '+' : ''}$diamonds Diamonds', style: const TextStyle(color: Colors.lightBlueAccent)),
+                    if (crystals != null) Text('${crystals > 0 ? '+' : ''}$crystals Crystals', style: const TextStyle(color: Colors.greenAccent)),
                   ]),
                 ),
               );
