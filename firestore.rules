@@ -134,8 +134,31 @@ service cloud.firestore {
       }
       match /seats/{seatId} {
         allow read: if signedIn();
-        allow create, update: if signedIn()
-          && (roomOwner(roomId) || roomAdmin(roomId) || request.resource.data.uid == request.auth.uid);
+        // A moderator may create only an empty, locked placeholder.
+        allow create: if signedIn() && (
+          ((roomOwner(roomId) || roomAdmin(roomId))
+            && request.resource.data.uid == null
+            && request.resource.data.locked == true
+            && request.resource.data.muted == true)
+          || (request.resource.data.uid == request.auth.uid
+            && request.resource.data.locked == false
+            && request.resource.data.muted == true
+            && request.resource.data.name is string
+            && request.resource.data.seatNumber is number)
+        );
+        // Moderators can change only moderation flags; members can only claim
+        // an empty, unlocked placeholder as themselves.
+        allow update: if signedIn() && (
+          ((roomOwner(roomId) || roomAdmin(roomId))
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['locked','muted']))
+          || (resource.data.uid == null
+            && resource.data.locked != true
+            && request.resource.data.uid == request.auth.uid
+            && request.resource.data.locked == false
+            && request.resource.data.muted == true
+            && request.resource.data.seatNumber == resource.data.seatNumber
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid','name','muted','joinedAt']))
+        );
         allow delete: if signedIn()
           && (roomOwner(roomId) || roomAdmin(roomId) || resource.data.uid == request.auth.uid);
       }
