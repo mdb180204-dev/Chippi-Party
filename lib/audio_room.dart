@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -249,6 +251,9 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   late RtcEngine _engine;
   bool _engineInitialized = false, _joined = false, _connecting = true;
   bool _isOwner = false, _isAdmin = false;
+  bool _mySeatMuted = true;
+  bool? _lastAppliedMicMuted;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _seatSubscription;
   String _connectionMessage = 'Connecting to audio room...';
   int _myUid = 0;
   String get _myId => FirebaseAuth.instance.currentUser?.uid ?? '';
@@ -257,6 +262,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   void initState() {
     super.initState();
     _loadPermissions();
+    _seatSubscription = _service.watchSeats(widget.roomId).listen(_handleSeatUpdates);
     _connectAgora();
   }
 
@@ -266,6 +272,21 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
       final admin = await _service.isRoomAdmin(widget.roomId);
       if (mounted) setState(() { _isOwner = owner; _isAdmin = admin; });
     } catch (_) {}
+  }
+
+  void _handleSeatUpdates(QuerySnapshot<Map<String, dynamic>> snapshot) {
+    final mySeat = snapshot.docs.where((doc) => doc.data()['uid'] == _myId);
+    final muted = mySeat.isEmpty
+        ? true
+        : (mySeat.first.data()['muted'] == true ||
+            mySeat.first.data()['moderatorMuted'] == true);
+    if (_mySeatMuted != muted && mounted) {
+      setState(() => _mySeatMuted = muted);
+    }
+    if (_joined && _lastAppliedMicMuted != muted) {
+      _lastAppliedMicMuted = muted;
+      _engine.muteLocalAudioStream(muted).catchError((_) {});
+    }
   }
 
   Future<void> _connectAgora() async {
@@ -425,7 +446,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   Future<void> _joinSeat(int seat) async {
     try {
       await _service.joinSeat(widget.roomId, seat);
-      if (_joined) await _engine.muteLocalAudioStream(false);
+      if (_joined) await _engine.muteLocalAudioStream(true);
     } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); }
   }
 
@@ -441,15 +462,22 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
     catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); }
   }
 
-  Future<void> _toggleMute(int seat, bool muted, String uid) async {
+  Future<void> _toggleMute(int seat, bool moderatorMuted, String uid) async {
     try {
-      await _service.setSeatMuted(widget.roomId, seat, !muted);
-      if (uid == _myId && _joined) await _engine.muteLocalAudioStream(!muted);
+      await _service.setSeatMuted(widget.roomId, seat, !moderatorMuted);
     } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); }
   }
 
+  Future<void> _toggleMyMic(int seat, bool currentlyMuted) async {
+    try {
+      await _service.setOwnSeatMuted(widget.roomId, seat, !currentlyMuted);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    }
+  }
+
   @override
-  void dispose() { _leaveAgora(); super.dispose(); }
+  void dispose() { _seatSubscription?.cancel(); _leaveAgora(); super.dispose(); }
 
   @override
   Widget build(BuildContext context) {
@@ -502,7 +530,10 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
                 final number = index + 1, data = byNumber[index + 1] ?? {};
                 final uid = data['uid'] as String? ?? '';
                 final name = data['name'] as String? ?? '';
-                final occupied = uid.isNotEmpty, locked = data['locked'] == true, muted = data['muted'] == true, mine = uid == _myId;
+                final occupied = uid.isNotEmpty, locked = data['locked'] == true;
+                final moderatorMuted = data['moderatorMuted'] == true;
+                final muted = data['muted'] == true || moderatorMuted;
+                final mine = uid == _myId;
                 return Card(
                   color: const Color(0xFF2A1745),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: occupied ? Colors.pinkAccent : Colors.deepPurpleAccent)),
@@ -511,13 +542,21 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
                     children: [
                       Icon(locked ? Icons.lock : muted ? Icons.mic_off : occupied ? Icons.mic : Icons.mic_none, color: muted ? Colors.redAccent : Colors.white, size: 26),
                       Text(locked ? 'Locked' : occupied ? name : 'Seat ' + number.toString(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                      if (mine) TextButton(onPressed: () => _leaveSeat(number), child: const Text('Leave Seat'))
+                      if (mine) Wrap(alignment: WrapAlignment.center, children: [
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          tooltip: muted ? 'Turn Microphone On' : 'Turn Microphone Off',
+                          onPressed: () => _toggleMyMic(number, data['muted'] == true),
+                          icon: Icon(muted ? Icons.mic_off : Icons.mic, color: muted ? Colors.redAccent : Colors.greenAccent),
+                        ),
+                        TextButton(onPressed: () => _leaveSeat(number), child: const Text('Leave Seat')),
+                      ])
                       else if (!occupied && !locked) TextButton(onPressed: () => _joinSeat(number), child: const Text('Join Seat'))
                       else if (occupied) const Text('Occupied', style: TextStyle(color: Colors.white60)),
                       if (canModerate) Wrap(alignment: WrapAlignment.center, spacing: 0, children: [
                         if (canModerate) IconButton(visualDensity: VisualDensity.compact, tooltip: locked ? 'Unlock Seat' : 'Lock Seat', onPressed: () => _toggleLock(number, locked), icon: Icon(locked ? Icons.lock_open : Icons.lock, color: Colors.orangeAccent, size: 19)),
                         if (occupied) ...[
-                          IconButton(visualDensity: VisualDensity.compact, tooltip: muted ? 'Unmute' : 'Mute', onPressed: () => _toggleMute(number, muted, uid), icon: Icon(muted ? Icons.mic : Icons.mic_off, color: Colors.amber, size: 19)),
+                          IconButton(visualDensity: VisualDensity.compact, tooltip: moderatorMuted ? 'Allow Microphone' : 'Mute Member', onPressed: () => _toggleMute(number, moderatorMuted, uid), icon: Icon(moderatorMuted ? Icons.mic : Icons.mic_off, color: Colors.amber, size: 19)),
                           IconButton(visualDensity: VisualDensity.compact, tooltip: 'Kick', onPressed: () => _showKickOptions(uid, name), icon: const Icon(Icons.person_remove, color: Colors.redAccent, size: 19)),
                         ],
                       ]),
