@@ -555,6 +555,10 @@ app.post("/seller/recharge/issue", requireFirebaseUser, async (req, res) => {
         amountCC,
         sellerUid,
         publicUserId,
+        // Balance snapshots allow a conservative reversal: no later wallet
+        // movement may have occurred before the original credit is reclaimed.
+        sellerBalanceAfter,
+        buyerBalanceAfter,
         createdAt: now
       });
       tx.create(auditRef, {
@@ -670,8 +674,10 @@ app.post("/owner/cc/reverse-seller-recharge", requireFirebaseUser, requireOwner,
       ]);
       const buyerBalance = Number(buyerWalletSnap.data()?.ccBalance || 0);
       const sellerBalance = Number(sellerWalletSnap.data()?.ccBalance || 0);
-      if (!Number.isSafeInteger(buyerBalance) || buyerBalance < amountCC) {
-        const error = new Error("The recipient no longer has the full credited CC. No balance was changed.");
+      const originalBuyerBalanceAfter = Number(original.buyerBalanceAfter);
+      if (!Number.isSafeInteger(buyerBalance) || !Number.isSafeInteger(originalBuyerBalanceAfter) ||
+          buyerBalance !== originalBuyerBalanceAfter || buyerBalance < amountCC) {
+        const error = new Error("The recipient wallet changed after this recharge, or this older transaction has no balance snapshot. For safety, no balance was changed.");
         error.statusCode = 409;
         throw error;
       }
