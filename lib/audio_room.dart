@@ -272,6 +272,8 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
     try {
       final user = FirebaseAuth.instance.currentUser;
       if (user == null) throw Exception('Please login first');
+      // Reject active room kicks before requesting an Agora token or joining.
+      await _service.ensureNotKicked(widget.roomId);
       final permission = await Permission.microphone.request();
       if (!permission.isGranted) throw Exception('Microphone permission is required');
       _myUid = user.uid.hashCode & 0x7fffffff;
