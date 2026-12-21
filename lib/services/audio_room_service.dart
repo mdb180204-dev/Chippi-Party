@@ -252,6 +252,9 @@ class AudioRoomService {
     }
   }
 
+  Stream<QuerySnapshot<Map<String, dynamic>>> watchMessages(String roomId) =>
+      messages(roomId).orderBy('createdAt', descending: true).limit(50).snapshots();
+
   Future<void> sendMessage(String roomId, String message) async {
     final clean = message.trim();
     if (clean.isEmpty) return;

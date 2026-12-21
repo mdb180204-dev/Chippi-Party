@@ -169,11 +169,26 @@ service cloud.firestore {
       }
       match /messages/{messageId} {
         allow read: if signedIn();
+        // Only signed-in, non-kicked users may chat while the room is active.
         allow create: if signedIn()
+          && get(/databases/$(database)/documents/audioRooms/$(roomId)).data.isActive == true
+          && (
+            !exists(/databases/$(database)/documents/audioRooms/$(roomId)/kicks/$(request.auth.uid))
+            || (
+              get(/databases/$(database)/documents/audioRooms/$(roomId)/kicks/$(request.auth.uid)).data.permanent != true
+              && get(/databases/$(database)/documents/audioRooms/$(roomId)/kicks/$(request.auth.uid)).data.expiresAt is timestamp
+              && get(/databases/$(database)/documents/audioRooms/$(roomId)/kicks/$(request.auth.uid)).data.expiresAt <= request.time
+            )
+          )
+          && request.resource.data.keys().hasOnly(['uid','name','text','createdAt'])
           && request.resource.data.uid == request.auth.uid
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 40
           && request.resource.data.text is string
           && request.resource.data.text.size() > 0
-          && request.resource.data.text.size() <= 300;
+          && request.resource.data.text.size() <= 300
+          && request.resource.data.createdAt == request.time;
         allow update, delete: if false;
       }
     }
