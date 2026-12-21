@@ -134,30 +134,35 @@ service cloud.firestore {
       }
       match /seats/{seatId} {
         allow read: if signedIn();
-        // A moderator may create only an empty, locked placeholder.
+        // Moderators can create only an empty, locked placeholder.
         allow create: if signedIn() && (
           ((roomOwner(roomId) || roomAdmin(roomId))
             && request.resource.data.uid == null
             && request.resource.data.locked == true
-            && request.resource.data.muted == true)
+            && request.resource.data.muted == true
+            && request.resource.data.moderatorMuted == false)
           || (request.resource.data.uid == request.auth.uid
             && request.resource.data.locked == false
             && request.resource.data.muted == true
+            && request.resource.data.moderatorMuted == false
             && request.resource.data.name is string
             && request.resource.data.seatNumber is number)
         );
-        // Moderators can change only moderation flags; members can only claim
-        // an empty, unlocked placeholder as themselves.
+        // Moderators may change only lock/admin-mute flags. Members may
+        // change only their own microphone preference, never admin mute.
         allow update: if signedIn() && (
           ((roomOwner(roomId) || roomAdmin(roomId))
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['locked','muted']))
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['locked','moderatorMuted']))
           || (resource.data.uid == null
             && resource.data.locked != true
             && request.resource.data.uid == request.auth.uid
             && request.resource.data.locked == false
             && request.resource.data.muted == true
+            && request.resource.data.moderatorMuted == false
             && request.resource.data.seatNumber == resource.data.seatNumber
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid','name','muted','joinedAt']))
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid','name','muted','moderatorMuted','joinedAt']))
+          || (resource.data.uid == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['muted']))
         );
         allow delete: if signedIn()
           && (roomOwner(roomId) || roomAdmin(roomId) || resource.data.uid == request.auth.uid);
