@@ -1,10 +1,11 @@
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
-const { normalizePublicIdentifier, assertActive } = require('./identity_utils');
 
+// Initialize the Admin SDK before loading modules that call getFirestore().
 initializeApp();
 const db = getFirestore();
+const { normalizePublicIdentifier, assertActive } = require('./identity_utils');
 const allowedGiftPrices = new Set([100, 500, 1000, 5000, 10000, 50000, 100000, 500000, 1000000, 2000000]);
 
 exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, async (request) => {
