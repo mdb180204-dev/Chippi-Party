@@ -584,6 +584,127 @@ app.post("/seller/recharge/issue", requireFirebaseUser, async (req, res) => {
   }
 });
 
+
+// Owner-only reversal for an erroneous Seller direct recharge.
+// Reversal is all-or-nothing: if any of the credited CC has been spent,
+// the operation is rejected rather than creating a negative wallet balance.
+app.post("/owner/cc/reverse-seller-recharge", requireFirebaseUser, requireOwner, async (req, res) => {
+  try {
+    const transactionId = String((req.body && req.body.transactionId) || "").trim();
+    const reason = String((req.body && req.body.reason) || "").trim();
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(transactionId) || reason.length < 5 || reason.length > 300) {
+      return res.status(400).json({ error: "Provide a valid transaction ID and a reason of 5–300 characters." });
+    }
+
+    const originalRef = db().collection("walletTransactions").doc(transactionId);
+    const reversalRef = db().collection("walletTransactions").doc();
+    const auditRef = db().collection("adminAuditLogs").doc();
+    let buyerUid = "";
+    let sellerUid = "";
+    let amountCC = 0;
+    let buyerBalanceAfter = 0;
+    let sellerBalanceAfter = 0;
+
+    await db().runTransaction(async (tx) => {
+      const originalSnap = await tx.get(originalRef);
+      if (!originalSnap.exists) {
+        const error = new Error("Original transaction was not found.");
+        error.statusCode = 404;
+        throw error;
+      }
+      const original = originalSnap.data() || {};
+      if (original.type !== "seller_direct_recharge") {
+        const error = new Error("Only Seller direct recharge transactions can be reversed here.");
+        error.statusCode = 409;
+        throw error;
+      }
+      if (original.reversedAt || original.reversedBy || original.reversalTransactionId) {
+        const error = new Error("This transaction has already been reversed.");
+        error.statusCode = 409;
+        throw error;
+      }
+
+      buyerUid = String(original.uid || "");
+      sellerUid = String(original.sellerUid || "");
+      amountCC = Number(original.amountCC);
+      if (!buyerUid || !sellerUid || buyerUid === sellerUid ||
+          !Number.isSafeInteger(amountCC) || amountCC < 1 || amountCC > MAX_RECHARGE_CC) {
+        const error = new Error("Original transaction data is invalid.");
+        error.statusCode = 409;
+        throw error;
+      }
+
+      const buyerWalletRef = db().collection("wallets").doc(buyerUid);
+      const sellerWalletRef = db().collection("wallets").doc(sellerUid);
+      const [buyerWalletSnap, sellerWalletSnap] = await Promise.all([
+        tx.get(buyerWalletRef), tx.get(sellerWalletRef)
+      ]);
+      const buyerBalance = Number(buyerWalletSnap.data()?.ccBalance || 0);
+      const sellerBalance = Number(sellerWalletSnap.data()?.ccBalance || 0);
+      if (!Number.isSafeInteger(buyerBalance) || buyerBalance < amountCC) {
+        const error = new Error("The recipient no longer has the full credited CC. No balance was changed.");
+        error.statusCode = 409;
+        throw error;
+      }
+      if (!Number.isSafeInteger(sellerBalance) || sellerBalance < 0 ||
+          sellerBalance + amountCC > Number.MAX_SAFE_INTEGER) {
+        const error = new Error("Seller wallet balance is invalid.");
+        error.statusCode = 409;
+        throw error;
+      }
+
+      buyerBalanceAfter = buyerBalance - amountCC;
+      sellerBalanceAfter = sellerBalance + amountCC;
+      const now = admin.firestore.FieldValue.serverTimestamp();
+      tx.set(buyerWalletRef, { ccBalance: buyerBalanceAfter, updatedAt: now }, { merge: true });
+      tx.set(sellerWalletRef, { ccBalance: sellerBalanceAfter, updatedAt: now }, { merge: true });
+      tx.update(originalRef, {
+        reversedAt: now,
+        reversedBy: OWNER_UID,
+        reversalReason: reason,
+        reversalTransactionId: reversalRef.id
+      });
+      tx.create(reversalRef, {
+        type: "owner_seller_recharge_reversal",
+        uid: sellerUid,
+        counterpartyUid: buyerUid,
+        amountCC,
+        originalTransactionId: transactionId,
+        reason,
+        actorUid: OWNER_UID,
+        createdAt: now
+      });
+      tx.create(auditRef, {
+        action: "OWNER_SELLER_RECHARGE_REVERSED",
+        actorUid: OWNER_UID,
+        originalTransactionId: transactionId,
+        reversalTransactionId: reversalRef.id,
+        targetUid: buyerUid,
+        sellerUid,
+        amountCC,
+        buyerBalanceAfter,
+        sellerBalanceAfter,
+        reason,
+        createdAt: now
+      });
+    });
+
+    return res.json({
+      success: true,
+      originalTransactionId: transactionId,
+      reversalTransactionId: reversalRef.id,
+      reversedCC: amountCC,
+      buyerBalance: buyerBalanceAfter,
+      sellerBalance: sellerBalanceAfter
+    });
+  } catch (error) {
+    const status = Number(error && error.statusCode) || 500;
+    return res.status(status).json({
+      error: status === 500 ? "Could not reverse Seller recharge." : error.message
+    });
+  }
+});
+
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
   console.log(`Chippi Party Token Server running on port ${PORT}`);
