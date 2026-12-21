@@ -81,12 +81,10 @@ class _DiamondExchangeScreenState extends State<DiamondExchangeScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Estimated Host share: \$ ${host.toStringAsFixed(2)}'
-                            .replaceFirst('\\$ ', '\$'),
+                        'Estimated Host share: ${host.toStringAsFixed(2)}',
                       ),
                       Text(
-                        'Gross pool estimate: \$ ${gross.toStringAsFixed(2)}'
-                            .replaceFirst('\\$ ', '\$'),
+                        'Gross pool estimate: ${gross.toStringAsFixed(2)}',
                         style: const TextStyle(color: Colors.white60),
                       ),
                     ],
