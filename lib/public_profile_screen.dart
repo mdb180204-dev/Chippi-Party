@@ -1,7 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'dart:convert';
 import 'social_service.dart';
 import 'widgets/rewarded_avatar.dart';
 import 'widgets/colorful_public_id.dart';
