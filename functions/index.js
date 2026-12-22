@@ -412,3 +412,20 @@ exports.getAgencyDashboard = onCall({ region: 'asia-south1' }, async (request) =
   };
 });
 
+// A user can retrieve only invitations addressed to their own Firebase UID.
+exports.getMyAgencyInvitations = onCall({ region: 'asia-south1' }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
+  const snap = await db.collection('agencyInvitations')
+    .where('targetUid', '==', request.auth.uid)
+    .where('status', '==', 'pending')
+    .limit(100).get();
+  return {
+    invitations: snap.docs.map(doc => ({
+      invitationId: doc.id,
+      agencyUid: String(doc.data().agencyUid || ''),
+      agencyName: String(doc.data().agencyName || 'Chippi Party Agency'),
+      createdAt: doc.data().createdAt?.toMillis?.() || null
+    }))
+  };
+});
+
