@@ -224,7 +224,7 @@ class _AgencyScreenState extends State<AgencyScreen> {
                     IconButton(
                       tooltip: 'Decline invitation',
                       onPressed: _loading ? null : () => _respond(
-                        String(invitation['invitationId']), 'decline'),
+                        (invitation['invitationId'] ?? '').toString(), 'decline'),
                       icon: const Icon(Icons.cancel, color: Colors.redAccent),
                     ),
                   ],
