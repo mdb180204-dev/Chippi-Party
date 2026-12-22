@@ -1,7 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'dart:convert';
 import 'social_service.dart';
+import 'widgets/rewarded_avatar.dart';
 import 'widgets/colorful_public_id.dart';
 
 class PublicProfileScreen extends StatefulWidget {
@@ -73,7 +75,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
           final name = (data['name'] ?? 'Chippi Party User').toString();
           return ListView(padding: const EdgeInsets.all(22), children: [
             const SizedBox(height: 25),
-            const CircleAvatar(radius: 48, child: Icon(Icons.person, size: 50)),
+            RewardedAvatar(uid: (data['uid'] ?? '').toString(), radius: 48, fallbackName: name),
             const SizedBox(height: 14),
             Center(child: Text(name, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold))),
             const SizedBox(height: 8),
