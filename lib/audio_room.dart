@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -257,7 +258,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _seatSubscription;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _entrySubscription;
   bool _entryStreamReady = false;
-  String _entryPhotoUrl = '';
+  String _entryPhotoBase64 = '';
   String _connectionMessage = 'Connecting to audio room...';
   bool _showRoomEntryEffect = false;
   String _entryDisplayName = '';
@@ -347,7 +348,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
         setState(() {
           _entryDisplayName = (data['name'] ?? 'Chippi Party User').toString();
           _entryEffectId = (data['effectId'] ?? '').toString();
-          _entryPhotoUrl = (data['photoUrl'] ?? '').toString();
+          _entryPhotoBase64 = (data['photoBase64'] ?? '').toString();
           _showRoomEntryEffect = _entryEffectId.isNotEmpty;
         });
         _entryEffectTimer?.cancel();
@@ -356,6 +357,10 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
         });
       }
     }
+  }
+
+  ImageProvider? _decodeEntryPhoto(String encoded) {
+    try { return MemoryImage(base64Decode(encoded)); } catch (_) { return null; }
   }
 
   Future<void> _leaveAgora() async {
@@ -650,8 +655,8 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
                           child: CircleAvatar(
                             radius: 54,
                             backgroundColor: const Color(0xFF4A2674),
-                            backgroundImage: _entryPhotoUrl.isNotEmpty ? NetworkImage(_entryPhotoUrl) : null,
-                            child: _entryPhotoUrl.isEmpty ? Text(
+                            backgroundImage: _entryPhotoBase64.isNotEmpty ? _decodeEntryPhoto(_entryPhotoBase64) : null,
+                            child: _entryPhotoBase64.isEmpty ? Text(
                               _entryDisplayName.isEmpty ? 'C' : _entryDisplayName.characters.first.toUpperCase(),
                               style: const TextStyle(fontSize: 42, fontWeight: FontWeight.bold, color: Colors.white),
                             ) : null,
