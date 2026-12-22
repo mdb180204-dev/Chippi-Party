@@ -123,6 +123,21 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isActive','closedAt'])
         && request.resource.data.isActive == false;
       allow delete: if false;
+      match /entryEffects/{eventId} {
+        allow read: if signedIn();
+        allow create: if signedIn()
+          && request.resource.data.keys().hasOnly(['uid','name','effectId','photoBase64','createdAt'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.name is string
+          && request.resource.data.name.size() <= 40
+          && request.resource.data.effectId is string
+          && request.resource.data.effectId.size() > 0
+          && request.resource.data.effectId.size() <= 64
+          && request.resource.data.photoBase64 is string
+          && request.resource.data.photoBase64.size() <= 900000
+          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.activeEntryEffectId == request.resource.data.effectId;
+        allow update, delete: if false;
+      }
       match /admins/{adminUid} {
         allow read: if signedIn();
         allow create: if roomOwner(roomId) && adminUid != request.auth.uid
