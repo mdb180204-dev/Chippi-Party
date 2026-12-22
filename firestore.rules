@@ -153,6 +153,16 @@ service cloud.firestore {
         allow update: if signedIn() && (
           ((roomOwner(roomId) || roomAdmin(roomId))
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['locked','moderatorMuted']))
+          || (roomOwner(roomId)
+            && resource.data.uid is string
+            && request.resource.data.uid == null
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid','name','muted','moderatorMuted']))
+          || (roomAdmin(roomId)
+            && resource.data.uid is string
+            && resource.data.uid != get(/databases/$(database)/documents/audioRooms/$(roomId)).data.hostUid
+            && !exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(resource.data.uid))
+            && request.resource.data.uid == null
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid','name','muted','moderatorMuted']))
           || (resource.data.uid == null
             && resource.data.locked != true
             && request.resource.data.uid == request.auth.uid
@@ -164,8 +174,16 @@ service cloud.firestore {
           || (resource.data.uid == request.auth.uid
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['muted']))
         );
-        allow delete: if signedIn()
-          && (roomOwner(roomId) || roomAdmin(roomId) || resource.data.uid == request.auth.uid);
+        // Room Owner may clear any mic seat. Room Admins may clear
+        // ordinary members only, never the Room Owner or another Admin.
+        allow delete: if signedIn() && (
+          roomOwner(roomId)
+          || (roomAdmin(roomId)
+            && resource.data.uid is string
+            && resource.data.uid != get(/databases/$(database)/documents/audioRooms/$(roomId)).data.hostUid
+            && !exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(resource.data.uid)))
+          || resource.data.uid == request.auth.uid
+        );
       }
       match /messages/{messageId} {
         allow read: if signedIn();
