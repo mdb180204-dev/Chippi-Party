@@ -256,6 +256,10 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   bool? _lastAppliedMicMuted;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _seatSubscription;
   String _connectionMessage = 'Connecting to audio room...';
+  bool _showRoomEntryEffect = false;
+  String _entryDisplayName = '';
+  String _entryEffectId = '';
+  Timer? _entryEffectTimer;
   int _myUid = 0;
   String get _myId => FirebaseAuth.instance.currentUser?.uid ?? '';
 
@@ -315,8 +319,30 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
       );
       if (!mounted) return;
       setState(() { _joined = true; _connecting = false; _connectionMessage = 'Connected to audio room'; });
+      await _showMyRoomEntryEffect(user.uid);
     } catch (error) {
       if (mounted) setState(() { _connecting = false; _connectionMessage = 'Connection failed: ' + error.toString(); });
+    }
+  }
+
+
+  Future<void> _showMyRoomEntryEffect(String uid) async {
+    try {
+      final profile = await FirebaseFirestore.instance.collection('users').doc(uid).get();
+      final data = profile.data() ?? {};
+      final effectId = (data['activeEntryEffectId'] ?? '').toString();
+      if (!mounted || effectId.isEmpty) return;
+      setState(() {
+        _entryDisplayName = (data['name'] ?? FirebaseAuth.instance.currentUser?.displayName ?? 'Chippi Party User').toString();
+        _entryEffectId = effectId;
+        _showRoomEntryEffect = true;
+      });
+      _entryEffectTimer?.cancel();
+      _entryEffectTimer = Timer(const Duration(milliseconds: 2600), () {
+        if (mounted) setState(() => _showRoomEntryEffect = false);
+      });
+    } catch (_) {
+      // Room entry must continue even if optional cosmetics cannot be loaded.
     }
   }
 
@@ -492,7 +518,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   }
 
   @override
-  void dispose() { _seatSubscription?.cancel(); _leaveAgora(); super.dispose(); }
+  void dispose() { _entryEffectTimer?.cancel(); _seatSubscription?.cancel(); _leaveAgora(); super.dispose(); }
 
   @override
   Widget build(BuildContext context) {
@@ -507,7 +533,8 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
           if (_isOwner) IconButton(tooltip: 'Kicked Members', icon: const Icon(Icons.gavel), onPressed: _showKickList),
         ],
       ),
-      body: Column(children: [
+      body: Stack(children: [
+        Column(children: [
         Padding(padding: const EdgeInsets.all(12), child: Column(children: [
           Text(_isOwner ? 'ROOM OWNER' : _isAdmin ? 'ROOM ADMIN' : 'ROOM MEMBER',
             style: const TextStyle(color: Colors.pinkAccent, fontSize: 18, fontWeight: FontWeight.bold)),
@@ -586,6 +613,51 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
             );
           },
         )),
+        if (_showRoomEntryEffect)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Container(
+                color: const Color(0xD9100824),
+                child: Center(
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 0.55, end: 1),
+                    duration: const Duration(milliseconds: 850),
+                    curve: Curves.elasticOut,
+                    builder: (context, scale, child) => Transform.scale(
+                      scale: scale,
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        const Icon(Icons.auto_awesome, color: Color(0xFFFFD166), size: 42),
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.all(5),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(color: const Color(0xFFFFD166), width: 4),
+                            boxShadow: const [BoxShadow(color: Color(0xCCFFB52E), blurRadius: 30, spreadRadius: 5)],
+                          ),
+                          child: CircleAvatar(
+                            radius: 54,
+                            backgroundColor: const Color(0xFF4A2674),
+                            child: Text(
+                              _entryDisplayName.isEmpty ? 'C' : _entryDisplayName.characters.first.toUpperCase(),
+                              style: const TextStyle(fontSize: 42, fontWeight: FontWeight.bold, color: Colors.white),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Text(_entryDisplayName, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.white)),
+                        const SizedBox(height: 6),
+                        const Text('JUST ENTERED THE ROOM', style: TextStyle(color: Color(0xFFFFD166), letterSpacing: 2, fontWeight: FontWeight.bold)),
+                        const SizedBox(height: 12),
+                        Text(_entryEffectId.replaceAll('_', ' ').toUpperCase(),
+                          style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                      ]),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
       ]),
     );
   }
