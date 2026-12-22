@@ -23,6 +23,7 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
   final AudioRoomService _roomService = AudioRoomService();
   final TextEditingController _titleController = TextEditingController();
   int _selectedSeatCount = 16;
+  String _selectedCategory = 'Chippi Room';
   bool _creatingRoom = false;
 
   @override
@@ -45,6 +46,7 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
     try {
       final room = await _roomService.createRoom(
         title: title,
+        category: _selectedCategory,
         seatCount: _selectedSeatCount,
       );
       if (!mounted) return;
@@ -124,6 +126,15 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
+                const Text('Room Category'),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  value: _selectedCategory,
+                  decoration: const InputDecoration(filled: true, fillColor: Color(0xFF170D29), border: OutlineInputBorder()),
+                  items: const ['Boss Room', 'Chippi Room', 'Birthday Room'].map((category) => DropdownMenuItem(value: category, child: Text(category))).toList(),
+                  onChanged: (value) { if (value != null) setState(() => _selectedCategory = value); },
+                ),
+                const SizedBox(height: 12),
                 const Text('Select Microphone Seats'),
                 const SizedBox(height: 8),
                 Wrap(
@@ -180,8 +191,15 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
               if (rooms.isEmpty) {
                 return _roomMessage('There are no active audio rooms yet.');
               }
+              const categories = ['Boss Room', 'Chippi Room', 'Birthday Room'];
               return Column(
-                children: rooms.map((room) {
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: categories.map((category) {
+                  final categoryRooms = rooms.where((room) => room.category == category).toList();
+                  return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Padding(padding: const EdgeInsets.fromLTRB(2, 14, 2, 8), child: Text(category, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.pinkAccent))),
+                    if (categoryRooms.isEmpty) _roomMessage('No $category rooms yet.'),
+                    ...categoryRooms.map((room) {
                   return Card(
                     color: const Color(0xFF2D1948),
                     margin: const EdgeInsets.only(bottom: 10),
@@ -205,6 +223,8 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
                       onTap: () => _joinRoom(room),
                     ),
                   );
+                    }),
+                  ]);
                 }).toList(),
               );
             },
