@@ -43,6 +43,6 @@ The rates are 2.5% of the achieved target for the Room Owner and 0.5% for each o
 
 ## Product decisions still requiring confirmation before production enforcement
 
-- Set one authoritative app-wide timezone for the weekly Monday 00:00–12:00 claim window. Do not derive it from an individual device's local clock.
+- **Timezone confirmed: Asia/Riyadh (Saudi Arabia, UTC+3).** The weekly Monday 00:00–12:00 claim window and countdown must use this timezone, never the device-local clock.
 - Confirm whether crossing multiple milestones in one week pays only the highest achieved tier or pays each milestone cumulatively.
 - Confirm the exact Main Balance field/currency for Room Support reward coins before enabling wallet credits.
