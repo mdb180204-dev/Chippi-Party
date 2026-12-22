@@ -138,7 +138,7 @@ exports.claimDailySignIn = onCall({ region: 'asia-south1', enforceAppCheck: fals
       .doc('daily_' + today + '_' + claimedReward.id);
     const itemSnap = await tx.get(itemRef);
     if (itemSnap.exists) throw new HttpsError('already-exists', 'This daily reward has already been granted.');
-    const priorDays = Array.isArray(previous.claimedDays) ? previous.claimedDays.filter((v) => Number.isInteger(v) && v >= 1 && v <= 7) : [];
+    const priorDays = previous.lastClaimDate === yesterday && Array.isArray(previous.claimedDays) ? previous.claimedDays.filter((v) => Number.isInteger(v) && v >= 1 && v <= 7) : [];
     const claimedDays = [...new Set([...priorDays, claimedDay])];
     tx.set(itemRef, {
       itemId: claimedReward.id,
