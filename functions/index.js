@@ -307,7 +307,7 @@ exports.respondAgencyInvitation = onCall({ region: 'asia-south1' }, async (reque
   const targetUid = request.auth.uid;
   const invitationId = String(request.data.invitationId || '').trim();
   const decision = String(request.data.decision || '').trim();
-  if (!/^[A-Za-z0-9]{20,64}$/.test(invitationId) || !['accept', 'decline'].includes(decision)) {
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(invitationId) || !['accept', 'decline'].includes(decision)) {
     throw new HttpsError('invalid-argument', 'Invalid invitation response.');
   }
 
@@ -317,9 +317,11 @@ exports.respondAgencyInvitation = onCall({ region: 'asia-south1' }, async (reque
 
   await db.runTransaction(async (tx) => {
     const invitationSnap = await tx.get(invitationRef);
-    const targetRoleSnap = await tx.get(targetRoleRef);
     if (!invitationSnap.exists) throw new HttpsError('not-found', 'Invitation was not found.');
     const invitation = invitationSnap.data();
+    const targetRoleSnap = await tx.get(targetRoleRef);
+    const agencyRoleRef = db.collection('platformRoles').doc(invitation.agencyUid);
+    const agencyRoleSnap = await tx.get(agencyRoleRef);
     if (invitation.targetUid !== targetUid) {
       throw new HttpsError('permission-denied', 'This invitation belongs to another user.');
     }
@@ -339,6 +341,10 @@ exports.respondAgencyInvitation = onCall({ region: 'asia-south1' }, async (reque
         createdAt: FieldValue.serverTimestamp()
       });
       return;
+    }
+
+    if (agencyRoleSnap.data()?.role !== 'Agency') {
+      throw new HttpsError('failed-precondition', 'This Agency is no longer active.');
     }
 
     const existingRole = targetRoleSnap.data() || {};
