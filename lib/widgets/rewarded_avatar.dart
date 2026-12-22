@@ -1,0 +1,53 @@
+import 'dart:convert';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
+
+class RewardedAvatar extends StatelessWidget {
+  const RewardedAvatar({super.key, required this.uid, this.radius = 28, this.fallbackName});
+  final String uid;
+  final double radius;
+  final String? fallbackName;
+
+  @override
+  Widget build(BuildContext context) {
+    if (uid.isEmpty) return CircleAvatar(radius: radius, child: const Icon(Icons.person));
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: FirebaseFirestore.instance.collection('users').doc(uid).snapshots(),
+      builder: (context, snapshot) {
+        final data = snapshot.data?.data() ?? {};
+        final frameId = (data['activeFrameId'] ?? '').toString();
+        final encoded = data['imageBase64'];
+        ImageProvider? image;
+        if (encoded is String && encoded.isNotEmpty) {
+          try { image = MemoryImage(base64Decode(encoded)); } catch (_) {}
+        }
+        final fallback = (fallbackName ?? data['name'] ?? 'Chippi User').toString();
+        final hue = frameId.isEmpty ? 0 : frameId.hashCode.abs() % 360;
+        final ring = frameId.isEmpty
+            ? Border.all(color: Colors.white24, width: 1.5)
+            : Border.all(color: HSLColor.fromAHSL(1, hue.toDouble(), 0.78, 0.66).toColor(), width: 3.5);
+        return Container(
+          width: radius * 2 + 8,
+          height: radius * 2 + 8,
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: ring,
+            boxShadow: frameId.isEmpty ? const [] : [
+              BoxShadow(color: HSLColor.fromAHSL(0.55, hue.toDouble(), 0.85, 0.62).toColor(), blurRadius: 12, spreadRadius: 1),
+            ],
+          ),
+          child: CircleAvatar(
+            radius: radius,
+            backgroundColor: const Color(0xFF4A2674),
+            backgroundImage: image,
+            child: image == null ? Text(
+              fallback.isEmpty ? '?' : fallback.characters.first.toUpperCase(),
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: radius * 0.8, color: Colors.white),
+            ) : null,
+          ),
+        );
+      },
+    );
+  }
+}
