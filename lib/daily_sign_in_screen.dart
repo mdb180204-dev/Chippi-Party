@@ -36,8 +36,8 @@ class _DailySignInScreenState extends State<DailySignInScreen> {
   }
 
   void _updateCountdown() {
-    final riyadh = DateTime.now().toUtc().add(const Duration(hours: 3));
-    final next = DateTime.utc(riyadh.year, riyadh.month, riyadh.day + 1, 0)
+    final now = DateTime.now().toUtc().add(const Duration(hours: 3));
+    final next = DateTime.utc(now.year, now.month, now.day + 1)
         .subtract(const Duration(hours: 3));
     if (mounted) setState(() => _remaining = next.difference(DateTime.now().toUtc()));
   }
@@ -57,8 +57,9 @@ class _DailySignInScreenState extends State<DailySignInScreen> {
           .httpsCallable('claimDailySignIn').call();
       if (!mounted) return;
       final data = Map<String, dynamic>.from(result.data as Map);
+      final rewardName = (data['rewardName'] ?? 'special reward').toString();
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Day ${data['day']} reward claimed: ${data['reward']} CC')),
+        SnackBar(content: Text('Reward claimed: $rewardName. Check your Backpack.')),
       );
     } on FirebaseFunctionsException catch (e) {
       if (mounted) {
@@ -87,10 +88,7 @@ class _DailySignInScreenState extends State<DailySignInScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: _bg,
-      appBar: AppBar(
-        backgroundColor: _panel,
-        title: const Text('Daily Sign-in'),
-      ),
+      appBar: AppBar(backgroundColor: _panel, title: const Text('Daily Sign-in')),
       body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
         stream: _config.snapshots(),
         builder: (context, configSnap) {
@@ -103,25 +101,27 @@ class _DailySignInScreenState extends State<DailySignInScreen> {
           final config = configSnap.data!.data() ?? {};
           final rawRewards = config['rewards'];
           final rewards = rawRewards is List
-              ? rawRewards.map((v) => (v as num).toInt()).toList()
-              : <int>[];
+              ? rawRewards.whereType<Map>().map((v) => Map<String, dynamic>.from(v)).toList()
+              : <Map<String, dynamic>>[];
+          final configured = rewards.length == 7 && rewards.every((r) =>
+              const ['frame', 'entry', 'gift', 'special'].contains(r['type']) &&
+              (r['id'] is String) && (r['id'] as String).isNotEmpty &&
+              (r['name'] is String) && (r['name'] as String).isNotEmpty);
           return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
             stream: _state.snapshots(),
             builder: (context, stateSnap) {
               final state = stateSnap.data?.data() ?? {};
-              final claimed = (state['claimedDays'] is List)
-                  ? (state['claimedDays'] as List).map((v) => (v as num).toInt()).toSet()
-                  : <int>{};
-              final streak = (state['streak'] as num?)?.toInt() ?? 0;
               final lastDate = (state['lastClaimDate'] ?? '').toString();
               final today = DateTime.now().toUtc().add(const Duration(hours: 3));
-              final todayKey = '${today.year.toString().padLeft(4, '0')}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
-              final yesterday = today.subtract(const Duration(days: 1));
-              final yesterdayKey = '${yesterday.year.toString().padLeft(4, '0')}-${yesterday.month.toString().padLeft(2, '0')}-${yesterday.day.toString().padLeft(2, '0')}';
-              final canContinue = lastDate == yesterdayKey;
-              final nextDay = lastDate == todayKey ? 0 : (canContinue ? (streak % 7) + 1 : 1);
-              final configured = rewards.length == 7;
+              String key(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+              final todayKey = key(today);
               final alreadyClaimed = lastDate == todayKey;
+              final streak = (state['streak'] as num?)?.toInt() ?? 0;
+              final yesterdayKey = key(today.subtract(const Duration(days: 1)));
+              final nextDay = alreadyClaimed ? 0 : (lastDate == yesterdayKey ? (streak % 7) + 1 : 1);
+              final claimedDays = (state['claimedDays'] is List)
+                  ? (state['claimedDays'] as List).whereType<num>().map((v) => v.toInt()).toSet()
+                  : <int>{};
               return ListView(
                 padding: const EdgeInsets.all(18),
                 children: [
@@ -130,25 +130,20 @@ class _DailySignInScreenState extends State<DailySignInScreen> {
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(
                         colors: [Color(0xFFFFA33D), Color(0xFFE66A31), Color(0xFFB83D65)],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
+                        begin: Alignment.topLeft, end: Alignment.bottomRight),
                       borderRadius: BorderRadius.circular(22),
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('Daily Sign-in', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.white)),
-                        const SizedBox(height: 6),
-                        const Text('Get a chance to win a prize', style: TextStyle(color: Colors.white)),
-                        const SizedBox(height: 14),
-                        Row(children: [
-                          const Icon(Icons.timer_outlined, color: Colors.white),
-                          const SizedBox(width: 8),
-                          Text('Refreshes in  $_countdown', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                        ]),
-                      ],
-                    ),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const Text('Daily Sign-in', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.white)),
+                      const SizedBox(height: 6),
+                      const Text('Get a chance to win a prize', style: TextStyle(color: Colors.white)),
+                      const SizedBox(height: 14),
+                      Row(children: [
+                        const Icon(Icons.timer_outlined, color: Colors.white),
+                        const SizedBox(width: 8),
+                        Text('Refreshes in  $_countdown', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                      ]),
+                    ]),
                   ),
                   const SizedBox(height: 20),
                   const Text('Your 7-day rewards', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
@@ -158,55 +153,53 @@ class _DailySignInScreenState extends State<DailySignInScreen> {
                     physics: const NeverScrollableScrollPhysics(),
                     itemCount: 7,
                     gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 3, crossAxisSpacing: 10, mainAxisSpacing: 10, childAspectRatio: 1.05,
-                    ),
+                      crossAxisCount: 3, crossAxisSpacing: 10, mainAxisSpacing: 10, childAspectRatio: 1.05),
                     itemBuilder: (context, index) {
                       final day = index + 1;
-                      final isClaimed = claimed.contains(day);
-                      final isToday = nextDay == day && !alreadyClaimed;
                       final reward = configured ? rewards[index] : null;
+                      final isClaimed = claimedDays.contains(day) && (day != nextDay || alreadyClaimed);
+                      final isToday = nextDay == day && !alreadyClaimed;
+                      final type = (reward?['type'] ?? '').toString();
+                      final icon = type == 'frame' ? Icons.account_circle_outlined
+                          : type == 'entry' ? Icons.auto_awesome
+                          : type == 'gift' ? Icons.card_giftcard : Icons.redeem;
                       return Container(
                         decoration: BoxDecoration(
                           color: isToday ? const Color(0xFF59306F) : _panel,
                           borderRadius: BorderRadius.circular(16),
                           border: Border.all(color: isToday ? _orange : Colors.white12, width: isToday ? 2 : 1),
                         ),
-                        child: Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        child: Stack(alignment: Alignment.center, children: [
+                          Padding(
+                            padding: const EdgeInsets.all(7),
+                            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                               Text('Day $day', style: const TextStyle(fontWeight: FontWeight.bold)),
-                              const SizedBox(height: 8),
-                              const Icon(Icons.card_giftcard, color: _orange, size: 27),
-                              const SizedBox(height: 6),
-                              Text(reward == null ? '— CC' : '$reward CC',
-                                  style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
+                              const SizedBox(height: 7),
+                              Icon(icon, color: _orange, size: 27),
+                              const SizedBox(height: 5),
+                              Text(reward?['name']?.toString() ?? '—',
+                                textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 12)),
                             ]),
-                            if (isClaimed)
-                              const Positioned(right: 7, top: 7, child: Icon(Icons.check_circle, color: Color(0xFF35D07F), size: 21)),
-                          ],
-                        ),
+                          ),
+                          if (isClaimed)
+                            const Positioned(right: 7, top: 7, child: Icon(Icons.check_circle, color: Color(0xFF35D07F), size: 21)),
+                        ]),
                       );
                     },
                   ),
                   const SizedBox(height: 22),
-                  SizedBox(
-                    height: 52,
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: _orange,
-                        foregroundColor: const Color(0xFF32144F),
-                      ),
-                      onPressed: (!configured || alreadyClaimed || _claiming || stateSnap.connectionState == ConnectionState.waiting) ? null : _claim,
-                      child: Text(_claiming ? 'Please wait...' : alreadyClaimed ? 'Come back tomorrow' : 'Claim Reward',
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                    ),
-                  ),
+                  SizedBox(height: 52, child: FilledButton(
+                    style: FilledButton.styleFrom(backgroundColor: _orange, foregroundColor: const Color(0xFF32144F)),
+                    onPressed: (!configured || alreadyClaimed || _claiming || stateSnap.connectionState == ConnectionState.waiting) ? null : _claim,
+                    child: Text(_claiming ? 'Please wait...' : alreadyClaimed ? 'Come back tomorrow' : 'Claim Reward',
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                  )),
                   if (!configured)
                     const Padding(
                       padding: EdgeInsets.only(top: 10),
-                      child: Text('Rewards are being configured. Please check back soon.',
-                          textAlign: TextAlign.center, style: TextStyle(color: Colors.white60)),
+                      child: Text('Special rewards are being configured. Please check back soon.',
+                        textAlign: TextAlign.center, style: TextStyle(color: Colors.white60)),
                     ),
                 ],
               );
