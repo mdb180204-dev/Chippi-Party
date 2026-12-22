@@ -297,6 +297,25 @@ class HomeScreen extends StatelessWidget {
               ],
             ),
           ),
+          const SizedBox(height: 18),
+          const Text('Room Categories',
+              style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 10),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _roomCategoryChip(context, 'Boss Room', Icons.workspace_premium,
+                    const Color(0xFFFFC45C)),
+                const SizedBox(width: 10),
+                _roomCategoryChip(context, 'Chippi Room', Icons.mic,
+                    const Color(0xFFFF4FA3)),
+                const SizedBox(width: 10),
+                _roomCategoryChip(context, 'Birthday Room', Icons.cake,
+                    const Color(0xFFB58CFF)),
+              ],
+            ),
+          ),
           const SizedBox(height: 22),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -432,6 +451,23 @@ class HomeScreen extends StatelessWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _roomCategoryChip(BuildContext context, String category,
+      IconData icon, Color accent) {
+    return ActionChip(
+      avatar: Icon(icon, color: accent, size: 19),
+      label: Text(category),
+      backgroundColor: _panel,
+      side: BorderSide(color: accent.withValues(alpha: 0.65)),
+      labelStyle: const TextStyle(fontWeight: FontWeight.w600),
+      onPressed: () => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => AudioRoomScreen(initialCategory: category),
+        ),
       ),
     );
   }
