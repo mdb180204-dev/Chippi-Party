@@ -122,6 +122,7 @@ class AudioRoomService {
       'uid': uid,
       'name': name,
       'effectId': effectId,
+      'photoBase64': (data['imageBase64'] ?? '').toString(),
       'createdAt': FieldValue.serverTimestamp(),
     });
   }
