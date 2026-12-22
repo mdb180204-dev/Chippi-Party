@@ -10,6 +10,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'agora_config.dart';
 import 'services/audio_room_service.dart';
 import 'widgets/colorful_public_id.dart';
+import 'widgets/rewarded_avatar.dart';
 import 'services/agora_token_service.dart';
 
 class AudioRoomScreen extends StatefulWidget {
@@ -554,7 +555,10 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
                   child: Padding(padding: const EdgeInsets.all(8), child: Column(
                     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                     children: [
-                      Icon(locked ? Icons.lock : muted ? Icons.mic_off : occupied ? Icons.mic : Icons.mic_none, color: muted ? Colors.redAccent : Colors.white, size: 26),
+                      if (occupied)
+                        RewardedAvatar(uid: uid, radius: 24, fallbackName: name)
+                      else
+                        Icon(locked ? Icons.lock : Icons.mic_none, color: Colors.white, size: 26),
                       Text(locked ? 'Locked' : occupied ? name : 'Seat ' + number.toString(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                       if (mine) Wrap(alignment: WrapAlignment.center, children: [
                         IconButton(
