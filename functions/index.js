@@ -240,3 +240,175 @@ exports.requestDiamondExchange = onCall({ region: 'asia-south1' }, async (reques
   });
   return { success: true, requestId: requestRef.id, status: 'pending' };
 });
+
+// Agency Owner invites a user by public ID. The invited user must accept
+// before their platform role is changed to Host.
+exports.createAgencyInvitation = onCall({ region: 'asia-south1' }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
+  const agencyUid = request.auth.uid;
+  const targetPublicId = String(request.data.targetPublicId || '').trim();
+  if (!/^[A-Za-z0-9_-]{1,32}$/.test(targetPublicId)) {
+    throw new HttpsError('invalid-argument', 'Enter a valid User ID.');
+  }
+
+  const agencyRoleRef = db.collection('platformRoles').doc(agencyUid);
+  const agencyRoleSnap = await agencyRoleRef.get();
+  const agencyRole = agencyRoleSnap.data() || {};
+  if (agencyRole.role !== 'Agency') {
+    throw new HttpsError('permission-denied', 'Only an Agency Owner can invite Hosts.');
+  }
+
+  const targetIdSnap = await db.collection('userIds').doc(targetPublicId).get();
+  if (!targetIdSnap.exists || typeof targetIdSnap.data().uid !== 'string') {
+    throw new HttpsError('not-found', 'User ID was not found.');
+  }
+  const targetUid = targetIdSnap.data().uid;
+  if (targetUid === agencyUid) {
+    throw new HttpsError('failed-precondition', 'You cannot invite your own account.');
+  }
+
+  const targetRoleRef = db.collection('platformRoles').doc(targetUid);
+  const invitationQuery = db.collection('agencyInvitations')
+    .where('agencyUid', '==', agencyUid)
+    .where('targetUid', '==', targetUid)
+    .where('status', '==', 'pending')
+    .limit(1);
+  const invitationRef = db.collection('agencyInvitations').doc();
+  const auditRef = db.collection('adminAuditLogs').doc();
+
+  await db.runTransaction(async (tx) => {
+    const targetRoleSnap = await tx.get(targetRoleRef);
+    const pendingSnap = await tx.get(invitationQuery);
+    const targetRole = targetRoleSnap.data() || {};
+    if (targetRole.role && targetRole.role !== 'User') {
+      throw new HttpsError('failed-precondition', 'This account already has a platform role.');
+    }
+    if (pendingSnap.docs.length) {
+      throw new HttpsError('already-exists', 'An invitation is already pending for this user.');
+    }
+    tx.create(invitationRef, {
+      agencyUid,
+      agencyName: String(agencyRole.agencyName || agencyRole.name || 'Chippi Party Agency'),
+      targetUid,
+      targetPublicId,
+      status: 'pending',
+      createdAt: FieldValue.serverTimestamp()
+    });
+    tx.create(auditRef, {
+      action: 'AGENCY_HOST_INVITED',
+      actorUid: agencyUid,
+      targetUid,
+      targetPublicId,
+      createdAt: FieldValue.serverTimestamp()
+    });
+  });
+
+  return { success: true, invitationId: invitationRef.id, status: 'pending' };
+});
+
+// Only the invited account can accept or decline its own invitation.
+exports.respondAgencyInvitation = onCall({ region: 'asia-south1' }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
+  const targetUid = request.auth.uid;
+  const invitationId = String(request.data.invitationId || '').trim();
+  const decision = String(request.data.decision || '').trim();
+  if (!/^[A-Za-z0-9]{20,64}$/.test(invitationId) || !['accept', 'decline'].includes(decision)) {
+    throw new HttpsError('invalid-argument', 'Invalid invitation response.');
+  }
+
+  const invitationRef = db.collection('agencyInvitations').doc(invitationId);
+  const targetRoleRef = db.collection('platformRoles').doc(targetUid);
+  const auditRef = db.collection('adminAuditLogs').doc();
+
+  await db.runTransaction(async (tx) => {
+    const invitationSnap = await tx.get(invitationRef);
+    const targetRoleSnap = await tx.get(targetRoleRef);
+    if (!invitationSnap.exists) throw new HttpsError('not-found', 'Invitation was not found.');
+    const invitation = invitationSnap.data();
+    if (invitation.targetUid !== targetUid) {
+      throw new HttpsError('permission-denied', 'This invitation belongs to another user.');
+    }
+    if (invitation.status !== 'pending') {
+      throw new HttpsError('failed-precondition', 'This invitation is no longer pending.');
+    }
+
+    if (decision === 'decline') {
+      tx.update(invitationRef, {
+        status: 'declined',
+        respondedAt: FieldValue.serverTimestamp()
+      });
+      tx.create(auditRef, {
+        action: 'AGENCY_HOST_INVITATION_DECLINED',
+        actorUid: targetUid,
+        agencyUid: invitation.agencyUid,
+        createdAt: FieldValue.serverTimestamp()
+      });
+      return;
+    }
+
+    const existingRole = targetRoleSnap.data() || {};
+    if (existingRole.role && existingRole.role !== 'User') {
+      throw new HttpsError('failed-precondition', 'Your account already has a platform role.');
+    }
+
+    const agencyHostRef = db.collection('agencyHosts')
+      .doc(invitation.agencyUid).collection('hosts').doc(targetUid);
+    tx.set(targetRoleRef, {
+      uid: targetUid,
+      role: 'Host',
+      agencyUid: invitation.agencyUid,
+      assignedBy: invitation.agencyUid,
+      assignedAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+    tx.create(agencyHostRef, {
+      uid: targetUid,
+      publicId: invitation.targetPublicId,
+      agencyUid: invitation.agencyUid,
+      joinedAt: FieldValue.serverTimestamp(),
+      status: 'active'
+    });
+    tx.update(invitationRef, {
+      status: 'accepted',
+      respondedAt: FieldValue.serverTimestamp()
+    });
+    tx.create(auditRef, {
+      action: 'AGENCY_HOST_INVITATION_ACCEPTED',
+      actorUid: targetUid,
+      agencyUid: invitation.agencyUid,
+      createdAt: FieldValue.serverTimestamp()
+    });
+  });
+
+  return { success: true, status: decision === 'accept' ? 'accepted' : 'declined' };
+});
+
+// Agency dashboard data is returned only to the Agency Owner who owns it.
+exports.getAgencyDashboard = onCall({ region: 'asia-south1' }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
+  const agencyUid = request.auth.uid;
+  const roleSnap = await db.collection('platformRoles').doc(agencyUid).get();
+  if (roleSnap.data()?.role !== 'Agency') {
+    throw new HttpsError('permission-denied', 'Agency Owner permission required.');
+  }
+
+  const [hostsSnap, invitationsSnap] = await Promise.all([
+    db.collection('agencyHosts').doc(agencyUid).collection('hosts')
+      .where('status', '==', 'active').limit(200).get(),
+    db.collection('agencyInvitations').where('agencyUid', '==', agencyUid)
+      .where('status', '==', 'pending').limit(100).get()
+  ]);
+
+  return {
+    hosts: hostsSnap.docs.map(doc => ({
+      uid: doc.id,
+      publicId: String(doc.data().publicId || ''),
+      joinedAt: doc.data().joinedAt?.toMillis?.() || null
+    })),
+    pendingInvitations: invitationsSnap.docs.map(doc => ({
+      invitationId: doc.id,
+      targetPublicId: String(doc.data().targetPublicId || ''),
+      createdAt: doc.data().createdAt?.toMillis?.() || null
+    }))
+  };
+});
+
