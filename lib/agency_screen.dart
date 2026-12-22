@@ -44,6 +44,11 @@ class _AgencyScreenState extends State<AgencyScreen> {
         _message = null;
       });
     } on FirebaseFunctionsException catch (e) {
+      if (e.code == 'permission-denied') {
+        await _loadMyInvitations();
+        if (mounted) setState(() => _message = null);
+        return;
+      }
       if (!mounted) return;
       setState(() => _message = e.message ?? 'Agency dashboard is unavailable.');
     } catch (_) {
