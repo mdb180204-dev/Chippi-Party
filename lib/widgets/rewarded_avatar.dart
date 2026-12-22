@@ -27,33 +27,42 @@ class RewardedAvatar extends StatelessWidget {
         final ring = frameId.isEmpty
             ? Border.all(color: Colors.white24, width: 1.5)
             : Border.all(color: HSLColor.fromAHSL(1, hue.toDouble(), 0.78, 0.66).toColor(), width: 3.5);
-        return AnimatedContainer(
-          duration: const Duration(milliseconds: 650),
-          curve: Curves.easeInOut,
-          width: radius * 2 + 8,
-          height: radius * 2 + 8,
-          padding: const EdgeInsets.all(3),
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: ring,
-            boxShadow: [
-              if (frameId.isNotEmpty) BoxShadow(color: HSLColor.fromAHSL(0.55, hue.toDouble(), 0.85, 0.62).toColor(), blurRadius: 12, spreadRadius: 1),
-              if (entryEffectId.isNotEmpty) const BoxShadow(color: Color(0xFFFFC857), blurRadius: 16, spreadRadius: 2),
-            ],
-          ),
-          child: Stack(alignment: Alignment.center, children: [
-            CircleAvatar(
-              radius: radius,
-              backgroundColor: const Color(0xFF4A2674),
-              backgroundImage: image,
-              child: image == null ? Text(
-                fallback.isEmpty ? '?' : fallback.characters.first.toUpperCase(),
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: radius * 0.8, color: Colors.white),
-              ) : null,
+        return TweenAnimationBuilder<double>(
+          key: ValueKey('${uid}_${entryEffectId}'),
+          tween: Tween<double>(begin: entryEffectId.isEmpty ? 1 : 0.55, end: 1),
+          duration: const Duration(milliseconds: 850),
+          curve: Curves.elasticOut,
+          builder: (context, scale, child) => Transform.scale(
+            scale: scale,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 650),
+              curve: Curves.easeInOut,
+              width: radius * 2 + 8,
+              height: radius * 2 + 8,
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: ring,
+                boxShadow: [
+                  if (frameId.isNotEmpty) BoxShadow(color: HSLColor.fromAHSL(0.55, hue.toDouble(), 0.85, 0.62).toColor(), blurRadius: 12, spreadRadius: 1),
+                  if (entryEffectId.isNotEmpty) const BoxShadow(color: Color(0xFFFFC857), blurRadius: 16, spreadRadius: 2),
+                ],
+              ),
+              child: Stack(alignment: Alignment.center, children: [
+                CircleAvatar(
+                  radius: radius,
+                  backgroundColor: const Color(0xFF4A2674),
+                  backgroundImage: image,
+                  child: image == null ? Text(
+                    fallback.isEmpty ? '?' : fallback.characters.first.toUpperCase(),
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: radius * 0.8, color: Colors.white),
+                  ) : null,
+                ),
+                if (entryEffectId.isNotEmpty)
+                  Positioned(right: 0, top: 0, child: Icon(Icons.auto_awesome, size: radius * 0.42, color: const Color(0xFFFFD166))),
+              ]),
             ),
-            if (entryEffectId.isNotEmpty)
-              Positioned(right: 0, top: 0, child: Icon(Icons.auto_awesome, size: radius * 0.42, color: const Color(0xFFFFD166))),
-          ]),
+          ),
         );
       },
     );
