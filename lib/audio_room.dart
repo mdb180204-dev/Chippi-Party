@@ -324,7 +324,11 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
       );
       if (!mounted) return;
       setState(() { _joined = true; _connecting = false; _connectionMessage = 'Connected to audio room'; });
-      await _service.announceRoomEntry(widget.roomId);
+      try {
+        await _service.announceRoomEntry(widget.roomId);
+      } catch (_) {
+        // Cosmetics must never turn a successful Agora join into a room connection failure.
+      }
     } catch (error) {
       if (mounted) setState(() { _connecting = false; _connectionMessage = 'Connection failed: ' + error.toString(); });
     }
