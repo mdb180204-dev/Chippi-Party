@@ -222,7 +222,7 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
                         style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
                       subtitle: Text(
-                        '${room.hostName} • ${room.seatCount} seats',
+                        '${room.hostName} • Room ID: ${room.publicRoomId} • ${room.seatCount} seats',
                       ),
                       trailing: const Icon(
                         Icons.arrow_forward_ios,
