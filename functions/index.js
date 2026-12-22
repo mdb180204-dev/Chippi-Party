@@ -35,13 +35,15 @@ exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, asy
     if (!Number.isSafeInteger(senderBalance) || senderBalance < price) {
       throw new HttpsError('failed-precondition', 'Not enough CC balance.');
     }
-    const cashback = Math.floor(price * 0.20);
+    // Recipient gets Diamonds 1:1; the separate 20% reward is Crystals.
+    const crystals = Math.floor(price * 0.20);
     const diamonds = price;
 
     if (senderUid === receiverUid) {
       tx.set(senderRef, {
-        ccBalance: senderBalance - price + cashback,
+        ccBalance: senderBalance - price,
         diamondBalance: Number(sender.diamondBalance || 0) + diamonds,
+        crystalBalance: Number(sender.crystalBalance || 0) + crystals,
         updatedAt: FieldValue.serverTimestamp()
       }, { merge: true });
     } else {
@@ -50,8 +52,8 @@ exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, asy
         updatedAt: FieldValue.serverTimestamp()
       }, { merge: true });
       tx.set(receiverRef, {
-        ccBalance: Number(receiver.ccBalance || 0) + cashback,
         diamondBalance: Number(receiver.diamondBalance || 0) + diamonds,
+        crystalBalance: Number(receiver.crystalBalance || 0) + crystals,
         updatedAt: FieldValue.serverTimestamp()
       }, { merge: true });
     }
@@ -59,30 +61,21 @@ exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, asy
     const ledgerRef = db.collection('walletTransactions').doc();
     tx.set(txRef, {
       senderUid, receiverUid, receiverPublicId, giftName, price,
-      cashback, diamonds, hostShare: Math.floor(price * 0.60),
-      appShare: price - Math.floor(price * 0.60),
-      createdAt
+      crystals, diamonds, createdAt
     });
     tx.set(ledgerRef, {
       type: 'gift_sent', uid: senderUid, counterpartyUid: receiverUid,
       amountCC: -price, referenceId: txRef.id, createdAt
     });
-    if (senderUid !== receiverUid) {
-      tx.set(db.collection('walletTransactions').doc(), {
-        type: 'gift_received', uid: receiverUid, counterpartyUid: senderUid,
-        amountCC: cashback, amountDiamonds: diamonds,
-        referenceId: txRef.id, createdAt
-      });
-    } else {
-      tx.set(db.collection('walletTransactions').doc(), {
-        type: 'gift_self_received', uid: senderUid, counterpartyUid: senderUid,
-        amountCC: cashback, amountDiamonds: diamonds,
-        referenceId: txRef.id, createdAt
-      });
-    }
+    tx.set(db.collection('walletTransactions').doc(), {
+      type: senderUid === receiverUid ? 'gift_self_received' : 'gift_received',
+      uid: receiverUid, counterpartyUid: senderUid,
+      amountDiamonds: diamonds, amountCrystals: crystals,
+      referenceId: txRef.id, createdAt
+    });
   });
 
-  return { success: true, giftTransactionId: txRef.id, price, cashback: Math.floor(price * 0.20), diamonds: price };
+  return { success: true, giftTransactionId: txRef.id, price, crystals, diamonds };
 });
 
 
