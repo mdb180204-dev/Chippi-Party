@@ -221,8 +221,37 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
                         room.title,
                         style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
-                      subtitle: Text(
-                        '${room.hostName} • Room ID: ${room.publicRoomId} • ${room.seatCount} seats',
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('${room.hostName} • ${room.seatCount} seats'),
+                          const SizedBox(height: 3),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Text('Room ID: '),
+                              Flexible(child: ColorfulPublicId(
+                                value: room.publicRoomId,
+                                fontSize: 12,
+                              )),
+                              IconButton(
+                                visualDensity: VisualDensity.compact,
+                                constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                                padding: EdgeInsets.zero,
+                                tooltip: 'Copy Room ID',
+                                icon: const Icon(Icons.copy, size: 14, color: Colors.pinkAccent),
+                                onPressed: () async {
+                                  await Clipboard.setData(ClipboardData(text: room.publicRoomId));
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(content: Text('Room ID copied')),
+                                    );
+                                  }
+                                },
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
                       trailing: const Icon(
                         Icons.arrow_forward_ios,
