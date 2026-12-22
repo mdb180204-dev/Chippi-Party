@@ -264,6 +264,8 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   String _entryDisplayName = '';
   String _entryEffectId = '';
   Timer? _entryEffectTimer;
+  final List<Map<String, dynamic>> _entryEffectQueue = [];
+  bool _entryEffectPlaying = false;
   int _myUid = 0;
   String get _myId => FirebaseAuth.instance.currentUser?.uid ?? '';
 
@@ -345,21 +347,37 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
       final data = change.doc.data();
       final createdAt = data['createdAt'];
       if (createdAt is! Timestamp ||
-          DateTime.now().difference(createdAt.toDate()).inSeconds.abs() > 12) continue;
+          DateTime.now().difference(createdAt.toDate()).inSeconds.abs() > 45) continue;
       final uid = (data['uid'] ?? '').toString();
-      if (uid.isEmpty) continue;
-      if (mounted) {
-        setState(() {
-          _entryDisplayName = (data['name'] ?? 'Chippi Party User').toString();
-          _entryEffectId = (data['effectId'] ?? '').toString();
-          _entryPhotoBase64 = (data['photoBase64'] ?? '').toString();
-          _showRoomEntryEffect = _entryEffectId.isNotEmpty;
-        });
-        _entryEffectTimer?.cancel();
-        _entryEffectTimer = Timer(const Duration(milliseconds: 2800), () {
-          if (mounted) setState(() => _showRoomEntryEffect = false);
-        });
-      }
+      final effectId = (data['effectId'] ?? '').toString();
+      if (uid.isEmpty || effectId.isEmpty) continue;
+      _entryEffectQueue.add({
+        'uid': uid,
+        'name': (data['name'] ?? 'Chippi Party User').toString(),
+        'effectId': effectId,
+        'photoBase64': (data['photoBase64'] ?? '').toString(),
+      });
+    }
+    _playNextRoomEntryEffect();
+  }
+
+  void _playNextRoomEntryEffect() {
+    if (!mounted || _entryEffectPlaying || _entryEffectQueue.isEmpty) return;
+    final event = _entryEffectQueue.removeAt(0);
+    _entryEffectPlaying = true;
+    setState(() {
+      _entryDisplayName = event['name'] as String;
+      _entryEffectId = event['effectId'] as String;
+      _entryPhotoBase64 = event['photoBase64'] as String;
+      _showRoomEntryEffect = true;
+    });
+    _entryEffectTimer?.cancel();
+    _entryEffectTimer = Timer(const Duration(milliseconds: 2800), () {
+      if (!mounted) return;
+      setState(() => _showRoomEntryEffect = false);
+      _entryEffectPlaying = false;
+      _playNextRoomEntryEffect();
+    });
     }
   }
 
