@@ -11,7 +11,8 @@ import 'widgets/colorful_public_id.dart';
 import 'services/agora_token_service.dart';
 
 class AudioRoomScreen extends StatefulWidget {
-  const AudioRoomScreen({super.key});
+  final String initialCategory;
+  const AudioRoomScreen({super.key, this.initialCategory = 'Chippi Room'});
 
   static const List<int> seatOptions = [3, 5, 10, 16, 20, 30];
 
@@ -23,8 +24,16 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
   final AudioRoomService _roomService = AudioRoomService();
   final TextEditingController _titleController = TextEditingController();
   int _selectedSeatCount = 16;
-  String _selectedCategory = 'Chippi Room';
+  late String _selectedCategory;
   bool _creatingRoom = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedCategory = const ['Boss Room', 'Chippi Room', 'Birthday Room'].contains(widget.initialCategory)
+        ? widget.initialCategory
+        : 'Chippi Room';
+  }
 
   @override
   void dispose() {
