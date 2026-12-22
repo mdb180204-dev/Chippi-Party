@@ -98,6 +98,81 @@ exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, asy
 });
 
 
+
+// Daily Sign-in rewards are non-currency inventory items only.
+// Owner-managed config: appConfig/dailySignIn.rewards = seven objects:
+// {id, type: frame|entry|gift|special, name, description?, assetId?, durationDays?}
+exports.claimDailySignIn = onCall({ region: 'asia-south1', enforceAppCheck: false }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
+  const uid = request.auth.uid;
+  const configRef = db.collection('appConfig').doc('dailySignIn');
+  const stateRef = db.collection('users').doc(uid).collection('dailySignIn').doc('state');
+  const now = new Date();
+  const today = riyadhDateKey(now);
+  const yesterday = riyadhDateKey(new Date(now.getTime() - 24 * 60 * 60 * 1000));
+  let claimedReward;
+  let claimedDay;
+  await db.runTransaction(async (tx) => {
+    const configSnap = await tx.get(configRef);
+    const stateSnap = await tx.get(stateRef);
+    if (!configSnap.exists) throw new HttpsError('failed-precondition', 'Daily rewards are not configured yet.');
+    const rewards = configSnap.data().rewards;
+    if (!Array.isArray(rewards) || rewards.length !== 7) {
+      throw new HttpsError('failed-precondition', 'The Owner must configure all seven daily rewards.');
+    }
+    for (const reward of rewards) {
+      if (!reward || typeof reward.id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(reward.id) ||
+          !['frame', 'entry', 'gift', 'special'].includes(reward.type) ||
+          typeof reward.name !== 'string' || !reward.name.trim() || reward.name.length > 60) {
+        throw new HttpsError('failed-precondition', 'Daily rewards contain an invalid item.');
+      }
+    }
+    const previous = stateSnap.exists ? stateSnap.data() : {};
+    if (previous.lastClaimDate === today) {
+      throw new HttpsError('already-exists', 'You have already claimed today’s reward.');
+    }
+    const streak = previous.lastClaimDate === yesterday ? Number(previous.streak || 0) : 0;
+    claimedDay = (streak % 7) + 1;
+    claimedReward = rewards[claimedDay - 1];
+    const itemRef = db.collection('userInventory').doc(uid).collection('items')
+      .doc('daily_' + today + '_' + claimedReward.id);
+    const itemSnap = await tx.get(itemRef);
+    if (itemSnap.exists) throw new HttpsError('already-exists', 'This daily reward has already been granted.');
+    const priorDays = Array.isArray(previous.claimedDays) ? previous.claimedDays.filter((v) => Number.isInteger(v) && v >= 1 && v <= 7) : [];
+    const claimedDays = [...new Set([...priorDays, claimedDay])];
+    tx.set(itemRef, {
+      itemId: claimedReward.id,
+      type: claimedReward.type,
+      name: claimedReward.name.trim(),
+      description: String(claimedReward.description || 'Daily Sign-in reward').slice(0, 240),
+      assetId: typeof claimedReward.assetId === 'string' ? claimedReward.assetId : null,
+      durationDays: Number.isInteger(claimedReward.durationDays) && claimedReward.durationDays > 0 ? claimedReward.durationDays : null,
+      quantity: 1,
+      source: 'daily_sign_in',
+      claimedDay,
+      claimDate: today,
+      acquiredAt: FieldValue.serverTimestamp()
+    });
+    tx.set(stateRef, {
+      claimedDays,
+      streak: streak + 1,
+      lastClaimDate: today,
+      updatedAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+    tx.set(db.collection('adminAuditLogs').doc(), {
+      action: 'daily_sign_in_reward_granted',
+      actorUid: uid,
+      targetUid: uid,
+      rewardId: claimedReward.id,
+      rewardType: claimedReward.type,
+      day: claimedDay,
+      date: today,
+      createdAt: FieldValue.serverTimestamp()
+    });
+  });
+  return { success: true, day: claimedDay, rewardId: claimedReward.id, rewardType: claimedReward.type, rewardName: claimedReward.name };
+});
+
 exports.followUser = onCall({ region: 'asia-south1' }, async (request) => {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
   const followerUid = request.auth.uid;
