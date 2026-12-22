@@ -106,6 +106,26 @@ class AudioRoomService {
   Future<bool> canKick(String roomId) async =>
       await isRoomOwner(roomId) || await isRoomAdmin(roomId);
 
+
+  Stream<QuerySnapshot<Map<String, dynamic>>> watchRoomEntryEffects(String roomId) =>
+      room(roomId).collection('entryEffects')
+          .orderBy('createdAt', descending: true).limit(20).snapshots();
+
+  Future<void> announceRoomEntry(String roomId) async {
+    final uid = _uid;
+    final profile = await _firestore.collection('users').doc(uid).get();
+    final data = profile.data() ?? {};
+    final effectId = (data['activeEntryEffectId'] ?? '').toString();
+    if (effectId.isEmpty) return;
+    final name = (data['name'] ?? _name).toString();
+    await room(roomId).collection('entryEffects').add({
+      'uid': uid,
+      'name': name,
+      'effectId': effectId,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+  }
+
   Stream<QuerySnapshot<Map<String, dynamic>>> watchSeats(String roomId) =>
       seats(roomId).orderBy('seatNumber').snapshots();
 
