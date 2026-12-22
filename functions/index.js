@@ -268,22 +268,17 @@ exports.createAgencyInvitation = onCall({ region: 'asia-south1' }, async (reques
   }
 
   const targetRoleRef = db.collection('platformRoles').doc(targetUid);
-  const invitationQuery = db.collection('agencyInvitations')
-    .where('agencyUid', '==', agencyUid)
-    .where('targetUid', '==', targetUid)
-    .where('status', '==', 'pending')
-    .limit(1);
-  const invitationRef = db.collection('agencyInvitations').doc();
+  const invitationRef = db.collection('agencyInvitations').doc(agencyUid + '_' + targetUid);
   const auditRef = db.collection('adminAuditLogs').doc();
 
   await db.runTransaction(async (tx) => {
     const targetRoleSnap = await tx.get(targetRoleRef);
-    const pendingSnap = await tx.get(invitationQuery);
+    const existingInvitationSnap = await tx.get(invitationRef);
     const targetRole = targetRoleSnap.data() || {};
     if (targetRole.role && targetRole.role !== 'User') {
       throw new HttpsError('failed-precondition', 'This account already has a platform role.');
     }
-    if (pendingSnap.docs.length) {
+    if (existingInvitationSnap.exists && existingInvitationSnap.data().status === 'pending') {
       throw new HttpsError('already-exists', 'An invitation is already pending for this user.');
     }
     tx.create(invitationRef, {
@@ -395,7 +390,7 @@ exports.getAgencyDashboard = onCall({ region: 'asia-south1' }, async (request) =
     db.collection('agencyHosts').doc(agencyUid).collection('hosts')
       .where('status', '==', 'active').limit(200).get(),
     db.collection('agencyInvitations').where('agencyUid', '==', agencyUid)
-      .where('status', '==', 'pending').limit(100).get()
+      .limit(200).get()
   ]);
 
   return {
@@ -404,7 +399,7 @@ exports.getAgencyDashboard = onCall({ region: 'asia-south1' }, async (request) =
       publicId: String(doc.data().publicId || ''),
       joinedAt: doc.data().joinedAt?.toMillis?.() || null
     })),
-    pendingInvitations: invitationsSnap.docs.map(doc => ({
+    pendingInvitations: invitationsSnap.docs.filter(doc => doc.data().status === 'pending').map(doc => ({
       invitationId: doc.id,
       targetPublicId: String(doc.data().targetPublicId || ''),
       createdAt: doc.data().createdAt?.toMillis?.() || null
@@ -417,10 +412,9 @@ exports.getMyAgencyInvitations = onCall({ region: 'asia-south1' }, async (reques
   if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
   const snap = await db.collection('agencyInvitations')
     .where('targetUid', '==', request.auth.uid)
-    .where('status', '==', 'pending')
     .limit(100).get();
   return {
-    invitations: snap.docs.map(doc => ({
+    invitations: snap.docs.filter(doc => doc.data().status === 'pending').map(doc => ({
       invitationId: doc.id,
       agencyUid: String(doc.data().agencyUid || ''),
       agencyName: String(doc.data().agencyName || 'Chippi Party Agency'),
