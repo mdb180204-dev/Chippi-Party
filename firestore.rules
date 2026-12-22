@@ -11,6 +11,15 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(request.auth.uid));
     }
 
+    match /appConfig/dailySignIn {
+      // Public reward schedule only; all configuration changes are server/Owner controlled.
+      allow read: if signedIn();
+      allow write: if false;
+    }
+    match /users/{uid}/dailySignIn/{stateId} {
+      allow read: if signedIn() && request.auth.uid == uid && stateId == 'state';
+      allow write: if false;
+    }
     match /platformRoles/{id} { allow read, write: if false; }
     match /adminAuditLogs/{id} { allow read, write: if false; }
     // A signed-in user can read only their own Owner-managed restriction status.
