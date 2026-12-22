@@ -476,6 +476,20 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
     }
   }
 
+  Future<void> _removeFromMic(int seat, String uid, String name) async {
+    try {
+      await _service.removeSeatMember(widget.roomId, seat);
+      if (uid == _myId && _joined) await _engine.muteLocalAudioStream(true);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(name + ' removed from microphone.')),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not remove from microphone: ' + e.toString())),
+      );
+    }
+  }
+
   @override
   void dispose() { _seatSubscription?.cancel(); _leaveAgora(); super.dispose(); }
 
@@ -556,6 +570,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
                       if (canModerate) Wrap(alignment: WrapAlignment.center, spacing: 0, children: [
                         if (canModerate) IconButton(visualDensity: VisualDensity.compact, tooltip: locked ? 'Unlock Seat' : 'Lock Seat', onPressed: () => _toggleLock(number, locked), icon: Icon(locked ? Icons.lock_open : Icons.lock, color: Colors.orangeAccent, size: 19)),
                         if (occupied) ...[
+                          IconButton(visualDensity: VisualDensity.compact, tooltip: 'Remove from Microphone', onPressed: () => _removeFromMic(number, uid, name), icon: const Icon(Icons.mic_off, color: Colors.deepOrangeAccent, size: 19)),
                           IconButton(visualDensity: VisualDensity.compact, tooltip: moderatorMuted ? 'Allow Microphone' : 'Mute Member', onPressed: () => _toggleMute(number, moderatorMuted, uid), icon: Icon(moderatorMuted ? Icons.mic : Icons.mic_off, color: Colors.amber, size: 19)),
                           IconButton(visualDensity: VisualDensity.compact, tooltip: 'Kick', onPressed: () => _showKickOptions(uid, name), icon: const Icon(Icons.person_remove, color: Colors.redAccent, size: 19)),
                         ],
