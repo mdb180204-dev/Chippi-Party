@@ -10,6 +10,7 @@ import 'package:image_picker/image_picker.dart';
 import 'services/auth_service.dart';
 import 'services/identity_service.dart';
 import 'widgets/colorful_public_id.dart';
+import 'widgets/rewarded_avatar.dart';
 import 'wallet_screen.dart';
 import 'vip_screen.dart';
 import 'social_screen.dart';
@@ -257,24 +258,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   Stack(
                     alignment: Alignment.bottomRight,
                     children: [
-                      CircleAvatar(
-                        radius: 48,
-                        backgroundColor: _card,
-                        backgroundImage: data['imageBase64'] is String
-                            ? null
-                            : (user.photoURL != null ? NetworkImage(user.photoURL!) : null),
-                        child: data['imageBase64'] is String
-                            ? ClipOval(
-                                child: Image.memory(
-                                  base64Decode(data['imageBase64'] as String),
-                                  width: 96,
-                                  height: 96,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, __, ___) => const Icon(Icons.person, size: 52),
-                                ),
-                              )
-                            : (user.photoURL == null ? const Icon(Icons.person, size: 52, color: Colors.white) : null),
-                      ),
+                      RewardedAvatar(uid: user.uid, radius: 48, fallbackName: name),
                       Material(
                         color: _pink,
                         shape: const CircleBorder(),
