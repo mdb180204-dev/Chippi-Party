@@ -329,19 +329,7 @@ class HomeScreen extends StatelessWidget {
                 );
               }
               final rooms = snapshot.data ?? [];
-              if (rooms.isEmpty) {
-                return Card(
-                  color: _card,
-                  child: ListTile(
-                    leading: const Icon(Icons.mic, color: _pink),
-                    title: const Text('No live rooms yet'),
-                    subtitle: const Text('Be the first to create an audio room.'),
-                    onTap: () => Navigator.push(context,
-                        MaterialPageRoute(builder: (_) => const AudioRoomScreen())),
-                  ),
-                );
-              }
-              const categories = ['Boss Room', 'Chippi Room', 'Birthday Room'];
+                            const categories = ['Boss Room', 'Chippi Room', 'Birthday Room'];
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: categories.map((category) {
@@ -352,10 +340,20 @@ class HomeScreen extends StatelessWidget {
                       child: Text(category, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: _pink)),
                     ),
                     if (categoryRooms.isEmpty)
-                      Card(color: _card, child: const ListTile(
-                        leading: Icon(Icons.mic_none, color: _pink),
-                        title: Text('No rooms yet'),
-                      )),
+                      Card(
+                        color: _card,
+                        child: ListTile(
+                          leading: const CircleAvatar(
+                            backgroundColor: Color(0xFF4A2674),
+                            child: Icon(Icons.add, color: _pink),
+                          ),
+                          title: const Text('No rooms yet'),
+                          subtitle: Text('Create the first $category'),
+                          trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+                          onTap: () => Navigator.push(context,
+                            MaterialPageRoute(builder: (_) => AudioRoomScreen(initialCategory: category))),
+                        ),
+                      ),
                     ...categoryRooms.map((room) => Card(
                       color: _card,
                       margin: const EdgeInsets.only(bottom: 10),
