@@ -281,7 +281,7 @@ exports.createAgencyInvitation = onCall({ region: 'asia-south1' }, async (reques
     if (existingInvitationSnap.exists && existingInvitationSnap.data().status === 'pending') {
       throw new HttpsError('already-exists', 'An invitation is already pending for this user.');
     }
-    tx.create(invitationRef, {
+    tx.set(invitationRef, {
       agencyUid,
       agencyName: String(agencyRole.agencyName || agencyRole.name || 'Chippi Party Agency'),
       targetUid,
@@ -355,7 +355,7 @@ exports.respondAgencyInvitation = onCall({ region: 'asia-south1' }, async (reque
       assignedBy: invitation.agencyUid,
       assignedAt: FieldValue.serverTimestamp()
     }, { merge: true });
-    tx.create(agencyHostRef, {
+    tx.set(agencyHostRef, {
       uid: targetUid,
       publicId: invitation.targetPublicId,
       agencyUid: invitation.agencyUid,
