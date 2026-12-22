@@ -118,13 +118,17 @@ class AudioRoomService {
     final effectId = (data['activeEntryEffectId'] ?? '').toString();
     if (effectId.isEmpty) return;
     final name = (data['name'] ?? _name).toString();
-    await room(roomId).collection('entryEffects').add({
+    final photoBase64 = (data['imageBase64'] ?? '').toString();
+    final event = <String, dynamic>{
       'uid': uid,
       'name': name,
       'effectId': effectId,
-      'photoBase64': (data['imageBase64'] ?? '').toString(),
       'createdAt': FieldValue.serverTimestamp(),
-    });
+    };
+    if (photoBase64.isNotEmpty && photoBase64.length <= 850000) {
+      event['photoBase64'] = photoBase64;
+    }
+    await room(roomId).collection('entryEffects').add(event);
   }
 
   Stream<QuerySnapshot<Map<String, dynamic>>> watchSeats(String roomId) =>
