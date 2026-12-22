@@ -341,29 +341,44 @@ class HomeScreen extends StatelessWidget {
                   ),
                 );
               }
+              const categories = ['Boss Room', 'Chippi Room', 'Birthday Room'];
               return Column(
-                children: rooms.take(5).map((room) => Card(
-                  color: _card,
-                  margin: const EdgeInsets.only(bottom: 10),
-                  child: ListTile(
-                    leading: const CircleAvatar(
-                      backgroundColor: Color(0xFF4A2674),
-                      child: Icon(Icons.mic, color: _pink),
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: categories.map((category) {
+                  final categoryRooms = rooms.where((room) => room.category == category).take(5).toList();
+                  return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(2, 14, 2, 8),
+                      child: Text(category, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: _pink)),
                     ),
-                    title: Text(room.title,
-                        style: const TextStyle(fontWeight: FontWeight.bold)),
-                    subtitle: Text('${room.hostName} • ${room.seatCount} seats'),
-                    trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-                    onTap: () => Navigator.push(context,
-                      MaterialPageRoute(builder: (_) => RoomSeatsScreen(
-                        seatCount: room.seatCount,
-                        channelName: room.channelName,
-                        roomId: room.id,
-                        publicRoomId: room.publicRoomId,
-                        isHost: room.hostUid == FirebaseAuth.instance.currentUser?.uid,
-                      ))),
-                  ),
-                )).toList(),
+                    if (categoryRooms.isEmpty)
+                      Card(color: _card, child: const ListTile(
+                        leading: Icon(Icons.mic_none, color: _pink),
+                        title: Text('No rooms yet'),
+                      )),
+                    ...categoryRooms.map((room) => Card(
+                      color: _card,
+                      margin: const EdgeInsets.only(bottom: 10),
+                      child: ListTile(
+                        leading: const CircleAvatar(
+                          backgroundColor: Color(0xFF4A2674),
+                          child: Icon(Icons.mic, color: _pink),
+                        ),
+                        title: Text(room.title, style: const TextStyle(fontWeight: FontWeight.bold)),
+                        subtitle: Text('${room.hostName} • Room ID: ${room.publicRoomId} • ${room.seatCount} seats'),
+                        trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+                        onTap: () => Navigator.push(context,
+                          MaterialPageRoute(builder: (_) => RoomSeatsScreen(
+                            seatCount: room.seatCount,
+                            channelName: room.channelName,
+                            roomId: room.id,
+                            publicRoomId: room.publicRoomId,
+                            isHost: room.hostUid == FirebaseAuth.instance.currentUser?.uid,
+                          ))),
+                      ),
+                    )),
+                  ]);
+                }).toList(),
               );
             },
           ),
