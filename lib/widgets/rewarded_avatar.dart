@@ -16,6 +16,7 @@ class RewardedAvatar extends StatelessWidget {
       builder: (context, snapshot) {
         final data = snapshot.data?.data() ?? {};
         final frameId = (data['activeFrameId'] ?? '').toString();
+        final entryEffectId = (data['activeEntryEffectId'] ?? '').toString();
         final encoded = data['imageBase64'];
         ImageProvider? image;
         if (encoded is String && encoded.isNotEmpty) {
@@ -26,26 +27,33 @@ class RewardedAvatar extends StatelessWidget {
         final ring = frameId.isEmpty
             ? Border.all(color: Colors.white24, width: 1.5)
             : Border.all(color: HSLColor.fromAHSL(1, hue.toDouble(), 0.78, 0.66).toColor(), width: 3.5);
-        return Container(
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 650),
+          curve: Curves.easeInOut,
           width: radius * 2 + 8,
           height: radius * 2 + 8,
           padding: const EdgeInsets.all(3),
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             border: ring,
-            boxShadow: frameId.isEmpty ? const [] : [
-              BoxShadow(color: HSLColor.fromAHSL(0.55, hue.toDouble(), 0.85, 0.62).toColor(), blurRadius: 12, spreadRadius: 1),
+            boxShadow: [
+              if (frameId.isNotEmpty) BoxShadow(color: HSLColor.fromAHSL(0.55, hue.toDouble(), 0.85, 0.62).toColor(), blurRadius: 12, spreadRadius: 1),
+              if (entryEffectId.isNotEmpty) const BoxShadow(color: Color(0xFFFFC857), blurRadius: 16, spreadRadius: 2),
             ],
           ),
-          child: CircleAvatar(
-            radius: radius,
-            backgroundColor: const Color(0xFF4A2674),
-            backgroundImage: image,
-            child: image == null ? Text(
-              fallback.isEmpty ? '?' : fallback.characters.first.toUpperCase(),
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: radius * 0.8, color: Colors.white),
-            ) : null,
-          ),
+          child: Stack(alignment: Alignment.center, children: [
+            CircleAvatar(
+              radius: radius,
+              backgroundColor: const Color(0xFF4A2674),
+              backgroundImage: image,
+              child: image == null ? Text(
+                fallback.isEmpty ? '?' : fallback.characters.first.toUpperCase(),
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: radius * 0.8, color: Colors.white),
+              ) : null,
+            ),
+            if (entryEffectId.isNotEmpty)
+              Positioned(right: 0, top: 0, child: Icon(Icons.auto_awesome, size: radius * 0.42, color: const Color(0xFFFFD166))),
+          ]),
         );
       },
     );
