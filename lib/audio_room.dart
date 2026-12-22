@@ -255,6 +255,9 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   bool _mySeatMuted = true;
   bool? _lastAppliedMicMuted;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _seatSubscription;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _entrySubscription;
+  bool _entryStreamReady = false;
+  String _entryPhotoUrl = '';
   String _connectionMessage = 'Connecting to audio room...';
   bool _showRoomEntryEffect = false;
   String _entryDisplayName = '';
@@ -268,6 +271,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
     super.initState();
     _loadPermissions();
     _seatSubscription = _service.watchSeats(widget.roomId).listen(_handleSeatUpdates);
+    _entrySubscription = _service.watchRoomEntryEffects(widget.roomId).listen(_handleRoomEntryEffects);
     _connectAgora();
   }
 
@@ -319,30 +323,38 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
       );
       if (!mounted) return;
       setState(() { _joined = true; _connecting = false; _connectionMessage = 'Connected to audio room'; });
-      await _showMyRoomEntryEffect(user.uid);
+      await _service.announceRoomEntry(widget.roomId);
     } catch (error) {
       if (mounted) setState(() { _connecting = false; _connectionMessage = 'Connection failed: ' + error.toString(); });
     }
   }
 
 
-  Future<void> _showMyRoomEntryEffect(String uid) async {
-    try {
-      final profile = await FirebaseFirestore.instance.collection('users').doc(uid).get();
-      final data = profile.data() ?? {};
-      final effectId = (data['activeEntryEffectId'] ?? '').toString();
-      if (!mounted || effectId.isEmpty) return;
-      setState(() {
-        _entryDisplayName = (data['name'] ?? FirebaseAuth.instance.currentUser?.displayName ?? 'Chippi Party User').toString();
-        _entryEffectId = effectId;
-        _showRoomEntryEffect = true;
-      });
-      _entryEffectTimer?.cancel();
-      _entryEffectTimer = Timer(const Duration(milliseconds: 2600), () {
-        if (mounted) setState(() => _showRoomEntryEffect = false);
-      });
-    } catch (_) {
-      // Room entry must continue even if optional cosmetics cannot be loaded.
+  void _handleRoomEntryEffects(QuerySnapshot<Map<String, dynamic>> snapshot) {
+    if (!_entryStreamReady) {
+      _entryStreamReady = true;
+      return; // Do not replay entry effects from before this client entered.
+    }
+    for (final change in snapshot.docChanges) {
+      if (change.type != DocumentChangeType.added) continue;
+      final data = change.doc.data();
+      final createdAt = data['createdAt'];
+      if (createdAt is! Timestamp ||
+          DateTime.now().difference(createdAt.toDate()).inSeconds.abs() > 12) continue;
+      final uid = (data['uid'] ?? '').toString();
+      if (uid.isEmpty) continue;
+      if (mounted) {
+        setState(() {
+          _entryDisplayName = (data['name'] ?? 'Chippi Party User').toString();
+          _entryEffectId = (data['effectId'] ?? '').toString();
+          _entryPhotoUrl = (data['photoUrl'] ?? '').toString();
+          _showRoomEntryEffect = _entryEffectId.isNotEmpty;
+        });
+        _entryEffectTimer?.cancel();
+        _entryEffectTimer = Timer(const Duration(milliseconds: 2800), () {
+          if (mounted) setState(() => _showRoomEntryEffect = false);
+        });
+      }
     }
   }
 
@@ -518,7 +530,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   }
 
   @override
-  void dispose() { _entryEffectTimer?.cancel(); _seatSubscription?.cancel(); _leaveAgora(); super.dispose(); }
+  void dispose() { _entryEffectTimer?.cancel(); _entrySubscription?.cancel(); _seatSubscription?.cancel(); _leaveAgora(); super.dispose(); }
 
   @override
   Widget build(BuildContext context) {
@@ -638,10 +650,11 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
                           child: CircleAvatar(
                             radius: 54,
                             backgroundColor: const Color(0xFF4A2674),
-                            child: Text(
+                            backgroundImage: _entryPhotoUrl.isNotEmpty ? NetworkImage(_entryPhotoUrl) : null,
+                            child: _entryPhotoUrl.isEmpty ? Text(
                               _entryDisplayName.isEmpty ? 'C' : _entryDisplayName.characters.first.toUpperCase(),
                               style: const TextStyle(fontSize: 42, fontWeight: FontWeight.bold, color: Colors.white),
-                            ),
+                            ) : null,
                           ),
                         ),
                         const SizedBox(height: 16),
