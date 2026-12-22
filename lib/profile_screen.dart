@@ -3,6 +3,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:cloud_functions/cloud_functions.dart';
+import 'daily_sign_in_owner_screen.dart';
 import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 import 'services/auth_service.dart';
@@ -349,6 +351,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
               _sectionTitle('Account'),
               _actionTile(Icons.account_balance_wallet, 'My Wallet', 'CC, Diamonds and USD', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WalletScreen()))),
               _actionTile(Icons.workspace_premium, 'VIP & Level', 'Membership levels and benefits', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const VipScreen()))),
+              FutureBuilder<HttpsCallableResult<dynamic>>(
+                future: FirebaseFunctions.instanceFor(region: 'asia-south1')
+                    .httpsCallable('getDailySignInAdminStatus').call(),
+                builder: (context, ownerSnap) {
+                  final isOwner = ownerSnap.data?.data is Map &&
+                      (ownerSnap.data!.data as Map)['isOwner'] == true;
+                  if (!isOwner) return const SizedBox.shrink();
+                  return _actionTile(Icons.card_giftcard, 'Daily Sign-in Rewards',
+                    'Owner controls for seven-day special rewards',
+                    () => Navigator.push(context, MaterialPageRoute(
+                      builder: (_) => const DailySignInOwnerScreen())));
+                },
+              ),
               _actionTile(Icons.people_alt, 'My Social', 'Profile visitors, followers and following', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SocialScreen()))),
               _actionTile(Icons.card_giftcard, 'Gift Wall', 'See gifts received from friends', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const GiftWallScreen()))),
               _actionTile(Icons.diamond, 'Diamond Exchange', 'Host payout request and history', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DiamondExchangeScreen()))),
