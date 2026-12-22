@@ -206,7 +206,24 @@ class _AgencyScreenState extends State<AgencyScreen> {
               child: ListTile(
                 leading: const Icon(Icons.mail, color: Colors.amberAccent),
                 title: Text('User ID: ${invitation['targetPublicId'] ?? '—'}'),
-                subtitle: const Text('Waiting for user response'),
+                subtitle: Text(String(invitation['agencyName'] ?? 'Chippi Party Agency')),
+                trailing: Wrap(
+                  spacing: 4,
+                  children: [
+                    IconButton(
+                      tooltip: 'Accept invitation',
+                      onPressed: _loading ? null : () => _respond(
+                        String(invitation['invitationId']), 'accept'),
+                      icon: const Icon(Icons.check_circle, color: Colors.greenAccent),
+                    ),
+                    IconButton(
+                      tooltip: 'Decline invitation',
+                      onPressed: _loading ? null : () => _respond(
+                        String(invitation['invitationId']), 'decline'),
+                      icon: const Icon(Icons.cancel, color: Colors.redAccent),
+                    ),
+                  ],
+                ),
               ),
             )),
           ],
