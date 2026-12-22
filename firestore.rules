@@ -175,10 +175,7 @@ service cloud.firestore {
           && (roomOwner(roomId) ||
               (roomAdmin(roomId) && targetUid != request.auth.uid &&
                !exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(targetUid))));
-        allow delete: if roomOwner(roomId) ||
-          (roomAdmin(roomId) && resource.data.uid != request.auth.uid &&
-           validKickTarget(roomId, resource.data.uid) &&
-           !exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(resource.data.uid)));
+        allow delete: if roomOwner(roomId);
       }
 
       match /seats/{seatId} {
