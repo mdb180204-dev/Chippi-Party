@@ -4,15 +4,16 @@ import 'dart:math';
 import 'package:firebase_auth/firebase_auth.dart';
 
 class AudioRoomInfo {
-  final String id, publicRoomId, title, channelName, hostUid, hostName;
+  final String id, publicRoomId, title, category, channelName, hostUid, hostName;
   final int seatCount;
-  const AudioRoomInfo({required this.id, required this.publicRoomId, required this.title, required this.channelName, required this.hostUid, required this.hostName, required this.seatCount});
+  const AudioRoomInfo({required this.id, required this.publicRoomId, required this.title, required this.category, required this.channelName, required this.hostUid, required this.hostName, required this.seatCount});
   factory AudioRoomInfo.fromDocument(QueryDocumentSnapshot<Map<String, dynamic>> document) {
     final data = document.data();
     return AudioRoomInfo(
       id: document.id,
       publicRoomId: data['publicRoomId'] as String? ?? document.id,
       title: data['title'] as String? ?? 'Chippi Audio Room',
+      category: data['category'] as String? ?? 'Chippi Room',
       channelName: data['channelName'] as String? ?? '',
       hostUid: data['hostUid'] as String? ?? '',
       hostName: data['hostName'] as String? ?? 'Chippi User',
@@ -52,10 +53,12 @@ class AudioRoomService {
     return rooms;
   });
 
-  Future<AudioRoomInfo> createRoom({required String title, required int seatCount}) async {
+  Future<AudioRoomInfo> createRoom({required String title, required String category, required int seatCount}) async {
     final user = _auth.currentUser;
     if (user == null) throw StateError('Please login first.');
     if (![3,5,10,16,20,30].contains(seatCount)) throw ArgumentError('Invalid seat count.');
+    const allowedCategories = ['Boss Room', 'Chippi Room', 'Birthday Room'];
+    if (!allowedCategories.contains(category)) throw ArgumentError('Invalid room category.');
     final cleanTitle = title.trim();
     if (cleanTitle.isEmpty || cleanTitle.length > 40) throw ArgumentError('Enter a room name (up to 40 characters).');
     final channel = 'chippi_${DateTime.now().microsecondsSinceEpoch}_${user.uid.hashCode.abs()}';
@@ -84,14 +87,14 @@ class AudioRoomService {
         'createdAt': FieldValue.serverTimestamp(),
       });
       tx.set(roomRef, {
-        'title': cleanTitle, 'publicRoomId': candidates[selected],
+        'title': cleanTitle, 'category': category, 'publicRoomId': candidates[selected],
         'channelName': channel, 'hostUid': user.uid,
         'hostName': user.displayName?.trim().isNotEmpty == true ? user.displayName!.trim() : 'Chippi User',
         'seatCount': seatCount, 'isActive': true, 'createdAt': FieldValue.serverTimestamp(),
       });
       return candidates[selected];
     });
-    return AudioRoomInfo(id: roomRef.id, publicRoomId: publicRoomId, title: cleanTitle, channelName: channel, hostUid: user.uid,
+    return AudioRoomInfo(id: roomRef.id, publicRoomId: publicRoomId, title: cleanTitle, category: category, channelName: channel, hostUid: user.uid,
       hostName: user.displayName?.trim().isNotEmpty == true ? user.displayName!.trim() : 'Chippi User', seatCount: seatCount);
   }
 
