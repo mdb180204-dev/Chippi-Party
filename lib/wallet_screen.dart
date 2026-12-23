@@ -56,7 +56,7 @@ class WalletScreen extends StatelessWidget {
 
               const SizedBox(height: 12),
               const Text(
-                'Card recharge will be enabled after a supported payment gateway and merchant account are configured.',
+                'CC purchases are handled directly through authorized Sellers. No in-app card payment is available.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: Colors.white60),
               ),
