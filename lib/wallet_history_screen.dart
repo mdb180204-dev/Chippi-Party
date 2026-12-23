@@ -29,7 +29,6 @@ class WalletHistoryScreen extends StatelessWidget {
   }
 
   void _showDetails(BuildContext context, Map<String, dynamic> data, String id) {
-    final counterparty = (data['counterpartyUid'] ?? '').toString();
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: const Color(0xFF24143B),
@@ -47,11 +46,6 @@ class WalletHistoryScreen extends StatelessWidget {
               Text('Type: ${_title((data['type'] ?? '').toString())}'),
               const SizedBox(height: 8),
               Text('Date: ${_dateLabel(data['createdAt'])}'),
-              if (counterparty.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                const Text('Other account'),
-                SelectableText(counterparty),
-              ],
               const SizedBox(height: 8),
               const Text('Transaction ID'),
               Row(
