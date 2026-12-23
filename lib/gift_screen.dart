@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'gift_transaction_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class GiftScreen extends StatefulWidget {
   const GiftScreen({super.key});
@@ -13,8 +15,8 @@ class GiftScreen extends StatefulWidget {
 class _GiftScreenState extends State<GiftScreen> {
   int selectedGift = 0;
   bool sending = false;
-  String? _pendingRequestId;
-  String? _pendingRequestFingerprint;
+  final Map<String, String> _pendingRequestIds = {};
+  bool _pendingRequestIdsLoaded = false;
   final receiverController = TextEditingController();
 
   static const List<Map<String, Object>> gifts = [
@@ -29,6 +31,42 @@ class _GiftScreenState extends State<GiftScreen> {
     {'name': 'Royal Gift', 'emoji': '👑', 'price': 1000000},
     {'name': 'Legendary Gift', 'emoji': '🚀', 'price': 2000000},
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _restorePendingRequestIds();
+  }
+
+  Future<void> _restorePendingRequestIds() async {
+    final preferences = await SharedPreferences.getInstance();
+    final stored = preferences.getString('chippi_pending_gift_requests');
+    if (stored != null) {
+      try {
+        final decoded = jsonDecode(stored);
+        if (decoded is Map<String, dynamic>) {
+          _pendingRequestIds.addAll(
+            decoded.map((key, value) => MapEntry(key, value.toString())),
+          );
+        }
+      } catch (_) {
+        await preferences.remove('chippi_pending_gift_requests');
+      }
+    }
+    if (mounted) setState(() => _pendingRequestIdsLoaded = true);
+  }
+
+  Future<void> _persistPendingRequestIds() async {
+    final preferences = await SharedPreferences.getInstance();
+    if (_pendingRequestIds.isEmpty) {
+      await preferences.remove('chippi_pending_gift_requests');
+    } else {
+      await preferences.setString(
+        'chippi_pending_gift_requests',
+        jsonEncode(_pendingRequestIds),
+      );
+    }
+  }
 
   @override
   void dispose() {
@@ -53,12 +91,11 @@ class _GiftScreenState extends State<GiftScreen> {
       );
       return;
     }
+    if (!_pendingRequestIdsLoaded) return;
     final fingerprint = '$receiverId|${gift['name']}|${gift['price']}';
-    if (_pendingRequestId == null || _pendingRequestFingerprint != fingerprint) {
-      _pendingRequestId = _newRequestId();
-      _pendingRequestFingerprint = fingerprint;
-    }
-    final requestId = _pendingRequestId!;
+    final requestId = _pendingRequestIds.putIfAbsent(fingerprint, _newRequestId);
+    await _persistPendingRequestIds();
+    if (!mounted) return;
     setState(() => sending = true);
     try {
       final result = await GiftTransactionService().sendGift(
@@ -67,9 +104,9 @@ class _GiftScreenState extends State<GiftScreen> {
         price: gift['price'] as int,
         requestId: requestId,
       );
-      if (_pendingRequestId == requestId) {
-        _pendingRequestId = null;
-        _pendingRequestFingerprint = null;
+      if (_pendingRequestIds[fingerprint] == requestId) {
+        _pendingRequestIds.remove(fingerprint);
+        await _persistPendingRequestIds();
       }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
