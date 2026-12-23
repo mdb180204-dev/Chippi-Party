@@ -1,0 +1,29 @@
+name: Cloud Functions Syntax Check
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "functions/**"
+      - ".github/workflows/functions-check.yml"
+  push:
+    branches:
+      - fix/gift-cashback-cc-diamonds
+    paths:
+      - "functions/**"
+      - ".github/workflows/functions-check.yml"
+
+jobs:
+  functions-syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Check Cloud Functions JavaScript syntax
+        working-directory: functions
+        run: npm run lint
