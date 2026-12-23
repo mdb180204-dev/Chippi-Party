@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'gift_transaction_service.dart';
 
@@ -11,6 +13,8 @@ class GiftScreen extends StatefulWidget {
 class _GiftScreenState extends State<GiftScreen> {
   int selectedGift = 0;
   bool sending = false;
+  String? _pendingRequestId;
+  String? _pendingRequestFingerprint;
   final receiverController = TextEditingController();
 
   static const List<Map<String, Object>> gifts = [
@@ -32,6 +36,14 @@ class _GiftScreenState extends State<GiftScreen> {
     super.dispose();
   }
 
+  String _newRequestId() {
+    final random = Random.secure();
+    return List.generate(
+      16,
+      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
+  }
+
   Future<void> _sendGift() async {
     final receiverId = receiverController.text.trim();
     final gift = gifts[selectedGift];
@@ -41,13 +53,24 @@ class _GiftScreenState extends State<GiftScreen> {
       );
       return;
     }
+    final fingerprint = '$receiverId|${gift['name']}|${gift['price']}';
+    if (_pendingRequestId == null || _pendingRequestFingerprint != fingerprint) {
+      _pendingRequestId = _newRequestId();
+      _pendingRequestFingerprint = fingerprint;
+    }
+    final requestId = _pendingRequestId!;
     setState(() => sending = true);
     try {
       final result = await GiftTransactionService().sendGift(
         receiverPublicId: receiverId,
         giftName: gift['name'] as String,
         price: gift['price'] as int,
+        requestId: requestId,
       );
+      if (_pendingRequestId == requestId) {
+        _pendingRequestId = null;
+        _pendingRequestFingerprint = null;
+      }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
