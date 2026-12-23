@@ -18,23 +18,17 @@ exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, asy
     throw new HttpsError('invalid-argument', 'Invalid receiver, gift details, or request ID.');
   }
 
-  const idSnap = await db.collection('userIds').doc(receiverPublicId).get();
-  if (!idSnap.exists || typeof idSnap.data().uid !== 'string') {
-    throw new HttpsError('not-found', 'User ID was not found.');
-  }
-  const receiverUid = idSnap.data().uid;
-  const senderRef = db.collection('wallets').doc(senderUid);
-  const receiverRef = db.collection('wallets').doc(receiverUid);
   const txRef = db.collection('giftTransactions').doc();
   const sentLedgerRef = db.collection('walletTransactions').doc();
   const receivedLedgerRef = db.collection('walletTransactions').doc();
+  const idRef = db.collection('userIds').doc(receiverPublicId);
   const idempotencyRef = db.collection('giftRequestKeys').doc(senderUid + '_' + requestId);
 
   const result = await db.runTransaction(async (tx) => {
     const previousRequest = await tx.get(idempotencyRef);
     if (previousRequest.exists) {
       const previous = previousRequest.data();
-      if (previous.receiverUid !== receiverUid || previous.giftName !== giftName || previous.price !== price) {
+      if (previous.receiverPublicId !== receiverPublicId || previous.giftName !== giftName || previous.price !== price) {
         throw new HttpsError('already-exists', 'This request ID was already used for a different gift.');
       }
       return {
@@ -47,6 +41,13 @@ exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, asy
       };
     }
 
+    const idSnap = await tx.get(idRef);
+    if (!idSnap.exists || typeof idSnap.data().uid !== 'string') {
+      throw new HttpsError('not-found', 'User ID was not found.');
+    }
+    const receiverUid = idSnap.data().uid;
+    const senderRef = db.collection('wallets').doc(senderUid);
+    const receiverRef = db.collection('wallets').doc(receiverUid);
     const senderSnap = await tx.get(senderRef);
     const receiverSnap = senderUid === receiverUid ? senderSnap : await tx.get(receiverRef);
     const sender = senderSnap.exists ? senderSnap.data() : {};
@@ -95,7 +96,7 @@ exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, asy
       referenceId: txRef.id, createdAt
     });
     tx.create(idempotencyRef, {
-      senderUid, receiverUid, giftName, price, cashback, diamonds,
+      senderUid, receiverUid, receiverPublicId, giftName, price, cashback, diamonds,
       giftTransactionId: txRef.id, createdAt
     });
     return { success: true, giftTransactionId: txRef.id, price, cashback, diamonds, duplicate: false };
