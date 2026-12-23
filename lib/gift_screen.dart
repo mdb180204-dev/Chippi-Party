@@ -211,8 +211,8 @@ class _GiftScreenState extends State<GiftScreen> {
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton(
-                    onPressed: sending ? null : _sendGift,
-                    child: Text(sending ? 'Sending...' : 'Send Gift'),
+                    onPressed: (sending || !_pendingRequestIdsLoaded) ? null : _sendGift,
+                    child: Text(sending ? 'Sending...' : (_pendingRequestIdsLoaded ? 'Send Gift' : 'Loading...')),
                   ),
                 ),
               ],
