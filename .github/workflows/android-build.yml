@@ -38,13 +38,16 @@ jobs:
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           echo "$KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
-          printf 'storePassword=%s\n' "$KEYSTORE_PASSWORD" > android/key.properties
-          printf 'keyPassword=%s\n' "$KEY_PASSWORD" >> android/key.properties
-          printf 'keyAlias=%s\n' "$KEY_ALIAS" >> android/key.properties
-          printf 'storeFile=upload-keystore.jks\n' >> android/key.properties
+          printf 'storePassword=%s\\n' "$KEYSTORE_PASSWORD" > android/key.properties
+          printf 'keyPassword=%s\\n' "$KEY_PASSWORD" >> android/key.properties
+          printf 'keyAlias=%s\\n' "$KEY_ALIAS" >> android/key.properties
+          printf 'storeFile=upload-keystore.jks\\n' >> android/key.properties
 
       - name: Install dependencies
         run: flutter pub get
+
+      - name: Analyze Flutter code
+        run: flutter analyze
 
       - name: Build Signed Release APK
         run: flutter build apk --release
