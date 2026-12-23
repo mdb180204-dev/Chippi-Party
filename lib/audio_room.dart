@@ -378,7 +378,6 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
       _entryEffectPlaying = false;
       _playNextRoomEntryEffect();
     });
-    }
   }
 
   ImageProvider? _decodeEntryPhoto(String encoded) {
