@@ -238,15 +238,32 @@ class AudioRoomService {
   }
 
   Future<void> removeSeatMember(String roomId, int seatNumber) async {
-    if (!await canKick(roomId)) throw StateError('Only the Room Owner or appointed Admins can remove members.');
+    final owner = await isRoomOwner(roomId);
+    final admin = await isRoomAdmin(roomId);
+    if (!owner && !admin) {
+      throw StateError('Only the Room Owner or appointed Admins can remove a member from the microphone.');
+    }
     final ref = seats(roomId).doc('$seatNumber');
     final snap = await ref.get();
-    if (!await isRoomOwner(roomId) &&
-        (await admins(roomId).doc(snap.data()?['uid'] as String? ?? '').get()).exists) {
-      throw StateError('Admins cannot remove another Admin.');
+    if (!snap.exists) return;
+    final targetUid = snap.data()?['uid'] as String? ?? '';
+    if (targetUid.isEmpty) return;
+    final roomData = (await room(roomId).get()).data() ?? {};
+    if (!owner && targetUid == (roomData['hostUid'] as String? ?? '')) {
+      throw StateError('Room Admins cannot remove the Room Owner from the microphone.');
+    }
+    if (!owner && (await admins(roomId).doc(targetUid).get()).exists) {
+      throw StateError('Room Admins cannot remove another Room Admin from the microphone.');
     }
     if (snap.data()?['locked'] == true) {
-      await ref.set({'seatNumber': seatNumber, 'uid': null, 'name': '', 'muted': true, 'locked': true});
+      await ref.set({
+        'seatNumber': seatNumber,
+        'uid': null,
+        'name': '',
+        'muted': true,
+        'moderatorMuted': false,
+        'locked': true,
+      });
     } else {
       await ref.delete();
     }
