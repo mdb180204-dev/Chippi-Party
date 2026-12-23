@@ -71,8 +71,7 @@ exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, asy
     const ledgerRef = db.collection('walletTransactions').doc();
     tx.set(txRef, {
       senderUid, receiverUid, receiverPublicId, giftName, price,
-      cashback, diamonds, hostShare: Math.floor(price * 0.60),
-      appShare: price - Math.floor(price * 0.60),
+      cashback, diamonds,
       createdAt
     });
     tx.set(ledgerRef, {
