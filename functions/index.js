@@ -13,12 +13,12 @@ exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, asy
   const receiverPublicId = String(request.data.receiverPublicId || '').trim();
   const giftName = String(request.data.giftName || '').trim();
   const price = Number(request.data.price);
-  if (!/^[A-Za-z0-9_-]{1,32}$/.test(receiverPublicId) || !giftName || giftName.length > 40 || !allowedGiftPrices.has(price)) {
-    throw new HttpsError('invalid-argument', 'Invalid receiver or gift details.');
+  const requestId = String(request.data.requestId || '').trim();
+  if (!/^[A-Za-z0-9_-]{1,32}$/.test(receiverPublicId) || !giftName || giftName.length > 40 || !allowedGiftPrices.has(price) || !/^[a-f0-9]{32}$/.test(requestId)) {
+    throw new HttpsError('invalid-argument', 'Invalid receiver, gift details, or request ID.');
   }
 
-  const idRef = db.collection('userIds').doc(receiverPublicId);
-  const idSnap = await idRef.get();
+  const idSnap = await db.collection('userIds').doc(receiverPublicId).get();
   if (!idSnap.exists || typeof idSnap.data().uid !== 'string') {
     throw new HttpsError('not-found', 'User ID was not found.');
   }
@@ -26,8 +26,27 @@ exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, asy
   const senderRef = db.collection('wallets').doc(senderUid);
   const receiverRef = db.collection('wallets').doc(receiverUid);
   const txRef = db.collection('giftTransactions').doc();
+  const sentLedgerRef = db.collection('walletTransactions').doc();
+  const receivedLedgerRef = db.collection('walletTransactions').doc();
+  const idempotencyRef = db.collection('giftRequestKeys').doc(senderUid + '_' + requestId);
 
-  await db.runTransaction(async (tx) => {
+  const result = await db.runTransaction(async (tx) => {
+    const previousRequest = await tx.get(idempotencyRef);
+    if (previousRequest.exists) {
+      const previous = previousRequest.data();
+      if (previous.receiverUid !== receiverUid || previous.giftName !== giftName || previous.price !== price) {
+        throw new HttpsError('already-exists', 'This request ID was already used for a different gift.');
+      }
+      return {
+        success: true,
+        giftTransactionId: previous.giftTransactionId,
+        price: previous.price,
+        cashback: previous.cashback,
+        diamonds: previous.diamonds,
+        duplicate: true
+      };
+    }
+
     const senderSnap = await tx.get(senderRef);
     const receiverSnap = senderUid === receiverUid ? senderSnap : await tx.get(receiverRef);
     const sender = senderSnap.exists ? senderSnap.data() : {};
@@ -36,14 +55,11 @@ exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, asy
     if (!Number.isSafeInteger(senderBalance) || senderBalance < price) {
       throw new HttpsError('failed-precondition', 'Not enough CC balance.');
     }
-    // Gift recipients receive Diamonds 1:1 and 20% CC cashback.
-    // Self-gifting follows the same recipient cashback rule.
+    // Intentional repeat sends use a fresh requestId; transport retries reuse the same key.
     const receiverBalance = Number(receiver.ccBalance || 0);
     const receiverDiamonds = Number(receiver.diamondBalance || 0);
     const isSelfGift = senderUid === receiverUid;
-    const settlement = calculateGiftSettlement({
-      senderBalance, receiverBalance, receiverDiamonds, price, isSelfGift
-    });
+    const settlement = calculateGiftSettlement({ senderBalance, receiverBalance, receiverDiamonds, price, isSelfGift });
     const { cashback, diamonds } = settlement;
     if (!Number.isSafeInteger(receiverBalance) || receiverBalance < 0 ||
         !Number.isSafeInteger(receiverDiamonds) || receiverDiamonds < 0 ||
@@ -59,10 +75,7 @@ exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, asy
         updatedAt: FieldValue.serverTimestamp()
       }, { merge: true });
     } else {
-      tx.set(senderRef, {
-        ccBalance: settlement.senderBalanceAfter,
-        updatedAt: FieldValue.serverTimestamp()
-      }, { merge: true });
+      tx.set(senderRef, { ccBalance: settlement.senderBalanceAfter, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
       tx.set(receiverRef, {
         ccBalance: settlement.receiverBalanceAfter,
         diamondBalance: settlement.receiverDiamondsAfter,
@@ -70,25 +83,26 @@ exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, asy
       }, { merge: true });
     }
     const createdAt = FieldValue.serverTimestamp();
-    tx.set(txRef, {
-      senderUid, receiverUid, receiverPublicId, giftName, price,
-      cashback, diamonds, createdAt
-    });
-    tx.set(db.collection('walletTransactions').doc(), {
+    tx.create(txRef, { senderUid, receiverUid, receiverPublicId, giftName, price, cashback, diamonds, createdAt });
+    tx.create(sentLedgerRef, {
       type: 'gift_sent', uid: senderUid, counterpartyUid: receiverUid,
       amountCC: -price, referenceId: txRef.id, createdAt
     });
-    tx.set(db.collection('walletTransactions').doc(), {
-      type: senderUid === receiverUid ? 'gift_self_received' : 'gift_received',
+    tx.create(receivedLedgerRef, {
+      type: isSelfGift ? 'gift_self_received' : 'gift_received',
       uid: receiverUid, counterpartyUid: senderUid,
       amountCC: cashback, amountDiamonds: diamonds,
       referenceId: txRef.id, createdAt
     });
+    tx.create(idempotencyRef, {
+      senderUid, receiverUid, giftName, price, cashback, diamonds,
+      giftTransactionId: txRef.id, createdAt
+    });
+    return { success: true, giftTransactionId: txRef.id, price, cashback, diamonds, duplicate: false };
   });
 
-  return { success: true, giftTransactionId: txRef.id, price, cashback: Math.floor(price * 0.20), diamonds };
+  return result;
 });
-
 
 exports.followUser = onCall({ region: 'asia-south1' }, async (request) => {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
