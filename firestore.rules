@@ -135,10 +135,43 @@ service cloud.firestore {
       }
       match /seats/{seatId} {
         allow read: if signedIn();
-        allow create, update: if signedIn()
-          && (roomOwner(roomId) || roomAdmin(roomId) || request.resource.data.uid == request.auth.uid);
-        allow delete: if signedIn()
-          && (roomOwner(roomId) || roomAdmin(roomId) || resource.data.uid == request.auth.uid);
+        // Members may claim only an empty, unlocked seat for themselves.
+        // Room Owner/Admin may create only an empty locked seat.
+        allow create: if signedIn() && request.resource.data.seatNumber == int(seatId)
+          && request.resource.data.keys().hasOnly(['seatNumber','uid','name','muted','locked','joinedAt'])
+          && (
+            (request.resource.data.uid == request.auth.uid
+              && request.resource.data.locked == false
+              && request.resource.data.muted == true
+              && request.resource.data.name is string)
+            || ((roomOwner(roomId) || roomAdmin(roomId))
+              && request.resource.data.uid == null
+              && request.resource.data.name == ''
+              && request.resource.data.locked == true
+              && request.resource.data.muted == true)
+          );
+        // Moderators can change only mute/lock flags. A member can claim
+        // an existing empty, unlocked placeholder, but cannot overwrite others.
+        allow update: if signedIn() && (
+          ((roomOwner(roomId) || roomAdmin(roomId))
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['locked','muted']))
+          || (resource.data.uid == null
+            && resource.data.locked != true
+            && request.resource.data.uid == request.auth.uid
+            && request.resource.data.locked == false
+            && request.resource.data.muted == true
+            && request.resource.data.seatNumber == resource.data.seatNumber
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid','name','muted','joinedAt']))
+        );
+        // Owner can remove anyone; Admin can remove ordinary members only;
+        // a member may leave their own seat.
+        allow delete: if signedIn() && (
+          roomOwner(roomId)
+          || (roomAdmin(roomId)
+            && resource.data.uid != get(/databases/$(database)/documents/audioRooms/$(roomId)).data.hostUid
+            && !exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(resource.data.uid)))
+          || resource.data.uid == request.auth.uid
+        );
       }
       match /messages/{messageId} {
         allow read: if signedIn();
