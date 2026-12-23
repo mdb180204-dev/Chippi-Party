@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'gift_transaction_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -92,7 +93,15 @@ class _GiftScreenState extends State<GiftScreen> {
       return;
     }
     if (!_pendingRequestIdsLoaded) return;
-    final fingerprint = '$receiverId|${gift['name']}|${gift['price']}';
+    final senderUid = FirebaseAuth.instance.currentUser?.uid;
+    if (senderUid == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please sign in again before sending a gift.')),
+      );
+      return;
+    }
+    // Pending retry keys must be isolated per sender account on shared devices.
+    final fingerprint = '$senderUid|$receiverId|${gift['name']}|${gift['price']}';
     final requestId = _pendingRequestIds.putIfAbsent(fingerprint, _newRequestId);
     await _persistPendingRequestIds();
     if (!mounted) return;
