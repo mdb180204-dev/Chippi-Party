@@ -10,12 +10,14 @@ class GiftTransactionService {
     required String receiverPublicId,
     required String giftName,
     required int price,
+    required String requestId,
   }) async {
     final callable = _functions.httpsCallable('sendGift');
     final result = await callable.call({
       'receiverPublicId': receiverPublicId.trim(),
       'giftName': giftName,
       'price': price,
+      'requestId': requestId,
     });
     return Map<String, dynamic>.from(result.data as Map);
   }
