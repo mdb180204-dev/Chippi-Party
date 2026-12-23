@@ -53,7 +53,7 @@ class WalletScreen extends StatelessWidget {
               const _SellerRechargePanel(),
               const SizedBox(height: 12),
               const Text(
-                'Card recharge will be enabled after a supported payment gateway and merchant account are configured.',
+                'To purchase CC, contact an authorized Seller. The Seller will add CC to your account after confirming your payment.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: Colors.white60),
               ),
