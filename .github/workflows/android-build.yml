@@ -1,5 +1,5 @@
 name: Android Build
-# Build this feature branch when its pull request is updated.
+# Build this feature branch when its pull request is updated, including compile fixes.
 
 on:
   workflow_dispatch:
