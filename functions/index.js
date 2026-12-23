@@ -1,6 +1,7 @@
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
+const { calculateGiftSettlement } = require('./gift-settlement');
 
 initializeApp();
 const db = getFirestore();
@@ -37,31 +38,34 @@ exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, asy
     }
     // Gift recipients receive Diamonds 1:1 and 20% CC cashback.
     // Self-gifting follows the same recipient cashback rule.
-    const cashback = Math.floor(price * 0.20);
-    const diamonds = price;
     const receiverBalance = Number(receiver.ccBalance || 0);
     const receiverDiamonds = Number(receiver.diamondBalance || 0);
+    const isSelfGift = senderUid === receiverUid;
+    const settlement = calculateGiftSettlement({
+      senderBalance, receiverBalance, receiverDiamonds, price, isSelfGift
+    });
+    const { cashback, diamonds } = settlement;
     if (!Number.isSafeInteger(receiverBalance) || receiverBalance < 0 ||
         !Number.isSafeInteger(receiverDiamonds) || receiverDiamonds < 0 ||
-        receiverDiamonds + diamonds > Number.MAX_SAFE_INTEGER ||
-        receiverBalance + cashback > Number.MAX_SAFE_INTEGER) {
+        settlement.receiverDiamondsAfter > Number.MAX_SAFE_INTEGER ||
+        settlement.receiverBalanceAfter > Number.MAX_SAFE_INTEGER) {
       throw new HttpsError('failed-precondition', 'Wallet balance is invalid or exceeds the supported limit.');
     }
 
-    if (senderUid === receiverUid) {
+    if (isSelfGift) {
       tx.set(senderRef, {
-        ccBalance: senderBalance - price + cashback,
-        diamondBalance: receiverDiamonds + diamonds,
+        ccBalance: settlement.senderBalanceAfter,
+        diamondBalance: settlement.receiverDiamondsAfter,
         updatedAt: FieldValue.serverTimestamp()
       }, { merge: true });
     } else {
       tx.set(senderRef, {
-        ccBalance: senderBalance - price,
+        ccBalance: settlement.senderBalanceAfter,
         updatedAt: FieldValue.serverTimestamp()
       }, { merge: true });
       tx.set(receiverRef, {
-        ccBalance: receiverBalance + cashback,
-        diamondBalance: receiverDiamonds + diamonds,
+        ccBalance: settlement.receiverBalanceAfter,
+        diamondBalance: settlement.receiverDiamondsAfter,
         updatedAt: FieldValue.serverTimestamp()
       }, { merge: true });
     }
