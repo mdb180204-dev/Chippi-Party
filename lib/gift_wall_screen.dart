@@ -14,7 +14,7 @@ class GiftWallScreen extends StatelessWidget {
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid == null) return const Scaffold(body: Center(child: Text('Please sign in.')));
     final query = FirebaseFirestore.instance.collection('giftTransactions')
-        .where('receiverUid', isEqualTo: uid).orderBy('createdAt', descending: true);
+        .where('receiverUid', isEqualTo: uid);
 
     return Scaffold(
       backgroundColor: _bg,
@@ -24,7 +24,14 @@ class GiftWallScreen extends StatelessWidget {
         builder: (context, snapshot) {
           if (snapshot.hasError) return const Center(child: Text('Gift Wall is unavailable. Check the Firestore index if prompted.'));
           if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-          final docs = snapshot.data!.docs;
+          final docs = snapshot.data!.docs.toList()
+            ..sort((a, b) {
+              final aTime = a.data()['createdAt'];
+              final bTime = b.data()['createdAt'];
+              final aMillis = aTime is Timestamp ? aTime.millisecondsSinceEpoch : 0;
+              final bMillis = bTime is Timestamp ? bTime.millisecondsSinceEpoch : 0;
+              return bMillis.compareTo(aMillis);
+            });
           final total = docs.fold<int>(0, (sum, doc) {
             final price = doc.data()['price'];
             return sum + (price is num ? price.toInt() : 0);
