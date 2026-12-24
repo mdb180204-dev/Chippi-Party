@@ -59,8 +59,7 @@ exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, asy
     const ledgerRef = db.collection('walletTransactions').doc();
     tx.set(txRef, {
       senderUid, receiverUid, receiverPublicId, giftName, price,
-      cashback, diamonds, hostShare: Math.floor(price * 0.60),
-      appShare: price - Math.floor(price * 0.60),
+      cashback, diamonds,
       createdAt
     });
     tx.set(ledgerRef, {
@@ -238,9 +237,6 @@ exports.requestDiamondExchange = onCall({ region: 'asia-south1' }, async (reques
     tx.create(requestRef, {
       uid,
       diamondsRequested: diamonds,
-      grossUsdEstimate: Number((diamonds / 100000 * 0.81).toFixed(2)),
-      hostUsdEstimate: Number((diamonds / 100000 * 0.71).toFixed(2)),
-      agencyUsdEstimate: Number((diamonds / 100000 * 0.10).toFixed(2)),
       status: 'pending',
       createdAt: FieldValue.serverTimestamp()
     });
