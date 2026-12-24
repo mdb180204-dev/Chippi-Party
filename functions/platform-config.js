@@ -79,7 +79,17 @@ exports.updatePlatformConfig = onCall({ region: 'asia-south1' }, async (request)
   const ref = db.collection('platformConfig').doc(CONFIG_ID);
   const auditRef = db.collection('adminAuditLogs').doc();
   await db.runTransaction(async (tx) => {
-    tx.set(ref, { settings, updatedAt: FieldValue.serverTimestamp(), updatedBy: uid }, { merge: true });
+    const currentSnap = await tx.get(ref);
+    const currentSettings = currentSnap.exists && currentSnap.data().settings &&
+      typeof currentSnap.data().settings === 'object'
+      ? currentSnap.data().settings
+      : {};
+    const mergedSettings = { ...currentSettings, ...settings };
+    tx.set(ref, {
+      settings: mergedSettings,
+      updatedAt: FieldValue.serverTimestamp(),
+      updatedBy: uid
+    }, { merge: true });
     tx.create(auditRef, {
       action: 'platform_config_updated',
       actorUid: uid,
