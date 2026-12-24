@@ -6,18 +6,6 @@ initializeApp();
 const db = getFirestore();
 const allowedGiftPrices = new Set([100, 500, 1000, 5000, 10000, 50000, 100000, 500000, 1000000, 2000000]);
 
-// Room Support always uses Saudi Arabia time, never the caller's device timezone.
-const ROOM_SUPPORT_TIME_ZONE = 'Asia/Riyadh';
-const riyadhDateFormatter = new Intl.DateTimeFormat('en-CA', {
-  timeZone: ROOM_SUPPORT_TIME_ZONE,
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-});
-function riyadhDateKey(date = new Date()) {
-  return riyadhDateFormatter.format(date);
-}
-
 exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, async (request) => {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
   const senderUid = request.auth.uid;
