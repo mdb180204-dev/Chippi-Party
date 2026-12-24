@@ -101,175 +101,134 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFF120B24),
-      appBar: AppBar(
-        title: const Text('Audio Rooms'),
-        backgroundColor: const Color(0xFF24123D),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: const Color(0xFF24143B),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: Colors.purpleAccent.withValues(alpha: 0.5)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Create Your Audio Room',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _titleController,
-                  maxLength: 40,
-                  decoration: const InputDecoration(
-                    hintText: 'Enter room name',
-                    counterText: '',
-                    filled: true,
-                    fillColor: Color(0xFF170D29),
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                const Text('Room Category'),
-                const SizedBox(height: 8),
-                DropdownButtonFormField<String>(
-                  value: _selectedCategory,
-                  decoration: const InputDecoration(filled: true, fillColor: Color(0xFF170D29), border: OutlineInputBorder()),
-                  items: const ['Boss Room', 'Chippi Room', 'Birthday Room'].map((category) => DropdownMenuItem(value: category, child: Text(category))).toList(),
-                  onChanged: (value) { if (value != null) setState(() => _selectedCategory = value); },
-                ),
-                const SizedBox(height: 12),
-                const Text('Select Microphone Seats'),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: AudioRoomScreen.seatOptions.map((count) {
-                    return ChoiceChip(
-                      label: Text('$count Seats'),
-                      selected: _selectedSeatCount == count,
-                      onSelected: (_) =>
-                          setState(() => _selectedSeatCount = count),
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 14),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: _creatingRoom ? null : _createRoom,
-                    icon: _creatingRoom
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.add),
-                    label: Text(_creatingRoom ? 'Creating...' : 'Create Room'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 22),
-          const Text(
-            'Live Audio Rooms',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 10),
-          StreamBuilder<List<AudioRoomInfo>>(
-            stream: _roomService.watchActiveRooms(),
-            builder: (context, snapshot) {
-              if (snapshot.hasError) {
-                return _roomMessage(
-                  'Could not load rooms. Please check your internet connection and Firestore access rules.',
-                );
-              }
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Center(child: CircularProgressIndicator()),
-                );
-              }
-              final rooms = snapshot.data ?? [];
-              if (rooms.isEmpty) {
-                return _roomMessage('There are no active audio rooms yet.');
-              }
-              const categories = ['Boss Room', 'Chippi Room', 'Birthday Room'];
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: categories.map((category) {
-                  final categoryRooms = rooms.where((room) => room.category == category).toList();
-                  return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Padding(padding: const EdgeInsets.fromLTRB(2, 14, 2, 8), child: Text(category, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.pinkAccent))),
-                    if (categoryRooms.isEmpty) _roomMessage('No $category rooms yet.'),
-                    ...categoryRooms.map((room) {
-                  return Card(
-                    color: const Color(0xFF2D1948),
-                    margin: const EdgeInsets.only(bottom: 10),
-                    child: ListTile(
-                      leading: const CircleAvatar(
-                        backgroundColor: Color(0xFF4A2674),
-                        child: Icon(Icons.mic, color: Colors.pinkAccent),
-                      ),
-                      title: Text(
-                        room.title,
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                      subtitle: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('${room.hostName} • ${room.seatCount} seats'),
-                          const SizedBox(height: 3),
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Text('Room ID: '),
-                              Flexible(child: ColorfulPublicId(
-                                value: room.publicRoomId,
-                                fontSize: 12,
-                              )),
-                              IconButton(
-                                visualDensity: VisualDensity.compact,
-                                constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-                                padding: EdgeInsets.zero,
-                                tooltip: 'Copy Room ID',
-                                icon: const Icon(Icons.copy, size: 14, color: Colors.pinkAccent),
-                                onPressed: () async {
-                                  await Clipboard.setData(ClipboardData(text: room.publicRoomId));
-                                  if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(content: Text('Room ID copied')),
-                                    );
-                                  }
-                                },
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                      trailing: const Icon(
-                        Icons.arrow_forward_ios,
-                        size: 16,
-                        color: Colors.pinkAccent,
-                      ),
-                      onTap: () => _joinRoom(room),
-                    ),
-                  );
-                    }),
-                  ]);
-                }).toList(),
-              );
-            },
-          ),
-        ],
-      ),
+      appBar: AppBar(backgroundColor: const Color(0xFF120B24),
+        title: const Text('Audio Rooms', style: TextStyle(fontWeight: FontWeight.w800))),
+      body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 26), children: [
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(22),
+            gradient: const LinearGradient(colors: [Color(0xFF7133B7), Color(0xFFB52F83), Color(0xFF38206F)],
+              begin: Alignment.topLeft, end: Alignment.bottomRight),
+            boxShadow: const [BoxShadow(color: Color(0x554F1A83), blurRadius: 18, offset: Offset(0, 7))]),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('MAKE YOUR OWN SPACE', style: TextStyle(color: Colors.white70,
+              fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+            const SizedBox(height: 7),
+            const Text('Create an Audio Room', style: TextStyle(color: Colors.white,
+              fontSize: 22, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 5),
+            const Text('Bring your friends together and start talking.',
+              style: TextStyle(color: Color(0xFFEEDFFF), fontSize: 12)),
+            const SizedBox(height: 16),
+            TextField(controller: _titleController, maxLength: 40,
+              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+              decoration: InputDecoration(hintText: 'Enter room name', counterText: '',
+                filled: true, fillColor: const Color(0x55170D29),
+                prefixIcon: const Icon(Icons.edit_rounded, color: Colors.white70),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14),
+                  borderSide: const BorderSide(color: Color(0x66FFFFFF))),
+                focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14),
+                  borderSide: const BorderSide(color: Color(0xFFFFC45C), width: 1.5)))),
+            const SizedBox(height: 14),
+            const Text('ROOM CATEGORY', style: TextStyle(color: Colors.white70,
+              fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1)),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              _categoryChoice('Boss Room', Icons.workspace_premium_rounded, const Color(0xFFFFC45C)),
+              _categoryChoice('Chippi Room', Icons.mic_rounded, const Color(0xFFFF75B8)),
+              _categoryChoice('Birthday Room', Icons.cake_rounded, const Color(0xFFCEAAFF)),
+            ]),
+            const SizedBox(height: 16),
+            const Text('MICROPHONE SEATS', style: TextStyle(color: Colors.white70,
+              fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1)),
+            const SizedBox(height: 9),
+            Wrap(spacing: 8, runSpacing: 8, children: AudioRoomScreen.seatOptions.map((count) =>
+              ChoiceChip(label: Text('$count Seats'), selected: _selectedSeatCount == count,
+                showCheckmark: false, selectedColor: const Color(0xFFFFC45C),
+                backgroundColor: const Color(0x5530164C),
+                labelStyle: TextStyle(color: _selectedSeatCount == count
+                  ? const Color(0xFF32144F) : Colors.white, fontWeight: FontWeight.w800),
+                side: BorderSide(color: _selectedSeatCount == count
+                  ? const Color(0xFFFFC45C) : const Color(0x66FFFFFF)),
+                onSelected: (_) => setState(() => _selectedSeatCount = count))).toList()),
+            const SizedBox(height: 18),
+            SizedBox(width: double.infinity, child: FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFFC45C),
+                foregroundColor: const Color(0xFF32144F), padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+              onPressed: _creatingRoom ? null : _createRoom,
+              icon: _creatingRoom ? const SizedBox(width: 18, height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.add_circle_outline_rounded),
+              label: Text(_creatingRoom ? 'Creating Room...' : 'Create Room',
+                style: const TextStyle(fontWeight: FontWeight.w900)))),
+          ]),
+        ),
+        const SizedBox(height: 24),
+        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          const Text('Live Audio Rooms', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
+          Container(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+            decoration: BoxDecoration(color: const Color(0x33FF4FA3), borderRadius: BorderRadius.circular(20)),
+            child: const Text('LIVE', style: TextStyle(color: Color(0xFFFF8CC3),
+              fontSize: 10, fontWeight: FontWeight.w900))),
+        ]),
+        const SizedBox(height: 10),
+        StreamBuilder<List<AudioRoomInfo>>(stream: _roomService.watchActiveRooms(),
+          builder: (context, snapshot) {
+            if (snapshot.hasError) return _roomMessage('Could not load rooms. Please check your internet connection and Firestore access rules.');
+            if (snapshot.connectionState == ConnectionState.waiting) return const Padding(
+              padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()));
+            final rooms = snapshot.data ?? [];
+            if (rooms.isEmpty) return _roomMessage('There are no active audio rooms yet.');
+            const categories = ['Boss Room', 'Chippi Room', 'Birthday Room'];
+            return Column(crossAxisAlignment: CrossAxisAlignment.start, children: categories.map((category) {
+              final categoryRooms = rooms.where((room) => room.category == category).toList();
+              if (categoryRooms.isEmpty) return const SizedBox.shrink();
+              return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Padding(padding: const EdgeInsets.fromLTRB(2, 14, 2, 8),
+                  child: Text(category, style: const TextStyle(fontSize: 15,
+                    fontWeight: FontWeight.w800, color: Color(0xFFFF75B8)))),
+                ...categoryRooms.map((room) => Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  decoration: BoxDecoration(color: const Color(0xFF2D1948),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: const Color(0xFF70459A).withValues(alpha: .5))),
+                  child: ListTile(contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 5),
+                    leading: Container(width: 44, height: 44,
+                      decoration: BoxDecoration(borderRadius: BorderRadius.circular(13),
+                        gradient: const LinearGradient(colors: [Color(0xFF8C55FF), Color(0xFFFF4FA3)])),
+                      child: const Icon(Icons.graphic_eq_rounded, color: Colors.white)),
+                    title: Text(room.title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w800)),
+                    subtitle: Padding(padding: const EdgeInsets.only(top: 4),
+                      child: Row(children: [
+                        Expanded(child: Text(room.hostName + ' • ' + room.seatCount.toString() + ' seats',
+                          maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white70, fontSize: 11))),
+                        const SizedBox(width: 5),
+                        ColorfulPublicId(value: room.publicRoomId, fontSize: 11),
+                      ])),
+                    trailing: const Icon(Icons.arrow_forward_ios_rounded,
+                      color: Color(0xFFFF75B8), size: 16),
+                    onTap: () => _joinRoom(room))),
+              ]);
+            }).toList());
+          }),
+      ]),
     );
+  }
+
+  Widget _categoryChoice(String category, IconData icon, Color accent) {
+    final selected = _selectedCategory == category;
+    return ChoiceChip(avatar: Icon(icon, size: 17,
+        color: selected ? const Color(0xFF32144F) : accent),
+      label: Text(category), selected: selected, showCheckmark: false,
+      selectedColor: const Color(0xFFFFC45C), backgroundColor: const Color(0x5530164C),
+      labelStyle: TextStyle(color: selected ? const Color(0xFF32144F) : Colors.white,
+        fontSize: 11, fontWeight: FontWeight.w800),
+      side: BorderSide(color: selected ? const Color(0xFFFFC45C) : const Color(0x66FFFFFF)),
+      onSelected: (_) => setState(() => _selectedCategory = category));
   }
 
   Widget _roomMessage(String message) {
@@ -309,6 +268,8 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   bool _isOwner = false, _isAdmin = false;
   String _connectionMessage = 'Connecting to audio room...';
   int _myUid = 0;
+  bool _localMicMuted = true;
+  final TextEditingController _messageController = TextEditingController();
   String get _myId => FirebaseAuth.instance.currentUser?.uid ?? '';
 
   @override
@@ -483,7 +444,8 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   Future<void> _joinSeat(int seat) async {
     try {
       await _service.joinSeat(widget.roomId, seat);
-      if (_joined) await _engine.muteLocalAudioStream(false);
+      if (_joined) await _engine.muteLocalAudioStream(true);
+      if (mounted) setState(() => _localMicMuted = true);
     } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); }
   }
 
@@ -491,6 +453,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
     try {
       await _service.leaveSeat(widget.roomId, seat);
       if (_joined) await _engine.muteLocalAudioStream(true);
+      if (mounted) setState(() => _localMicMuted = true);
     } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); }
   }
 
@@ -506,8 +469,39 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
     } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); }
   }
 
+
+  Future<void> _toggleLocalMic() async {
+    final nextMuted = !_localMicMuted;
+    try {
+      if (_joined) await _engine.muteLocalAudioStream(nextMuted);
+      if (mounted) setState(() => _localMicMuted = nextMuted);
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Microphone update failed: ' + error.toString())));
+    }
+  }
+
+  Future<void> _sendRoomMessage() async {
+    final message = _messageController.text.trim();
+    if (message.isEmpty) return;
+    try {
+      await _service.sendMessage(widget.roomId, message);
+      _messageController.clear();
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Message not sent: ' + error.toString())));
+    }
+  }
+
+  Future<void> _copyRoomInvite() async {
+    await Clipboard.setData(ClipboardData(
+      text: 'Join my Chippi Party audio room! Room ID: ' + widget.publicRoomId));
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Room invite copied.')));
+  }
+
   @override
-  void dispose() { _leaveAgora(); super.dispose(); }
+  void dispose() { _messageController.dispose(); _leaveAgora(); super.dispose(); }
 
   @override
   Widget build(BuildContext context) {
@@ -515,33 +509,63 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFF120B24),
       appBar: AppBar(
-        title: Text(widget.seatCount.toString() + ' Seat Audio Room'),
-        backgroundColor: const Color(0xFF24123D),
+        backgroundColor: const Color(0xFF120B24),
+        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Chippi Audio Room', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          Text(widget.seatCount.toString() + ' microphone seats',
+            style: const TextStyle(fontSize: 10, color: Colors.white60)),
+        ]),
         actions: [
-          if (_isOwner) IconButton(tooltip: 'Manage Admins', icon: const Icon(Icons.admin_panel_settings), onPressed: _manageAdmins),
-          if (_isOwner) IconButton(tooltip: 'Kicked Members', icon: const Icon(Icons.gavel), onPressed: _showKickList),
+          IconButton(tooltip: 'Copy room invite', icon: const Icon(Icons.share_outlined), onPressed: _copyRoomInvite),
+          if (_isOwner) IconButton(tooltip: 'Manage Admins',
+            icon: const Icon(Icons.admin_panel_settings_outlined), onPressed: _manageAdmins),
+          if (_isOwner) IconButton(tooltip: 'Kicked Members',
+            icon: const Icon(Icons.gavel_rounded), onPressed: _showKickList),
         ],
       ),
-      body: Column(children: [
-        Padding(padding: const EdgeInsets.all(12), child: Column(children: [
-          Text(_isOwner ? 'ROOM OWNER' : _isAdmin ? 'ROOM ADMIN' : 'ROOM MEMBER',
-            style: const TextStyle(color: Colors.pinkAccent, fontSize: 18, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 8),
-          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            const Text('Room ID: ', style: TextStyle(color: Colors.white70, fontSize: 12)),
-            Flexible(child: ColorfulPublicId(value: widget.publicRoomId, fontSize: 12)),
-            IconButton(
-              tooltip: 'Copy Room ID',
-              icon: const Icon(Icons.copy, color: Colors.pinkAccent, size: 19),
-              onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: widget.publicRoomId));
-                if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Room ID copied.')));
-              },
-            ),
+      body: SafeArea(child: Column(children: [
+        Container(
+          margin: const EdgeInsets.fromLTRB(14, 4, 14, 10),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+          decoration: BoxDecoration(color: const Color(0xFF24143B),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFF70459A).withValues(alpha: .55))),
+          child: Row(children: [
+            Container(width: 38, height: 38,
+              decoration: const BoxDecoration(shape: BoxShape.circle,
+                gradient: LinearGradient(colors: [Color(0xFF8C55FF), Color(0xFFFF4FA3)])),
+              child: const Icon(Icons.graphic_eq_rounded, color: Colors.white)),
+            const SizedBox(width: 10),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(_isOwner ? 'ROOM OWNER' : _isAdmin ? 'ROOM ADMIN' : 'ROOM MEMBER',
+                style: const TextStyle(color: Color(0xFFFF83BE), fontSize: 10,
+                  fontWeight: FontWeight.w900, letterSpacing: .8)),
+              const SizedBox(height: 3),
+              Row(children: [
+                const Text('ID ', style: TextStyle(color: Colors.white54, fontSize: 11)),
+                Flexible(child: ColorfulPublicId(value: widget.publicRoomId, fontSize: 12)),
+                IconButton(constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+                  padding: EdgeInsets.zero, visualDensity: VisualDensity.compact,
+                  tooltip: 'Copy Room ID', icon: const Icon(Icons.copy_rounded, size: 14, color: Color(0xFFFF83BE)),
+                  onPressed: () async {
+                    await Clipboard.setData(ClipboardData(text: widget.publicRoomId));
+                    if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Room ID copied.')));
+                  }),
+              ]),
+            ])),
+            Container(width: 8, height: 8, decoration: BoxDecoration(shape: BoxShape.circle,
+              color: _joined ? Colors.greenAccent : Colors.orangeAccent)),
+            const SizedBox(width: 5),
+            Text(_connecting ? 'Connecting' : _joined ? 'Live' : 'Offline',
+              style: const TextStyle(fontSize: 10, color: Colors.white70)),
           ]),
-          Text(_connectionMessage, textAlign: TextAlign.center, style: TextStyle(color: _joined ? Colors.greenAccent : Colors.orangeAccent)),
-          if (_connecting) const Padding(padding: EdgeInsets.all(8), child: CircularProgressIndicator()),
-        ])),
+        ),
+        if (!_joined && !_connecting) Padding(padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+          child: Text(_connectionMessage, textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.orangeAccent, fontSize: 11))),
+        if (_connecting) const Padding(padding: EdgeInsets.only(bottom: 8),
+          child: LinearProgressIndicator(minHeight: 2, color: Color(0xFFFF4FA3))),
         Expanded(child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
           stream: _service.watchSeats(widget.roomId),
           builder: (context, snapshot) {
@@ -552,41 +576,151 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
               final data = doc.data();
               byNumber[(data['seatNumber'] as num?)?.toInt() ?? int.tryParse(doc.id) ?? 0] = data;
             }
+            final columns = widget.seatCount <= 5 ? 3 : widget.seatCount <= 10 ? 3 : 4;
             return GridView.builder(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.fromLTRB(14, 3, 14, 12),
               itemCount: widget.seatCount,
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisExtent: 176, crossAxisSpacing: 12, mainAxisSpacing: 12),
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: columns, mainAxisExtent: 116, crossAxisSpacing: 9, mainAxisSpacing: 9),
               itemBuilder: (context, index) {
-                final number = index + 1, data = byNumber[index + 1] ?? {};
+                final number = index + 1;
+                final data = byNumber[number] ?? {};
                 final uid = data['uid'] as String? ?? '';
                 final name = data['name'] as String? ?? '';
-                final occupied = uid.isNotEmpty, locked = data['locked'] == true, muted = data['muted'] == true, mine = uid == _myId;
-                return Card(
-                  color: const Color(0xFF2A1745),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: occupied ? Colors.pinkAccent : Colors.deepPurpleAccent)),
-                  child: Padding(padding: const EdgeInsets.all(8), child: Column(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      Icon(locked ? Icons.lock : muted ? Icons.mic_off : occupied ? Icons.mic : Icons.mic_none, color: muted ? Colors.redAccent : Colors.white, size: 26),
-                      Text(locked ? 'Locked' : occupied ? name : 'Seat ' + number.toString(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                      if (mine) TextButton(onPressed: () => _leaveSeat(number), child: const Text('Leave Seat'))
-                      else if (!occupied && !locked) TextButton(onPressed: () => _joinSeat(number), child: const Text('Join Seat'))
-                      else if (occupied) const Text('Occupied', style: TextStyle(color: Colors.white60)),
-                      if (canModerate) Wrap(alignment: WrapAlignment.center, spacing: 0, children: [
-                        if (_isOwner) IconButton(visualDensity: VisualDensity.compact, tooltip: locked ? 'Unlock Seat' : 'Lock Seat', onPressed: () => _toggleLock(number, locked), icon: Icon(locked ? Icons.lock_open : Icons.lock, color: Colors.orangeAccent, size: 19)),
-                        if (occupied) ...[
-                          IconButton(visualDensity: VisualDensity.compact, tooltip: muted ? 'Unmute' : 'Mute', onPressed: () => _toggleMute(number, muted, uid), icon: Icon(muted ? Icons.mic : Icons.mic_off, color: Colors.amber, size: 19)),
-                          IconButton(visualDensity: VisualDensity.compact, tooltip: 'Kick', onPressed: () => _showKickOptions(uid, name), icon: const Icon(Icons.person_remove, color: Colors.redAccent, size: 19)),
-                        ],
-                      ]),
-                    ],
-                  )),
+                final occupied = uid.isNotEmpty;
+                final locked = data['locked'] == true;
+                final muted = data['muted'] == true;
+                final mine = uid == _myId;
+                final accent = locked ? Colors.orangeAccent :
+                  occupied ? const Color(0xFFFF6DB3) : const Color(0xFF9672C5);
+                return Container(
+                  decoration: BoxDecoration(color: const Color(0xFF24143B),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: accent.withValues(alpha: occupied ? .9 : .45),
+                      width: occupied ? 1.4 : 1),
+                    boxShadow: occupied ? [BoxShadow(color: accent.withValues(alpha: .12), blurRadius: 12)] : null),
+                  child: Padding(padding: const EdgeInsets.all(7),
+                    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      Container(width: 36, height: 36,
+                        decoration: BoxDecoration(shape: BoxShape.circle, color: accent.withValues(alpha: .16)),
+                        child: Icon(locked ? Icons.lock_rounded : muted ? Icons.mic_off_rounded :
+                          occupied ? Icons.person_rounded : Icons.add_rounded, color: accent, size: 19)),
+                      const SizedBox(height: 5),
+                      Text(locked ? 'Locked' : occupied ? name : 'Seat ' + number.toString(),
+                        maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 3),
+                      if (mine) GestureDetector(onTap: () => _leaveSeat(number),
+                        child: const Text('Leave', style: TextStyle(color: Color(0xFFFF83BE),
+                          fontSize: 10, fontWeight: FontWeight.w800)))
+                      else if (!occupied && !locked) GestureDetector(onTap: () => _joinSeat(number),
+                        child: const Text('Take seat', style: TextStyle(color: Color(0xFFBDA1FF),
+                          fontSize: 10, fontWeight: FontWeight.w800)))
+                      else if (occupied) Text(muted ? 'Muted' : 'Speaking',
+                        style: TextStyle(color: muted ? Colors.white54 : Colors.greenAccent,
+                          fontSize: 9, fontWeight: FontWeight.w700)),
+                      if (canModerate && (occupied || _isOwner))
+                        SizedBox(height: 21, child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                          if (_isOwner) IconButton(visualDensity: VisualDensity.compact,
+                            constraints: const BoxConstraints.tightFor(width: 25, height: 22),
+                            padding: EdgeInsets.zero, tooltip: locked ? 'Unlock Seat' : 'Lock Seat',
+                            onPressed: () => _toggleLock(number, locked),
+                            icon: Icon(locked ? Icons.lock_open_rounded : Icons.lock_outline,
+                              color: Colors.orangeAccent, size: 14)),
+                          if (occupied) IconButton(visualDensity: VisualDensity.compact,
+                            constraints: const BoxConstraints.tightFor(width: 25, height: 22),
+                            padding: EdgeInsets.zero, tooltip: muted ? 'Unmute' : 'Mute',
+                            onPressed: () => _toggleMute(number, muted, uid),
+                            icon: Icon(muted ? Icons.mic_rounded : Icons.mic_off_rounded,
+                              color: Colors.amber, size: 14)),
+                          if (occupied) IconButton(visualDensity: VisualDensity.compact,
+                            constraints: const BoxConstraints.tightFor(width: 25, height: 22),
+                            padding: EdgeInsets.zero, tooltip: 'Kick',
+                            onPressed: () => _showKickOptions(uid, name),
+                            icon: const Icon(Icons.person_remove_alt_1_rounded,
+                              color: Colors.redAccent, size: 14)),
+                        ])),
+                    ])),
                 );
               },
             );
           },
         )),
-      ]),
+        Container(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          decoration: const BoxDecoration(color: Color(0xFF1D1131),
+            border: Border(top: BorderSide(color: Color(0xFF493064)))),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Row(children: [
+              const Icon(Icons.forum_outlined, color: Color(0xFFFF83BE), size: 17),
+              const SizedBox(width: 7),
+              const Text('Room Chat', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+              const Spacer(),
+              Text('Live messages', style: TextStyle(color: Colors.white.withValues(alpha: .45), fontSize: 10)),
+            ]),
+            const SizedBox(height: 7),
+            SizedBox(height: 72, child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+              stream: _service.messages(widget.roomId).orderBy('createdAt').limit(40).snapshots(),
+              builder: (context, snapshot) {
+                if (snapshot.hasError) return const Center(child: Text('Chat is temporarily unavailable.',
+                  style: TextStyle(fontSize: 10, color: Colors.white54)));
+                if (!snapshot.hasData || snapshot.data!.docs.isEmpty) return const Center(
+                  child: Text('Say hello to everyone in the room!',
+                    style: TextStyle(fontSize: 10, color: Colors.white54)));
+                final docs = snapshot.data!.docs;
+                return ListView.builder(reverse: true, itemCount: docs.length,
+                  itemBuilder: (context, index) {
+                    final data = docs[docs.length - 1 - index].data();
+                    final sender = data['name'] as String? ?? 'Chippi User';
+                    final message = data['text'] as String? ?? '';
+                    final mine = data['uid'] == _myId;
+                    return Padding(padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: RichText(text: TextSpan(children: [
+                        TextSpan(text: sender + ': ', style: TextStyle(
+                          color: mine ? const Color(0xFFFF83BE) : const Color(0xFFBDA1FF),
+                          fontWeight: FontWeight.w800, fontSize: 10)),
+                        TextSpan(text: message, style: const TextStyle(color: Colors.white, fontSize: 10)),
+                      ])));
+                  });
+              },
+            )),
+            const SizedBox(height: 8),
+            Row(children: [
+              Expanded(child: TextField(controller: _messageController,
+                textInputAction: TextInputAction.send, onSubmitted: (_) => _sendRoomMessage(),
+                maxLength: 300,
+                decoration: InputDecoration(counterText: '', hintText: 'Write a message...',
+                  isDense: true, filled: true, fillColor: const Color(0xFF2A1941),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none)))),
+              const SizedBox(width: 7),
+              IconButton.filled(style: IconButton.styleFrom(backgroundColor: const Color(0xFFFF4FA3),
+                foregroundColor: Colors.white), onPressed: _sendRoomMessage,
+                icon: const Icon(Icons.send_rounded, size: 18)),
+            ]),
+            const SizedBox(height: 7),
+            Row(children: [
+              Expanded(child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: _localMicMuted ? Colors.white : const Color(0xFF32144F),
+                  backgroundColor: _localMicMuted ? const Color(0xFF382451) : const Color(0xFFFFC45C),
+                  side: BorderSide.none, padding: const EdgeInsets.symmetric(vertical: 10)),
+                onPressed: _joined ? _toggleLocalMic : null,
+                icon: Icon(_localMicMuted ? Icons.mic_off_rounded : Icons.mic_rounded, size: 17),
+                label: Text(_localMicMuted ? 'Mic Off' : 'Mic On',
+                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800)))),
+              const SizedBox(width: 8),
+              Expanded(child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFFFF83BE),
+                  side: const BorderSide(color: Color(0x66FF83BE)),
+                  padding: const EdgeInsets.symmetric(vertical: 10)),
+                onPressed: _copyRoomInvite, icon: const Icon(Icons.share_outlined, size: 17),
+                label: const Text('Invite', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)))),
+            ]),
+          ]),
+        ),
+      ])),
     );
   }
+
 }
