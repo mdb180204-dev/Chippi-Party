@@ -16,7 +16,6 @@ import 'vip_screen.dart';
 import 'social_screen.dart';
 import 'gift_wall_screen.dart';
 import 'diamond_exchange_screen.dart';
-import 'wallet_history_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
