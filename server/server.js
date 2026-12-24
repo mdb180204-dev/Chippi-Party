@@ -11,6 +11,8 @@ app.use(express.json({
 
 const APP_ID = process.env.AGORA_APP_ID;
 const APP_CERTIFICATE = process.env.AGORA_APP_CERTIFICATE;
+const AGORA_CUSTOMER_ID = process.env.AGORA_CUSTOMER_ID || "";
+const AGORA_CUSTOMER_SECRET = process.env.AGORA_CUSTOMER_SECRET || "";
 const FIREBASE_SERVICE_ACCOUNT = process.env.FIREBASE_SERVICE_ACCOUNT;
 const OWNER_UID = process.env.OWNER_UID || "";
 
@@ -142,6 +144,34 @@ app.post("/rtc-token", requireFirebaseUser, async (req, res) => {
 });
 
 // Agora RTC event notifications are the source of truth for actual channel presence.
+function isAgoraUidInChannel(channelData, uid) {
+  if (!channelData || channelData.success !== true || !channelData.data ||
+      channelData.data.channel_exist !== true) return false;
+  const data = channelData.data;
+  const users = data.mode === 1
+    ? data.users
+    : [...(Array.isArray(data.broadcasters) ? data.broadcasters : []),
+       ...(Array.isArray(data.audience) ? data.audience : [])];
+  return Array.isArray(users) && users.some((candidate) => Number(candidate) === uid);
+}
+
+async function queryAgoraChannelPresence(channelName, uid) {
+  if (!AGORA_CUSTOMER_ID || !AGORA_CUSTOMER_SECRET || !APP_ID) {
+    throw new Error("Agora REST API credentials are not configured");
+  }
+  const credential = Buffer.from(`${AGORA_CUSTOMER_ID}:${AGORA_CUSTOMER_SECRET}`).toString("base64");
+  const response = await fetch(
+    `https://api.agora.io/dev/v1/channel/user/${encodeURIComponent(APP_ID)}/${encodeURIComponent(channelName)}`,
+    {
+      method: "GET",
+      headers: { Authorization: `Basic ${credential}`, Accept: "application/json" },
+      signal: AbortSignal.timeout(5000)
+    }
+  );
+  if (!response.ok) throw new Error(`Agora presence query failed: ${response.status}`);
+  return isAgoraUidInChannel(await response.json(), uid);
+}
+
 function isRtcPresenceEvent(event) {
   const payload = event && event.payload || {};
   return !!event && event.productId === 1 &&
@@ -274,8 +304,16 @@ app.post("/room-membership", requireFirebaseUser, async (req, res) => {
 
     const memberSnap = await memberRef.get();
     if (!memberSnap.exists || memberSnap.get("status") !== "online" ||
-        memberSnap.get("channelName") !== channelName) {
+        memberSnap.get("channelName") !== channelName ||
+        !Number.isInteger(memberSnap.get("agoraUid"))) {
       return res.status(409).json({ error: "Agora has not confirmed that you joined this room" });
+    }
+    // A client heartbeat alone is never trusted: verify the UID against Agora's live roster.
+    const stillInChannel = await queryAgoraChannelPresence(channelName, memberSnap.get("agoraUid"));
+    if (!stillInChannel) {
+      const now = admin.firestore.Timestamp.now();
+      await memberRef.set({ status: "offline", expiresAt: now, lastSeenAt: now }, { merge: true });
+      return res.status(409).json({ error: "Agora confirms that you are no longer in this room" });
     }
     const now = admin.firestore.Timestamp.now();
     const expiresAt = admin.firestore.Timestamp.fromMillis(Date.now() + 90000);
