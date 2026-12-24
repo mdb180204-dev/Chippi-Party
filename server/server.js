@@ -1,4 +1,5 @@
 const express = require("express");
+const crypto = require("crypto");
 const admin = require("firebase-admin");
 const { RtcTokenBuilder, RtcRole } = require("agora-access-token");
 
@@ -93,40 +94,53 @@ app.get("/", (req, res) => {
 
 app.post("/rtc-token", requireFirebaseUser, async (req, res) => {
   try {
-    const { channelName, uid } = req.body;
-
+    const { roomId } = req.body || {};
+    if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(roomId)) {
+      return res.status(400).json({ error: "Invalid roomId" });
+    }
     if (!APP_ID || !APP_CERTIFICATE) {
       return res.status(500).json({ error: "Agora credentials are missing" });
     }
 
-    if (
-      typeof channelName !== "string" ||
-      !/^[a-zA-Z0-9_-]{1,64}$/.test(channelName) ||
-      !Number.isInteger(uid) ||
-      uid < 1 ||
-      uid > 4294967295
-    ) {
-      return res.status(400).json({ error: "Invalid channelName or uid" });
+    // The server is the authority for room/channel access. Never accept a
+    // caller-selected channel or Agora UID.
+    const roomSnap = await db().collection("audioRooms").doc(roomId).get();
+    if (!roomSnap.exists || roomSnap.get("isActive") !== true) {
+      return res.status(404).json({ error: "This room is no longer available" });
+    }
+    const channelName = roomSnap.get("channelName");
+    if (typeof channelName !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(channelName)) {
+      return res.status(409).json({ error: "Room audio channel is not configured" });
     }
 
-    const currentTime = Math.floor(Date.now() / 1000);
-    const privilegeExpireTime = currentTime + 3600;
+    const roomRef = db().collection("audioRooms").doc(roomId);
+    const kickSnap = await roomRef.collection("kicks").doc(req.user.uid).get();
+    if (kickSnap.exists) {
+      const kick = kickSnap.data() || {};
+      const expiry = kick.expiresAt;
+      const activeKick = kick.permanent === true ||
+        (expiry && typeof expiry.toDate === "function" && expiry.toDate().getTime() > Date.now());
+      if (activeKick) return res.status(403).json({ error: "You are kicked from this room" });
+    }
+
+    // Only a user occupying a seat with their mic explicitly enabled receives
+    // publisher privileges. Everyone else receives subscriber-only access.
+    const seatSnap = await roomRef.collection("seats")
+      .where("uid", "==", req.user.uid).limit(1).get();
+    const activeSeat = !seatSnap.empty && seatSnap.docs[0].get("muted") === false;
+    const role = activeSeat ? RtcRole.PUBLISHER : RtcRole.SUBSCRIBER;
+
+    // Stable, server-derived non-zero 32-bit Agora UID for this Firebase user.
+    const uid = crypto.createHash("sha256").update(req.user.uid).digest().readUInt32BE(0) || 1;
+    const privilegeExpireTime = Math.floor(Date.now() / 1000) + 300;
     const token = RtcTokenBuilder.buildTokenWithUid(
-      APP_ID,
-      APP_CERTIFICATE,
-      channelName,
-      uid,
-      RtcRole.PUBLISHER,
-      privilegeExpireTime
+      APP_ID, APP_CERTIFICATE, channelName, uid, role, privilegeExpireTime
     );
 
     return res.json({
-      token,
-      appId: APP_ID,
-      channelName,
-      uid,
-      expiresAt: privilegeExpireTime,
-      userId: req.user.uid
+      token, appId: APP_ID, channelName, uid,
+      role: activeSeat ? "publisher" : "subscriber",
+      expiresAt: privilegeExpireTime, userId: req.user.uid
     });
   } catch (_) {
     return res.status(500).json({ error: "Could not create RTC token" });

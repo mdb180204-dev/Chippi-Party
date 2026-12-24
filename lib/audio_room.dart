@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'gift_screen.dart';
 import 'package:flutter/services.dart';
@@ -271,13 +273,65 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   int _myUid = 0;
   bool _localMicMuted = true;
   final TextEditingController _messageController = TextEditingController();
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _mySeatAccessSubscription;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _myKickAccessSubscription;
   String get _myId => FirebaseAuth.instance.currentUser?.uid ?? '';
 
   @override
   void initState() {
     super.initState();
     _loadPermissions();
+    _monitorRoomAccess();
     _connectAgora();
+  }
+
+  void _monitorRoomAccess() {
+    if (_myId.isEmpty) return;
+    _mySeatAccessSubscription = _service.seats(widget.roomId)
+        .where('uid', isEqualTo: _myId)
+        .snapshots()
+        .listen((snapshot) {
+      final hasUnmutedSeat = snapshot.docs.any((doc) => doc.data()['muted'] == false);
+      if (!hasUnmutedSeat) _forceLocalAudienceMode();
+    }, onError: (_) {
+      _forceLocalAudienceMode();
+    });
+
+    _myKickAccessSubscription = _service.watchMyKick(widget.roomId)
+        .listen((snapshot) {
+      if (!snapshot.exists) return;
+      final data = snapshot.data() ?? <String, dynamic>{};
+      final expiry = data['expiresAt'];
+      final active = data['permanent'] == true ||
+          (expiry is Timestamp && expiry.toDate().isAfter(DateTime.now()));
+      if (active) _disconnectForKick();
+    }, onError: (_) {
+      _forceLocalAudienceMode();
+    });
+  }
+
+  Future<void> _forceLocalAudienceMode() async {
+    if (!_engineInitialized || !_joined) return;
+    try {
+      await _engine.muteLocalAudioStream(true);
+      await _engine.setClientRole(role: ClientRoleType.clientRoleAudience);
+      if (mounted && !_localMicMuted) setState(() => _localMicMuted = true);
+    } catch (_) {}
+  }
+
+  Future<void> _disconnectForKick() async {
+    await _forceLocalAudienceMode();
+    if (!_engineInitialized || !_joined) return;
+    try {
+      await _engine.leaveChannel();
+    } catch (_) {}
+    if (mounted) {
+      setState(() {
+        _joined = false;
+        _connecting = false;
+        _connectionMessage = 'You have been removed from this room.';
+      });
+    }
   }
 
   Future<void> _loadPermissions() async {
@@ -295,9 +349,9 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
       await _service.ensureCanEnterRoom(widget.roomId);
       final permission = await Permission.microphone.request();
       if (!permission.isGranted) throw Exception('Microphone permission is required');
-      _myUid = user.uid.hashCode & 0x7fffffff;
-      if (_myUid == 0) _myUid = 1;
-      final tokenData = await AgoraTokenService.getToken(channelName: widget.channelName, uid: _myUid);
+      final tokenData = await AgoraTokenService.getToken(roomId: widget.roomId);
+      final authorizedChannel = tokenData['channelName'] as String;
+      _myUid = (tokenData['uid'] as num).toInt();
       _engine = createAgoraRtcEngine();
       await _engine.initialize(RtcEngineContext(appId: AgoraConfig.appId));
       _engineInitialized = true;
@@ -305,11 +359,13 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
       await _engine.muteLocalAudioStream(true);
       await _engine.joinChannel(
         token: tokenData['token'] as String,
-        channelId: widget.channelName,
+        channelId: authorizedChannel,
         uid: _myUid,
-        options: const ChannelMediaOptions(
+        options: ChannelMediaOptions(
           channelProfile: ChannelProfileType.channelProfileLiveBroadcasting,
-          clientRoleType: ClientRoleType.clientRoleBroadcaster,
+          clientRoleType: tokenData['role'] == 'publisher'
+              ? ClientRoleType.clientRoleBroadcaster
+              : ClientRoleType.clientRoleAudience,
         ),
       );
       // Re-check after Agora connects in case a Room Owner issued a kick
@@ -449,7 +505,10 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   Future<void> _joinSeat(int seat) async {
     try {
       await _service.joinSeat(widget.roomId, seat);
-      if (_joined) await _engine.muteLocalAudioStream(true);
+      if (_joined) {
+        await _engine.muteLocalAudioStream(true);
+        await _engine.setClientRole(role: ClientRoleType.clientRoleAudience);
+      }
       if (mounted) setState(() => _localMicMuted = true);
     } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); }
   }
@@ -457,7 +516,10 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   Future<void> _leaveSeat(int seat) async {
     try {
       await _service.leaveSeat(widget.roomId, seat);
-      if (_joined) await _engine.muteLocalAudioStream(true);
+      if (_joined) {
+        await _engine.muteLocalAudioStream(true);
+        await _engine.setClientRole(role: ClientRoleType.clientRoleAudience);
+      }
       if (mounted) setState(() => _localMicMuted = true);
     } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); }
   }
@@ -483,19 +545,38 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
       if (!nextMuted && mySeat.docs.isEmpty) {
         throw StateError('Take a microphone seat before turning your mic on.');
       }
-      if (_joined) await _engine.muteLocalAudioStream(nextMuted);
-      if (mySeat.docs.isNotEmpty) {
-        await _service.setMySeatMuted(
-          widget.roomId,
-          (mySeat.docs.first.data()['seatNumber'] as num).toInt(),
-          nextMuted,
+      if (mySeat.docs.isEmpty) {
+        throw StateError('Take a microphone seat before changing your mic.');
+      }
+      final seatNumber =
+          (mySeat.docs.first.data()['seatNumber'] as num).toInt();
+      await _service.setMySeatMuted(widget.roomId, seatNumber, nextMuted);
+
+      if (_joined) {
+        // The token server grants publisher privileges only after it sees
+        // this user's seat with muted=false in Firestore.
+        final tokenData = await AgoraTokenService.getToken(roomId: widget.roomId);
+        await _engine.renewToken(tokenData['token'] as String);
+        await _engine.setClientRole(
+          role: nextMuted
+              ? ClientRoleType.clientRoleAudience
+              : ClientRoleType.clientRoleBroadcaster,
         );
+        await _engine.muteLocalAudioStream(nextMuted);
       }
       if (mounted) setState(() => _localMicMuted = nextMuted);
     } catch (error) {
-      if (_joined) await _engine.muteLocalAudioStream(_localMicMuted);
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Microphone update failed: ' + error.toString())));
+      if (_joined) {
+        try {
+          await _engine.muteLocalAudioStream(true);
+          await _engine.setClientRole(role: ClientRoleType.clientRoleAudience);
+        } catch (_) {}
+      }
+      if (mounted) {
+        setState(() => _localMicMuted = true);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Microphone update failed: ' + error.toString())));
+      }
     }
   }
 
@@ -549,7 +630,13 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   }
 
   @override
-  void dispose() { _messageController.dispose(); _leaveAgora(); super.dispose(); }
+  void dispose() {
+    _messageController.dispose();
+    _mySeatAccessSubscription?.cancel();
+    _myKickAccessSubscription?.cancel();
+    _leaveAgora();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
