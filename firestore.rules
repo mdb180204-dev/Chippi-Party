@@ -17,6 +17,14 @@ service cloud.firestore {
       return roomExists(roomId) &&
         get(/databases/$(database)/documents/audioRooms/$(roomId)).data.isActive == true;
     }
+    function activeRoomMember(roomId) {
+      let memberPath = /databases/$(database)/documents/audioRooms/$(roomId)/members/$(request.auth.uid);
+      return signedIn() && exists(memberPath) &&
+        get(memberPath).data.channelName ==
+          get(/databases/$(database)/documents/audioRooms/$(roomId)).data.channelName &&
+        get(memberPath).data.expiresAt is timestamp &&
+        get(memberPath).data.expiresAt > request.time;
+    }
     function notCurrentlyKicked(roomId) {
       let kickPath = /databases/$(database)/documents/audioRooms/$(roomId)/kicks/$(request.auth.uid);
       return !exists(kickPath) ||
@@ -150,6 +158,11 @@ service cloud.firestore {
         && request.resource.data.isActive == false;
       allow delete: if false;
 
+      match /members/{memberUid} {
+        allow read: if signedIn() && request.auth.uid == memberUid;
+        allow write: if false;
+      }
+
       match /admins/{adminUid} {
         allow read: if roomOwner(roomId) || (signedIn() && request.auth.uid == adminUid);
         allow create: if roomOwner(roomId) && adminUid != request.auth.uid
@@ -185,8 +198,8 @@ service cloud.firestore {
       }
 
       match /seats/{seatId} {
-        allow read: if signedIn() && activeRoom(roomId);
-        allow create: if signedIn() && activeRoom(roomId) && (
+        allow read: if signedIn() && activeRoom(roomId) && activeRoomMember(roomId) && notCurrentlyKicked(roomId);
+        allow create: if signedIn() && activeRoom(roomId) && activeRoomMember(roomId) && notCurrentlyKicked(roomId) && (
           (notCurrentlyKicked(roomId) &&
             validSeatNumber(roomId, seatId, request.resource.data) &&
             request.resource.data.keys().hasOnly(['seatNumber','uid','name','muted','locked','joinedAt']) &&
@@ -201,7 +214,7 @@ service cloud.firestore {
             validSeatNumber(roomId, seatId, request.resource.data) &&
             validLockedSeat(request.resource.data))
         );
-        allow update: if signedIn() && activeRoom(roomId) && (
+        allow update: if signedIn() && activeRoom(roomId) && activeRoomMember(roomId) && notCurrentlyKicked(roomId) && (
           (roomOwner(roomId) &&
             request.resource.data.diff(resource.data).affectedKeys()
               .hasOnly(['seatNumber','uid','name','muted','locked','joinedAt']) &&
@@ -220,7 +233,7 @@ service cloud.firestore {
             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['muted']) &&
             request.resource.data.uid == resource.data.uid)
         );
-        allow delete: if signedIn() && (
+        allow delete: if signedIn() && activeRoom(roomId) && activeRoomMember(roomId) && notCurrentlyKicked(roomId) && (
           roomOwner(roomId) ||
           resource.data.uid == request.auth.uid ||
           (roomAdmin(roomId) &&
@@ -230,8 +243,8 @@ service cloud.firestore {
       }
 
       match /messages/{messageId} {
-        allow read: if signedIn() && activeRoom(roomId);
-        allow create: if signedIn() && activeRoom(roomId) && notCurrentlyKicked(roomId)
+        allow read: if signedIn() && activeRoom(roomId) && activeRoomMember(roomId) && notCurrentlyKicked(roomId);
+        allow create: if signedIn() && activeRoom(roomId) && activeRoomMember(roomId) && notCurrentlyKicked(roomId)
           && request.resource.data.keys().hasOnly(['uid','name','text','createdAt'])
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.name is string
