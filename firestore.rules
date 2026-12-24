@@ -156,10 +156,41 @@ service cloud.firestore {
       }
       match /seats/{seatId} {
         allow read: if signedIn();
-        allow create, update: if signedIn()
-          && (roomOwner(roomId) || roomAdmin(roomId) || request.resource.data.uid == request.auth.uid);
-        allow delete: if signedIn()
-          && (roomOwner(roomId) || roomAdmin(roomId) || resource.data.uid == request.auth.uid);
+
+        // Members may only claim an empty, unlocked seat for themselves,
+        // starting with their microphone muted.
+        allow create: if signedIn()
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.locked == false
+          && request.resource.data.muted == true
+          && request.resource.data.seatNumber is int
+          && request.resource.data.name is string;
+
+        // The Room Owner manages seat locks and may perform all seat actions.
+        // Admins may only mute/unmute ordinary members, never edit seat ownership.
+        // A member may only change their own muted flag.
+        allow update: if roomOwner(roomId)
+          || (signedIn()
+            && roomAdmin(roomId)
+            && resource.data.uid != null
+            && resource.data.uid != get(/databases/$(database)/documents/audioRooms/$(roomId)).data.hostUid
+            && !exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(resource.data.uid))
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['muted'])
+            && request.resource.data.muted is bool)
+          || (signedIn()
+            && resource.data.uid == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['muted'])
+            && request.resource.data.muted is bool);
+
+        // Admins may remove ordinary members; members may leave their own seat.
+        // Only the Room Owner may remove another Admin or the Owner's seat.
+        allow delete: if roomOwner(roomId)
+          || (signedIn() && resource.data.uid == request.auth.uid)
+          || (signedIn()
+            && roomAdmin(roomId)
+            && resource.data.uid != null
+            && resource.data.uid != get(/databases/$(database)/documents/audioRooms/$(roomId)).data.hostUid
+            && !exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(resource.data.uid)));
       }
       match /messages/{messageId} {
         allow read: if signedIn();
