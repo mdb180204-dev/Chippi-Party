@@ -54,24 +54,49 @@ app.get("/", (req, res) => {
 
 app.post("/rtc-token", requireFirebaseUser, async (req, res) => {
   try {
-    const { channelName, uid } = req.body;
+    const { roomId, channelName, uid } = req.body;
+
+    if (
+      typeof roomId !== "string" || roomId.length < 1 || roomId.length > 128 ||
+      typeof channelName !== "string" ||
+      !/^[a-zA-Z0-9_-]{1,64}$/.test(channelName) ||
+      !Number.isInteger(uid) || uid < 1 || uid > 4294967295
+    ) {
+      return res.status(400).json({ error: "Invalid roomId, channelName or uid" });
+    }
+
+    const roomRef = db().collection("audioRooms").doc(roomId);
+    const [roomSnap, kickSnap] = await Promise.all([
+      roomRef.get(),
+      roomRef.collection("kicks").doc(req.user.uid).get()
+    ]);
+    if (!roomSnap.exists || roomSnap.get("isActive") !== true ||
+        roomSnap.get("channelName") !== channelName) {
+      return res.status(404).json({ error: "Audio room is not available" });
+    }
+    if (kickSnap.exists) {
+      const kick = kickSnap.data();
+      const isKicked = kick.permanent === true ||
+        (kick.expiresAt && kick.expiresAt.toDate() > new Date());
+      if (isKicked) return res.status(403).json({ error: "You are kicked from this room" });
+    }
 
     if (!APP_ID || !APP_CERTIFICATE) {
       return res.status(500).json({ error: "Agora credentials are missing" });
     }
 
-    if (
-      typeof channelName !== "string" ||
-      !/^[a-zA-Z0-9_-]{1,64}$/.test(channelName) ||
-      !Number.isInteger(uid) ||
-      uid < 1 ||
-      uid > 4294967295
-    ) {
-      return res.status(400).json({ error: "Invalid channelName or uid" });
-    }
-
     const currentTime = Math.floor(Date.now() / 1000);
     const privilegeExpireTime = currentTime + 3600;
+    const memberRef = roomRef.collection("members").doc(req.user.uid);
+    const now = admin.firestore.Timestamp.now();
+    await memberRef.set({
+      uid: req.user.uid,
+      channelName,
+      joinedAt: now,
+      lastSeenAt: now,
+      expiresAt: admin.firestore.Timestamp.fromMillis(Date.now() + 90000)
+    }, { merge: true });
+
     const token = RtcTokenBuilder.buildTokenWithUid(
       APP_ID,
       APP_CERTIFICATE,
@@ -87,10 +112,61 @@ app.post("/rtc-token", requireFirebaseUser, async (req, res) => {
       channelName,
       uid,
       expiresAt: privilegeExpireTime,
-      userId: req.user.uid
+      userId: req.user.uid,
+      roomId,
+      membershipExpiresAt: Date.now() + 90000
     });
   } catch (_) {
     return res.status(500).json({ error: "Could not create RTC token" });
+  }
+});
+
+// Membership records are server-managed; clients cannot forge room presence in Firestore.
+app.post("/room-membership", requireFirebaseUser, async (req, res) => {
+  try {
+    const { roomId, channelName, action } = req.body || {};
+    if (typeof roomId !== "string" || roomId.length < 1 || roomId.length > 128 ||
+        typeof channelName !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(channelName) ||
+        !["heartbeat", "leave"].includes(action)) {
+      return res.status(400).json({ error: "Invalid membership request" });
+    }
+
+    const roomRef = db().collection("audioRooms").doc(roomId);
+    const memberRef = roomRef.collection("members").doc(req.user.uid);
+    if (action === "leave") {
+      await memberRef.delete();
+      return res.json({ success: true, membership: "left" });
+    }
+
+    const [roomSnap, kickSnap] = await Promise.all([
+      roomRef.get(),
+      roomRef.collection("kicks").doc(req.user.uid).get()
+    ]);
+    if (!roomSnap.exists || roomSnap.get("isActive") !== true ||
+        roomSnap.get("channelName") !== channelName) {
+      await memberRef.delete().catch(() => {});
+      return res.status(404).json({ error: "Audio room is not available" });
+    }
+    if (kickSnap.exists) {
+      const kick = kickSnap.data();
+      const isKicked = kick.permanent === true ||
+        (kick.expiresAt && kick.expiresAt.toDate() > new Date());
+      if (isKicked) {
+        await memberRef.delete().catch(() => {});
+        return res.status(403).json({ error: "You are kicked from this room" });
+      }
+    }
+
+    const now = admin.firestore.Timestamp.now();
+    await memberRef.set({
+      uid: req.user.uid,
+      channelName,
+      lastSeenAt: now,
+      expiresAt: admin.firestore.Timestamp.fromMillis(Date.now() + 90000)
+    }, { merge: true });
+    return res.json({ success: true, membership: "active", expiresAt: Date.now() + 90000 });
+  } catch (_) {
+    return res.status(500).json({ error: "Could not update room membership" });
   }
 });
 
