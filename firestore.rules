@@ -11,7 +11,7 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(request.auth.uid));
     }
 
-    match /platformRoles/{id} { allow read, write: if false; }
+    match /platformConfig/{id} { allow read: if signedIn(); allow write: if false; }\n    match /platformRoles/{id} { allow read, write: if false; }
     match /adminAuditLogs/{id} { allow read, write: if false; }
     // A signed-in user can read only their own Owner-managed restriction status.
     // Clients are never allowed to create, modify, or delete restriction records.
