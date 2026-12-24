@@ -250,9 +250,6 @@ exports.requestDiamondExchange = onCall({ region: 'asia-south1' }, async (reques
     tx.create(requestRef, {
       uid,
       diamondsRequested: diamonds,
-      grossUsdEstimate: Number((diamonds / 100000 * 0.81).toFixed(2)),
-      hostUsdEstimate: Number((diamonds / 100000 * 0.71).toFixed(2)),
-      agencyUsdEstimate: Number((diamonds / 100000 * 0.10).toFixed(2)),
       status: 'pending',
       createdAt: FieldValue.serverTimestamp()
     });
