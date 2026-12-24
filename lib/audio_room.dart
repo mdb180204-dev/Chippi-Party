@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -309,12 +310,23 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   bool _isOwner = false, _isAdmin = false;
   String _connectionMessage = 'Connecting to audio room...';
   int _myUid = 0;
+  Timer? _membershipTimer;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _kickSubscription;
+  bool _kickHandled = false;
   String get _myId => FirebaseAuth.instance.currentUser?.uid ?? '';
 
   @override
   void initState() {
     super.initState();
     _loadPermissions();
+    _kickSubscription = _service.watchMyKick(widget.roomId).listen((snapshot) {
+      if (!snapshot.exists || _kickHandled) return;
+      final data = snapshot.data() ?? {};
+      final expiry = data['expiresAt'];
+      final active = data['permanent'] == true ||
+          (expiry is Timestamp && expiry.toDate().isAfter(DateTime.now()));
+      if (active) _handleKicked();
+    });
     _connectAgora();
   }
 
@@ -334,7 +346,11 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
       if (!permission.isGranted) throw Exception('Microphone permission is required');
       _myUid = user.uid.hashCode & 0x7fffffff;
       if (_myUid == 0) _myUid = 1;
-      final tokenData = await AgoraTokenService.getToken(channelName: widget.channelName, uid: _myUid);
+      final tokenData = await AgoraTokenService.getToken(
+        roomId: widget.roomId,
+        channelName: widget.channelName,
+        uid: _myUid,
+      );
       _engine = createAgoraRtcEngine();
       await _engine.initialize(RtcEngineContext(appId: AgoraConfig.appId));
       _engineInitialized = true;
@@ -351,14 +367,56 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
       );
       if (!mounted) return;
       setState(() { _joined = true; _connecting = false; _connectionMessage = 'Connected to audio room'; });
+      _membershipTimer?.cancel();
+      _membershipTimer = Timer.periodic(const Duration(seconds: 30), (_) async {
+        try {
+          await AgoraTokenService.updateMembership(
+            roomId: widget.roomId,
+            channelName: widget.channelName,
+            action: 'heartbeat',
+          );
+        } catch (_) {
+          // The server-side membership expires automatically if heartbeats stop.
+        }
+      });
     } catch (error) {
+      try {
+        await AgoraTokenService.updateMembership(
+          roomId: widget.roomId,
+          channelName: widget.channelName,
+          action: 'leave',
+        );
+      } catch (_) {}
       if (mounted) setState(() { _connecting = false; _connectionMessage = 'Connection failed: ' + error.toString(); });
     }
   }
 
   Future<void> _leaveAgora() async {
-    if (!_engineInitialized) return;
-    try { if (_joined) await _engine.leaveChannel(); await _engine.release(); } catch (_) {}
+    _membershipTimer?.cancel();
+    _membershipTimer = null;
+    if (_engineInitialized) {
+      try { if (_joined) await _engine.leaveChannel(); await _engine.release(); } catch (_) {}
+      _engineInitialized = false;
+      _joined = false;
+    }
+    try {
+      await AgoraTokenService.updateMembership(
+        roomId: widget.roomId,
+        channelName: widget.channelName,
+        action: 'leave',
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _handleKicked() async {
+    if (_kickHandled) return;
+    _kickHandled = true;
+    await _leaveAgora();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('You have been kicked from this room.')),
+    );
+    Navigator.of(context).maybePop();
   }
 
   Future<void> _showKickOptions(String uid, String name) async {
@@ -507,7 +565,12 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   }
 
   @override
-  void dispose() { _leaveAgora(); super.dispose(); }
+  void dispose() {
+    _membershipTimer?.cancel();
+    _kickSubscription?.cancel();
+    _leaveAgora();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
