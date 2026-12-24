@@ -533,13 +533,86 @@ class HomeScreen extends StatelessWidget {
 class GameScreen extends StatelessWidget {
   const GameScreen({super.key});
 
+  static const _bg = Color(0xFF120B24);
+  static const _panel = Color(0xFF24143B);
+  static const _card = Color(0xFF302047);
+  static const _pink = Color(0xFFFF4FA3);
+  static const _gold = Color(0xFFFFC45C);
+
+  void _open(BuildContext context, Widget screen) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+  }
+
+  Widget _tile(BuildContext context, String title, String subtitle,
+      IconData icon, Color accent, VoidCallback onTap) {
+    return Card(
+      color: _card,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 9),
+        leading: Container(
+          width: 48, height: 48,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(15),
+            gradient: LinearGradient(colors: [accent.withValues(alpha: .9), _panel]),
+          ),
+          child: Icon(icon, color: Colors.white, size: 25),
+        ),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
+        subtitle: Text(subtitle, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: onTap,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Games')),
-      body: const Center(
-        child: Text('Games are coming soon',
-            style: TextStyle(fontSize: 18, color: Colors.white70)),
+      backgroundColor: _bg,
+      appBar: AppBar(
+        backgroundColor: _panel,
+        title: const Text('Games & Fun', style: TextStyle(fontWeight: FontWeight.w800)),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(22),
+              gradient: const LinearGradient(
+                colors: [Color(0xFF6B35B2), Color(0xFFB52F83), Color(0xFF38206F)],
+                begin: Alignment.topLeft, end: Alignment.bottomRight,
+              ),
+            ),
+            child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Icon(Icons.celebration_rounded, size: 34, color: _gold),
+              SizedBox(height: 12),
+              Text('Play, Explore & Celebrate',
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Colors.white)),
+              SizedBox(height: 6),
+              Text('Discover events, rewards and community activities.',
+                style: TextStyle(color: Color(0xFFEEDFFF), fontSize: 12)),
+            ]),
+          ),
+          const SizedBox(height: 20),
+          const Text('Explore', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 9),
+          _tile(context, 'Events & Rewards', 'Join published Chippi Party events',
+            Icons.emoji_events_rounded, _gold, () => _open(context, const EventsScreen())),
+          _tile(context, 'Ranking', 'Explore community rankings',
+            Icons.leaderboard_rounded, _pink, () => _open(context, const RankingScreen())),
+          _tile(context, 'Gift Store', 'Browse available gifts and items',
+            Icons.card_giftcard_rounded, const Color(0xFFB58CFF), () => _open(context, const StoreScreen())),
+          _tile(context, 'My Backpack', 'View items in your inventory',
+            Icons.backpack_rounded, const Color(0xFF55C7D9), () => _open(context, const BackpackScreen())),
+          _tile(context, 'CP Spaces', 'Explore published community spaces',
+            Icons.auto_awesome_mosaic_rounded, const Color(0xFFFF8A65), () => _open(context, const CPSpaceScreen())),
+          const SizedBox(height: 10),
+          const Text('More games and interactive activities will appear here when they are ready.',
+            textAlign: TextAlign.center, style: TextStyle(color: Colors.white54, fontSize: 12)),
+        ],
       ),
     );
   }
@@ -552,6 +625,9 @@ class DiscoverScreen extends StatefulWidget {
 }
 
 class _DiscoverScreenState extends State<DiscoverScreen> {
+  static const _bg = Color(0xFF120B24);
+  static const _panel = Color(0xFF24143B);
+  static const _card = Color(0xFF302047);
   final controller = TextEditingController();
 
   @override
@@ -565,36 +641,115 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     ));
   }
 
+  void _joinRoom(AudioRoomInfo room) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => RoomSeatsScreen(
+      seatCount: room.seatCount,
+      channelName: room.channelName,
+      roomId: room.id,
+      publicRoomId: room.publicRoomId,
+      isHost: room.hostUid == FirebaseAuth.instance.currentUser?.uid,
+    )));
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF120B24),
-      appBar: AppBar(title: const Text('Discover'), backgroundColor: const Color(0xFF24143B)),
-      body: ListView(padding: const EdgeInsets.all(18), children: [
-        const Text('Find Chippi Party Users', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 12),
-        TextField(
-          controller: controller,
-          textCapitalization: TextCapitalization.characters,
-          decoration: InputDecoration(
-            hintText: 'Enter User ID',
-            prefixIcon: const Icon(Icons.search),
-            suffixIcon: IconButton(icon: const Icon(Icons.arrow_forward), onPressed: _openProfile),
-            filled: true,
-            fillColor: const Color(0xFF302047),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+      backgroundColor: _bg,
+      appBar: AppBar(
+        title: const Text('Discover', style: TextStyle(fontWeight: FontWeight.w800)),
+        backgroundColor: _panel,
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(17),
+            decoration: BoxDecoration(
+              color: _card,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: const Color(0xFF70459A).withValues(alpha: .5)),
+            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Find a Friend', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 5),
+              const Text('Search for a Chippi Party profile using its public User ID.',
+                style: TextStyle(color: Colors.white70, fontSize: 12)),
+              const SizedBox(height: 13),
+              TextField(
+                controller: controller,
+                textCapitalization: TextCapitalization.none,
+                onSubmitted: (_) => _openProfile(),
+                decoration: InputDecoration(
+                  hintText: 'Enter User ID',
+                  prefixIcon: const Icon(Icons.search, color: Color(0xFFFF4FA3)),
+                  suffixIcon: IconButton(
+                    tooltip: 'Find profile',
+                    onPressed: _openProfile,
+                    icon: const Icon(Icons.arrow_forward_rounded),
+                  ),
+                  filled: true, fillColor: _panel,
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide.none),
+                ),
+              ),
+            ]),
           ),
-          onSubmitted: (_) => _openProfile(),
-        ),
-        const SizedBox(height: 20),
-        const Text('Explore Audio Rooms', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 8),
-        const Card(color: Color(0xFF302047), child: ListTile(
-          leading: Icon(Icons.mic, color: Colors.pinkAccent),
-          title: Text('Discover active voice rooms'),
-          subtitle: Text('Join conversations and meet people.'),
-        )),
-      ]),
+          const SizedBox(height: 22),
+          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            const Text('Live Audio Rooms', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            const Icon(Icons.graphic_eq_rounded, color: Color(0xFFFF4FA3)),
+          ]),
+          const SizedBox(height: 9),
+          StreamBuilder<List<AudioRoomInfo>>(
+            stream: AudioRoomService().watchActiveRooms(),
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return const Card(color: _card, child: Padding(
+                  padding: EdgeInsets.all(18),
+                  child: Text('Live rooms are temporarily unavailable.', style: TextStyle(color: Colors.white70)),
+                ));
+              }
+              if (!snapshot.hasData) {
+                return const Padding(padding: EdgeInsets.all(24),
+                  child: Center(child: CircularProgressIndicator()));
+              }
+              final rooms = snapshot.data!;
+              if (rooms.isEmpty) {
+                return Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(18)),
+                  child: const Column(children: [
+                    Icon(Icons.mic_none_rounded, size: 38, color: Color(0xFFFF4FA3)),
+                    SizedBox(height: 8),
+                    Text('No live rooms right now', style: TextStyle(fontWeight: FontWeight.w700)),
+                    SizedBox(height: 4),
+                    Text('Check back soon or create your own audio room.',
+                      textAlign: TextAlign.center, style: TextStyle(color: Colors.white60, fontSize: 12)),
+                  ]),
+                );
+              }
+              return Column(children: rooms.map((room) => Card(
+                color: _card,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                margin: const EdgeInsets.only(bottom: 9),
+                child: ListTile(
+                  leading: Container(width: 44, height: 44,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(13),
+                      gradient: const LinearGradient(colors: [Color(0xFF8C55FF), Color(0xFFFF4FA3)])),
+                    child: const Icon(Icons.mic_rounded, color: Colors.white)),
+                  title: Text(room.title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w800)),
+                  subtitle: Text('${room.hostName} • ${room.seatCount} seats • ID ${room.publicRoomId}',
+                    maxLines: 2, style: const TextStyle(color: Colors.white60, fontSize: 11)),
+                  trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 15, color: Color(0xFFFF8CC3)),
+                  onTap: () => _joinRoom(room),
+                ),
+              )).toList());
+            },
+          ),
+        ],
+      ),
     );
   }
 }
@@ -648,6 +803,67 @@ class LiveScreen extends StatelessWidget {
               label: const Text('Create Audio Room'),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class MessagesScreen extends StatelessWidget {
+  const MessagesScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF120B24),
+      appBar: AppBar(
+        title: const Text('Messages', style: TextStyle(fontWeight: FontWeight.w800)),
+        backgroundColor: const Color(0xFF24143B),
+      ),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 86, height: 86,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: const LinearGradient(colors: [Color(0xFF8C55FF), Color(0xFFFF4FA3)]),
+                  boxShadow: const [BoxShadow(color: Color(0x553F1A70), blurRadius: 22)],
+                ),
+                child: const Icon(Icons.forum_rounded, size: 40, color: Colors.white),
+              ),
+              const SizedBox(height: 18),
+              const Text('Your conversations will appear here',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 8),
+              const Text(
+                'Find a friend in Discover to view their profile. Direct messaging will be enabled when its private chat service and access rules are ready.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white60, height: 1.45),
+              ),
+              const SizedBox(height: 18),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFFFF4FA3),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                ),
+                onPressed: () {
+                  // The main navigation owns the Discover destination.
+                  // Keep this action honest until a private chat backend exists.
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Open Discover from the bottom navigation to find users.')),
+                  );
+                },
+                icon: const Icon(Icons.explore_rounded),
+                label: const Text('Explore people'),
+              ),
+            ],
+          ),
         ),
       ),
     );
