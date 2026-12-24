@@ -276,15 +276,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
               Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(colors: [Color(0xFF54258A), Color(0xFF922D83), Color(0xFF321B58)]),
-                  borderRadius: BorderRadius.circular(22),
+                  gradient: const LinearGradient(colors: [Color(0xFF7138B8), Color(0xFFB52F83), Color(0xFF321B58)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(color: const Color(0x66FF83BE)),
+                  boxShadow: const [BoxShadow(color: Color(0x443F1B68), blurRadius: 20, offset: Offset(0, 9))],
                 ),
                 child: Column(children: [
                   Stack(
                     alignment: Alignment.bottomRight,
                     children: [
-                      CircleAvatar(
-                        radius: 48,
+                      Container(
+                        padding: const EdgeInsets.all(3),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(color: const Color(0xFFFFC45C), width: 2),
+                          boxShadow: const [BoxShadow(color: Color(0x55FF4FA3), blurRadius: 14)],
+                        ),
+                        child: CircleAvatar(
+                        radius: 46,
                         backgroundColor: _card,
                         backgroundImage: data['imageBase64'] is String
                             ? null
@@ -301,6 +310,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               )
                             : (user.photoURL == null ? const Icon(Icons.person, size: 52, color: Colors.white) : null),
                       ),
+                      ),
                       Material(
                         color: _pink,
                         shape: const CircleBorder(),
@@ -313,7 +323,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  Text(name, style: const TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
+                  Text(name, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis,
+                     style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w900, letterSpacing: .2)),
                   const SizedBox(height: 5),
                   Container(
                     margin: const EdgeInsets.only(top: 5),
@@ -347,7 +358,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                   if (user.email != null) ...[const SizedBox(height: 5), Text(user.email!, style: const TextStyle(color: Colors.white70))],
                   const SizedBox(height: 14),
-                  FilledButton.tonalIcon(onPressed: () => _editProfile(data), icon: const Icon(Icons.edit), label: const Text('Edit Profile')),
+                  FilledButton.icon(
+                     style: FilledButton.styleFrom(
+                       backgroundColor: const Color(0xFFFFC45C),
+                       foregroundColor: const Color(0xFF32144F),
+                       padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                     ),
+                     onPressed: () => _editProfile(data),
+                     icon: const Icon(Icons.edit_rounded),
+                     label: const Text('Edit Profile', style: TextStyle(fontWeight: FontWeight.w900)),
+                   ),
                 ]),
               ),
               const SizedBox(height: 18),
@@ -396,7 +417,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _sectionTitle(String title) => Padding(padding: const EdgeInsets.only(bottom: 8, top: 8), child: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Colors.pinkAccent)));
+  Widget _sectionTitle(String title) => Padding(
+    padding: const EdgeInsets.only(bottom: 9, top: 13),
+    child: Row(children: [
+      Container(width: 4, height: 19, decoration: BoxDecoration(color: _pink, borderRadius: BorderRadius.circular(5))),
+      const SizedBox(width: 9),
+      Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: Colors.white)),
+    ]),
+  );
 
   Widget _statCard(IconData icon, String label, String value) => Container(
     padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 10),
@@ -409,9 +437,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
     child: ListTile(leading: Icon(icon, color: _pink), title: Text(title), trailing: Text(value, style: const TextStyle(color: Colors.white70))),
   );
 
-  Widget _actionTile(IconData icon, String title, String subtitle, VoidCallback onTap, {bool danger = false}) => Card(
-    color: _card, margin: const EdgeInsets.only(bottom: 7),
-    child: ListTile(leading: Icon(icon, color: danger ? Colors.redAccent : _pink), title: Text(title), subtitle: Text(subtitle), trailing: const Icon(Icons.chevron_right), onTap: onTap),
+  Widget _actionTile(IconData icon, String title, String subtitle, VoidCallback onTap, {bool danger = false}) => Container(
+    margin: const EdgeInsets.only(bottom: 9),
+    decoration: BoxDecoration(
+      color: _card, borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: danger ? Colors.redAccent.withValues(alpha: .28) : const Color(0xFF70459A).withValues(alpha: .38)),
+    ),
+    child: ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
+      leading: Container(
+        width: 40, height: 40,
+        decoration: BoxDecoration(
+          color: (danger ? Colors.redAccent : _pink).withValues(alpha: .13),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Icon(icon, color: danger ? Colors.redAccent : _pink, size: 21),
+      ),
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+      subtitle: Text(subtitle, style: const TextStyle(color: Colors.white60, fontSize: 11)),
+      trailing: Icon(Icons.chevron_right_rounded, color: danger ? Colors.redAccent : Colors.white54),
+      onTap: onTap,
+    ),
   );
 
   void _showInfo(String title, String message) => showDialog<void>(context: context, builder: (context) => AlertDialog(
