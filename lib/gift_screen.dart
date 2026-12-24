@@ -148,11 +148,36 @@ class _GiftScreenState extends State<GiftScreen> {
       ),
       body: Column(
         children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(17),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(20),
+                gradient: const LinearGradient(
+                  colors: [Color(0xFF7138B8), Color(0xFFB52F83), Color(0xFF321B58)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+              ),
+              child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Icon(Icons.card_giftcard_rounded, color: Color(0xFFFFC45C), size: 30),
+                SizedBox(height: 8),
+                Text('Send a Little Happiness',
+                  style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w900)),
+                SizedBox(height: 4),
+                Text('Choose a gift for a friend using your CC balance.',
+                  style: TextStyle(color: Color(0xFFEEDFFF), fontSize: 12)),
+              ]),
+            ),
+          ),
           const Padding(
-            padding: EdgeInsets.all(16),
-            child: Text(
-              'Choose Your Gift',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+            padding: EdgeInsets.fromLTRB(16, 8, 16, 8),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text('Choose Your Gift',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
             ),
           ),
           Expanded(
@@ -170,24 +195,34 @@ class _GiftScreenState extends State<GiftScreen> {
                 final selected = selectedGift == index;
                 return GestureDetector(
                   onTap: () => setState(() => selectedGift = index),
-                  child: Container(
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
                     decoration: BoxDecoration(
                       color: const Color(0xFF24143B),
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(17),
                       border: Border.all(
-                        color: selected ? Colors.pinkAccent : Colors.white24,
+                        color: selected ? const Color(0xFFFF4FA3) : Colors.white24,
                         width: selected ? 2 : 1,
                       ),
+                      boxShadow: selected
+                          ? const [BoxShadow(color: Color(0x55FF4FA3), blurRadius: 14)]
+                          : const [],
                     ),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Text(item['emoji'] as String,
                             style: const TextStyle(fontSize: 35)),
-                        const SizedBox(height: 6),
-                        Text(item['name'] as String),
+                        const SizedBox(height: 7),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 5),
+                          child: Text(item['name'] as String,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(fontWeight: FontWeight.w700)),
+                        ),
+                        const SizedBox(height: 4),
                         Text('${item['price']} CC',
-                            style: const TextStyle(color: Colors.amber)),
+                            style: const TextStyle(color: Color(0xFFFFC45C), fontWeight: FontWeight.w800)),
                       ],
                     ),
                   ),
@@ -197,10 +232,15 @@ class _GiftScreenState extends State<GiftScreen> {
           ),
           Container(
             width: double.infinity,
-            color: const Color(0xFF24143B),
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              children: [
+            decoration: const BoxDecoration(
+              color: Color(0xFF24143B),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+            ),
+            padding: const EdgeInsets.fromLTRB(16, 13, 16, 16),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
                 Text('Selected: ${gift['name']}'),
                 Text('Price: $price CC',
                     style: const TextStyle(color: Colors.amber)),
@@ -219,9 +259,19 @@ class _GiftScreenState extends State<GiftScreen> {
                 const SizedBox(height: 10),
                 SizedBox(
                   width: double.infinity,
-                  child: ElevatedButton(
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFFFF4FA3),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    ),
                     onPressed: (sending || !_pendingRequestIdsLoaded) ? null : _sendGift,
-                    child: Text(sending ? 'Sending...' : (_pendingRequestIdsLoaded ? 'Send Gift' : 'Loading...')),
+                    icon: sending
+                        ? const SizedBox(width: 18, height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                        : const Icon(Icons.card_giftcard_rounded),
+                    label: Text(sending ? 'Sending...' : (_pendingRequestIdsLoaded ? 'Send Gift' : 'Loading...')),
                   ),
                 ),
               ],
