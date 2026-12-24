@@ -99,7 +99,12 @@ app.post("/rtc-token", requireFirebaseUser, async (req, res) => {
     const mappingRef = db().collection("agoraRtcSessions").doc(`${channelName}_${uid}`);
     const now = admin.firestore.Timestamp.now();
     await db().runTransaction(async (tx) => {
-      const previous = await tx.get(memberRef);
+      const [previous, existingMapping] = await Promise.all([
+        tx.get(memberRef), tx.get(mappingRef)
+      ]);
+      if (existingMapping.exists && existingMapping.get("userId") !== req.user.uid) {
+        throw new Error("Agora UID collision; refusing to issue token");
+      }
       tx.set(mappingRef, {
         roomId, userId: req.user.uid, channelName, agoraUid: uid,
         createdAt: now
@@ -137,6 +142,15 @@ app.post("/rtc-token", requireFirebaseUser, async (req, res) => {
 });
 
 // Agora RTC event notifications are the source of truth for actual channel presence.
+function isRtcPresenceEvent(event) {
+  const payload = event && event.payload || {};
+  return !!event && event.productId === 1 &&
+    [103, 104].includes(event.eventType) &&
+    typeof payload.channelName === "string" &&
+    Number.isInteger(payload.uid) && payload.uid > 0 &&
+    Number.isSafeInteger(payload.clientSeq) && payload.clientSeq >= 0;
+}
+
 function validAgoraSignature(rawBody, req) {
   const secret = process.env.AGORA_WEBHOOK_SECRET || "";
   if (!secret || !rawBody) return false;
@@ -161,10 +175,7 @@ app.post("/agora/rtc-notifications", async (req, res) => {
     }
     const event = req.body || {};
     const payload = event.payload || {};
-    if (event.productId !== 1 || ![103, 104].includes(event.eventType) ||
-        typeof payload.channelName !== "string" ||
-        !Number.isInteger(payload.uid) || payload.uid < 1 ||
-        !Number.isSafeInteger(payload.clientSeq) || payload.clientSeq < 0) {
+    if (!isRtcPresenceEvent(event)) {
       return res.status(200).json({ success: true, ignored: true });
     }
 
@@ -177,10 +188,16 @@ app.post("/agora/rtc-notifications", async (req, res) => {
     const memberRef = roomRef.collection("members").doc(mapping.userId);
     const kickRef = roomRef.collection("kicks").doc(mapping.userId);
 
+    const noticeId = typeof event.noticeId === "string" && event.noticeId.length <= 256
+      ? crypto.createHash("sha256").update(event.noticeId).digest("hex")
+      : null;
+    const noticeRef = noticeId ? db().collection("agoraWebhookEvents").doc(noticeId) : null;
     await db().runTransaction(async (tx) => {
-      const [roomSnap, memberSnap, kickSnap] = await Promise.all([
-        tx.get(roomRef), tx.get(memberRef), tx.get(kickRef)
+      const [roomSnap, memberSnap, kickSnap, noticeSnap] = await Promise.all([
+        tx.get(roomRef), tx.get(memberRef), tx.get(kickRef),
+        noticeRef ? tx.get(noticeRef) : Promise.resolve(null)
       ]);
+      if (noticeSnap && noticeSnap.exists) return;
       if (!roomSnap.exists || !memberSnap.exists ||
           roomSnap.get("channelName") !== payload.channelName ||
           memberSnap.get("agoraUid") !== payload.uid) return;
@@ -200,6 +217,14 @@ app.post("/agora/rtc-notifications", async (req, res) => {
           ? admin.firestore.Timestamp.fromMillis(Date.now() + 90000)
           : now
       }, { merge: true });
+      if (noticeRef) tx.set(noticeRef, {
+        noticeIdHash: noticeId,
+        roomId: mapping.roomId,
+        userId: mapping.userId,
+        eventType: event.eventType,
+        clientSeq: payload.clientSeq,
+        processedAt: now
+      });
     });
     return res.status(200).json({ success: true });
   } catch (_) {
@@ -334,6 +359,10 @@ app.delete("/owner/roles/:targetUid", requireFirebaseUser, requireOwner, async (
 });
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-  console.log(`Chippi Party Token Server running on port ${PORT}`);
-});
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`Chippi Party Token Server running on port ${PORT}`);
+  });
+}
+
+module.exports = { app, isRtcPresenceEvent, validAgoraSignature };
