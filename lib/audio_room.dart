@@ -474,8 +474,18 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
     final nextMuted = !_localMicMuted;
     try {
       if (_joined) await _engine.muteLocalAudioStream(nextMuted);
+      final mySeat = await _service.seats(widget.roomId)
+          .where('uid', isEqualTo: _myId).limit(1).get();
+      if (mySeat.docs.isNotEmpty) {
+        await _service.setMySeatMuted(
+          widget.roomId,
+          (mySeat.docs.first.data()['seatNumber'] as num).toInt(),
+          nextMuted,
+        );
+      }
       if (mounted) setState(() => _localMicMuted = nextMuted);
     } catch (error) {
+      if (_joined) await _engine.muteLocalAudioStream(_localMicMuted);
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Microphone update failed: ' + error.toString())));
     }
@@ -630,7 +640,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
                           if (occupied) IconButton(visualDensity: VisualDensity.compact,
                             constraints: const BoxConstraints.tightFor(width: 25, height: 22),
                             padding: EdgeInsets.zero, tooltip: muted ? 'Unmute' : 'Mute',
-                            onPressed: () => _toggleMute(number, muted, uid),
+                            onPressed: mine ? _toggleLocalMic : () => _toggleMute(number, muted, uid),
                             icon: Icon(muted ? Icons.mic_rounded : Icons.mic_off_rounded,
                               color: Colors.amber, size: 14)),
                           if (occupied) IconButton(visualDensity: VisualDensity.compact,
@@ -716,6 +726,15 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
                   padding: const EdgeInsets.symmetric(vertical: 10)),
                 onPressed: _copyRoomInvite, icon: const Icon(Icons.share_outlined, size: 17),
                 label: const Text('Invite', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)))),
+              const SizedBox(width: 8),
+              Expanded(child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFFFFC45C),
+                  side: const BorderSide(color: Color(0x66FFC45C)),
+                  padding: const EdgeInsets.symmetric(vertical: 10)),
+                onPressed: () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const GiftScreen())),
+                icon: const Icon(Icons.card_giftcard_rounded, size: 17),
+                label: const Text('Gift', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)))),
             ]),
           ]),
         ),
