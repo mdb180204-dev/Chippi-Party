@@ -57,19 +57,30 @@ app.post("/owner/bootstrap", requireFirebaseUser, requireOwner, async (req, res)
     const auditRef = db().collection("adminAuditLogs").doc();
     const now = admin.firestore.FieldValue.serverTimestamp();
     await db().runTransaction(async (tx) => {
-      tx.set(roleRef, {
-        uid: ownerUid,
-        role: "Owner",
-        updatedAt: now,
-        updatedBy: ownerUid
-      }, { merge: true });
-      tx.set(auditRef, {
-        action: "OWNER_BOOTSTRAPPED",
-        actorUid: ownerUid,
-        createdAt: now
-      });
+      const existingRole = await tx.get(roleRef);
+      if (existingRole.exists && existingRole.get("role") !== "Owner") {
+        throw new Error("Owner role record already exists with a different role.");
+      }
+      if (!existingRole.exists) {
+        tx.create(roleRef, {
+          uid: ownerUid,
+          role: "Owner",
+          createdAt: now,
+          updatedAt: now,
+          updatedBy: ownerUid
+        });
+        tx.create(auditRef, {
+          action: "OWNER_BOOTSTRAPPED",
+          actorUid: ownerUid,
+          createdAt: now
+        });
+      }
     });
-    await admin.auth().setCustomUserClaims(ownerUid, { owner: true });
+    const ownerUser = await admin.auth().getUser(ownerUid);
+    await admin.auth().setCustomUserClaims(ownerUid, {
+      ...(ownerUser.customClaims || {}),
+      owner: true
+    });
     return res.json({ success: true, role: "Owner", claimsUpdated: true });
   } catch (_) {
     return res.status(500).json({ error: "Could not initialize Owner access" });
