@@ -14,7 +14,6 @@ class _OwnerConfigurationScreenState extends State<OwnerConfigurationScreen> {
   bool _saving = false;
   bool _maintenance = false;
   bool _roomCreation = true;
-  bool _photoLimitFiveMb = true;
   bool _bossRoom = true;
   bool _chippiRoom = true;
   bool _birthdayRoom = true;
@@ -34,7 +33,6 @@ class _OwnerConfigurationScreenState extends State<OwnerConfigurationScreen> {
       final settings = Map<String, dynamic>.from(result.data['settings'] ?? {});
       final maintenance = Map<String, dynamic>.from(settings['maintenance'] ?? {});
       final rooms = Map<String, dynamic>.from(settings['rooms'] ?? {});
-      final profile = Map<String, dynamic>.from(settings['profile'] ?? {});
       final support = Map<String, dynamic>.from(settings['support'] ?? {});
       if (!mounted) return;
       setState(() {
@@ -48,7 +46,6 @@ class _OwnerConfigurationScreenState extends State<OwnerConfigurationScreen> {
         _seats
           ..clear()
           ..addAll(List<int>.from(rooms['allowedSeatCounts'] ?? [3, 5, 10, 16, 20, 30]));
-        _photoLimitFiveMb = (profile['maxPhotoBytes'] ?? 5242880) <= 5242880;
         _supportText = (support['contactText'] ?? '').toString();
         _loading = false;
       });
