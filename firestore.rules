@@ -7,17 +7,17 @@ service cloud.firestore {
     }
     function roomCreationEnabled() {
       return !exists(/databases/$(database)/documents/platformConfig/global) ||
-        platformConfig().rooms.creationEnabled != false;
+        platformConfig().get('rooms', {}).get('creationEnabled', true) != false;
     }
     function allowedRoomCategory(category) {
       return !exists(/databases/$(database)/documents/platformConfig/global) ||
-        !(platformConfig().rooms.allowedCategories is list) ||
-        category in platformConfig().rooms.allowedCategories;
+        !(platformConfig().get('rooms', {}).get('allowedCategories', []) is list) ||
+        category in platformConfig().get('rooms', {}).get('allowedCategories', []);
     }
     function allowedSeatCount(seatCount) {
       return !exists(/databases/$(database)/documents/platformConfig/global) ||
-        !(platformConfig().rooms.allowedSeatCounts is list) ||
-        seatCount in platformConfig().rooms.allowedSeatCounts;
+        !(platformConfig().get('rooms', {}).get('allowedSeatCounts', []) is list) ||
+        seatCount in platformConfig().get('rooms', {}).get('allowedSeatCounts', []);
     }
     function roomOwner(roomId) {
       return signedIn() &&
