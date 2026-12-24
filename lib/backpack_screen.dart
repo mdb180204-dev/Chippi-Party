@@ -46,7 +46,7 @@ class BackpackScreen extends StatelessWidget {
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     const Text('Your Collection', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900)),
                     const SizedBox(height: 5),
-                    Text('\${docs.length} item types • $totalItems total items', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                    Text(docs.length.toString() + ' item types • ' + totalItems.toString() + ' total items', style: const TextStyle(color: Colors.white70, fontSize: 12)),
                   ])),
                 ]),
               ),
