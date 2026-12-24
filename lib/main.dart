@@ -20,6 +20,7 @@ import 'store_screen.dart';
 import 'backpack_screen.dart';
 import 'referral_screen.dart';
 import 'cp_space_screen.dart';
+import 'widgets/colorful_public_id.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
