@@ -180,6 +180,17 @@ class AudioRoomService {
     });
   }
 
+  Future<void> setMySeatMuted(String roomId, int seatNumber, bool muted) async {
+    final ref = seats(roomId).doc('$seatNumber');
+    await _firestore.runTransaction((tx) async {
+      final snap = await tx.get(ref);
+      if (snap.data()?['uid'] != _uid) {
+        throw StateError('You must occupy this seat to change your microphone.');
+      }
+      tx.update(ref, {'muted': muted});
+    });
+  }
+
   Future<void> leaveSeat(String roomId, int seatNumber) async {
     final ref = seats(roomId).doc('$seatNumber');
     await _firestore.runTransaction((tx) async {
