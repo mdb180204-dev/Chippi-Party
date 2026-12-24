@@ -89,3 +89,9 @@ exports.updatePlatformConfig = onCall({ region: 'asia-south1' }, async (request)
   });
   return { success: true, updatedSections: Object.keys(settings) };
 });
+
+exports.getMyPlatformRole = onCall({ region: 'asia-south1' }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
+  const snap = await db.collection('platformRoles').doc(request.auth.uid).get();
+  return { role: snap.exists ? String(snap.data()?.role || '') : '' };
+});
