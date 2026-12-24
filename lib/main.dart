@@ -326,266 +326,210 @@ class _MainNavigationState extends State<MainNavigation> {
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
-
-  static const Color _panel = Color(0xFF24143B);
-  static const Color _card = Color(0xFF2D1948);
-  static const Color _pink = Color(0xFFFF4FA3);
+  static const Color panel = Color(0xFF24143B);
+  static const Color card = Color(0xFF2D1948);
+  static const Color pink = Color(0xFFFF4FA3);
+  static const Color gold = Color(0xFFFFC45C);
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFF120B24),
       appBar: AppBar(
-        backgroundColor: _panel,
-        title: const Text('Chippi Party 💜',
-            style: TextStyle(fontWeight: FontWeight.bold)),
+        backgroundColor: const Color(0xFF120B24),
+        titleSpacing: 18,
+        title: Row(children: [
+          Container(width: 38, height: 38,
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(13),
+              gradient: const LinearGradient(colors: [pink, Color(0xFF8C55FF)])),
+            child: const Center(child: Text('CP', style: TextStyle(
+              color: Colors.white, fontWeight: FontWeight.w900)))),
+          const SizedBox(width: 10),
+          const Text('Chippi Party', style: TextStyle(fontWeight: FontWeight.w800)),
+        ]),
         actions: [
-          IconButton(
-            tooltip: 'Wallet',
-            icon: const Icon(Icons.account_balance_wallet_outlined),
-            onPressed: () => Navigator.push(context,
-                MaterialPageRoute(builder: (_) => const WalletScreen())),
-          ),
-          IconButton(
-            tooltip: 'Notifications',
-            icon: const Icon(Icons.notifications_none),
-            onPressed: () {},
-          ),
-          const SizedBox(width: 4),
+          IconButton(tooltip: 'Wallet', onPressed: () => Navigator.push(context,
+            MaterialPageRoute(builder: (_) => const WalletScreen())),
+            icon: const Icon(Icons.account_balance_wallet_outlined)),
+          IconButton(tooltip: 'Notifications', onPressed: () {},
+            icon: const Icon(Icons.notifications_none_rounded)),
+          const SizedBox(width: 5),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFF6426A8), Color(0xFFB52F83), Color(0xFF3B1D70)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(20),
-              boxShadow: const [BoxShadow(color: Color(0x554F1A83), blurRadius: 18)],
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('YOUR VOICE. YOUR PARTY.',
-                    style: TextStyle(color: Colors.white70, letterSpacing: 1.2, fontSize: 11)),
-                const SizedBox(height: 8),
-                const Text('Meet friends\nand share the moment',
-                    style: TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 14),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFFFFC45C),
-                      foregroundColor: const Color(0xFF32144F),
-                    ),
-                    onPressed: () => Navigator.push(context,
-                        MaterialPageRoute(builder: (_) => const AudioRoomScreen())),
-                    icon: const Icon(Icons.mic),
-                    label: const Text('Create Audio Room'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 18),
-          const Text('Room Categories',
-              style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 10),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                _roomCategoryChip(context, 'Boss Room', Icons.workspace_premium,
-                    const Color(0xFFFFC45C)),
-                const SizedBox(width: 10),
-                _roomCategoryChip(context, 'Chippi Room', Icons.mic,
-                    const Color(0xFFFF4FA3)),
-                const SizedBox(width: 10),
-                _roomCategoryChip(context, 'Birthday Room', Icons.cake,
-                    const Color(0xFFB58CFF)),
-              ],
-            ),
-          ),
-          const SizedBox(height: 22),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text('Popular Audio Rooms',
-                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
-              TextButton(
+      body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 28), children: [
+        Container(
+          padding: const EdgeInsets.all(19),
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(24),
+            gradient: const LinearGradient(colors: [
+              Color(0xFF7133B7), Color(0xFFB52F83), Color(0xFF38206F)],
+              begin: Alignment.topLeft, end: Alignment.bottomRight),
+            boxShadow: const [BoxShadow(color: Color(0x554F1A83), blurRadius: 22,
+              offset: Offset(0, 9))]),
+          child: Stack(children: [
+            const Positioned(right: -8, top: 0,
+              child: Icon(Icons.graphic_eq_rounded, size: 94, color: Color(0x33FFFFFF))),
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(color: const Color(0x33FFFFFF),
+                  borderRadius: BorderRadius.circular(30)),
+                child: const Text('YOUR VOICE. YOUR PARTY.',
+                  style: TextStyle(color: Colors.white, fontSize: 10,
+                    fontWeight: FontWeight.w800, letterSpacing: 1.2))),
+              const SizedBox(height: 12),
+              const Text('Meet friends and\nshare the moment',
+                style: TextStyle(color: Colors.white, fontSize: 25,
+                  height: 1.12, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 8),
+              const Text('Join a room, make new friends, and have fun.',
+                style: TextStyle(color: Color(0xFFEEDFFF), fontSize: 12)),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(backgroundColor: gold,
+                  foregroundColor: const Color(0xFF32144F),
+                  padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 12),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13))),
                 onPressed: () => Navigator.push(context,
-                    MaterialPageRoute(builder: (_) => const AudioRoomScreen())),
-                child: const Text('See all'),
+                  MaterialPageRoute(builder: (_) => const AudioRoomScreen())),
+                icon: const Icon(Icons.add_circle_outline_rounded, size: 19),
+                label: const Text('Create Audio Room',
+                  style: TextStyle(fontWeight: FontWeight.w800))),
+            ]),
+          ]),
+        ),
+        const SizedBox(height: 23),
+        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          const Text('Room Categories', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          TextButton(onPressed: () => Navigator.push(context,
+            MaterialPageRoute(builder: (_) => const AudioRoomScreen())),
+            child: const Text('View all')),
+        ]),
+        const SizedBox(height: 5),
+        Row(children: [
+          Expanded(child: _categoryCard(context, 'Boss Room',
+            Icons.workspace_premium_rounded, gold, const Color(0xFF53351E))),
+          const SizedBox(width: 9),
+          Expanded(child: _categoryCard(context, 'Chippi Room',
+            Icons.mic_rounded, pink, const Color(0xFF55234F))),
+          const SizedBox(width: 9),
+          Expanded(child: _categoryCard(context, 'Birthday Room',
+            Icons.cake_rounded, const Color(0xFFB58CFF), const Color(0xFF39275E))),
+        ]),
+        const SizedBox(height: 22),
+        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          const Text('Popular Audio Rooms', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          TextButton(onPressed: () => Navigator.push(context,
+            MaterialPageRoute(builder: (_) => const AudioRoomScreen())),
+            child: const Text('See all')),
+        ]),
+        StreamBuilder<List<AudioRoomInfo>>(
+          stream: AudioRoomService().watchActiveRooms(),
+          builder: (context, snapshot) {
+            if (snapshot.hasError) return _emptyRooms('Live rooms are temporarily unavailable.');
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Padding(padding: EdgeInsets.all(22),
+                child: Center(child: CircularProgressIndicator()));
+            }
+            final rooms = snapshot.data ?? [];
+            if (rooms.isEmpty) return _emptyRooms('No live rooms yet. Be the first to create one!');
+            return Column(children: rooms.take(6).map((room) => Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              decoration: BoxDecoration(color: card, borderRadius: BorderRadius.circular(17),
+                border: Border.all(color: const Color(0xFF70459A).withValues(alpha: .48))),
+              child: ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 5),
+                leading: Container(width: 46, height: 46,
+                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(14),
+                    gradient: const LinearGradient(colors: [Color(0xFF8C55FF), pink])),
+                  child: const Icon(Icons.graphic_eq_rounded, color: Colors.white)),
+                title: Text(room.title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w800)),
+                subtitle: Padding(padding: const EdgeInsets.only(top: 5),
+                  child: Text(room.hostName + ' • ' + room.seatCount.toString() +
+                    ' seats\n' + room.category, maxLines: 2,
+                    style: const TextStyle(color: Colors.white70, fontSize: 11, height: 1.4))),
+                isThreeLine: true,
+                trailing: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                  decoration: BoxDecoration(color: const Color(0x33FF4FA3),
+                    borderRadius: BorderRadius.circular(20)),
+                  child: const Text('JOIN', style: TextStyle(color: Color(0xFFFF8CC3),
+                    fontSize: 10, fontWeight: FontWeight.w900))),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => RoomSeatsScreen(
+                  seatCount: room.seatCount, channelName: room.channelName, roomId: room.id,
+                  publicRoomId: room.publicRoomId,
+                  isHost: room.hostUid == FirebaseAuth.instance.currentUser?.uid))),
               ),
-            ],
-          ),
-          StreamBuilder<List<AudioRoomInfo>>(
-            stream: AudioRoomService().watchActiveRooms(),
-            builder: (context, snapshot) {
-              if (snapshot.hasError) {
-                return const Card(
-                  color: _card,
-                  child: Padding(
-                    padding: EdgeInsets.all(16),
-                    child: Text('Live rooms are temporarily unavailable.'),
-                  ),
-                );
-              }
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return const Padding(
-                  padding: EdgeInsets.all(18),
-                  child: Center(child: CircularProgressIndicator()),
-                );
-              }
-              final rooms = snapshot.data ?? [];
-                            const categories = ['Boss Room', 'Chippi Room', 'Birthday Room'];
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: categories.map((category) {
-                  final categoryRooms = rooms.where((room) => room.category == category).take(5).toList();
-                  return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(2, 14, 2, 8),
-                      child: Text(category, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: _pink)),
-                    ),
-                    if (categoryRooms.isEmpty)
-                      Card(
-                        color: _card,
-                        child: ListTile(
-                          leading: const CircleAvatar(
-                            backgroundColor: Color(0xFF4A2674),
-                            child: Icon(Icons.add, color: _pink),
-                          ),
-                          title: const Text('No rooms yet'),
-                          subtitle: Text('Create the first $category'),
-                          trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-                          onTap: () => Navigator.push(context,
-                            MaterialPageRoute(builder: (_) => AudioRoomScreen(initialCategory: category))),
-                        ),
-                      ),
-                    ...categoryRooms.map((room) => Card(
-                      color: _card,
-                      margin: const EdgeInsets.only(bottom: 10),
-                      child: ListTile(
-                        leading: const CircleAvatar(
-                          backgroundColor: Color(0xFF4A2674),
-                          child: Icon(Icons.mic, color: _pink),
-                        ),
-                        title: Text(room.title, style: const TextStyle(fontWeight: FontWeight.bold)),
-                        subtitle: Text('${room.hostName} • Room ID: ${room.publicRoomId} • ${room.seatCount} seats'),
-                        trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-                        onTap: () => Navigator.push(context,
-                          MaterialPageRoute(builder: (_) => RoomSeatsScreen(
-                            seatCount: room.seatCount,
-                            channelName: room.channelName,
-                            roomId: room.id,
-                            publicRoomId: room.publicRoomId,
-                            isHost: room.hostUid == FirebaseAuth.instance.currentUser?.uid,
-                          ))),
-                      ),
-                    )),
-                  ]);
-                }).toList(),
-              );
-            },
-          ),
-          const SizedBox(height: 18),
-          Row(
-            children: [
-              Expanded(child: _featureTile(context, 'Ranking', Icons.leaderboard,
-                const Color(0xFFFFC45C), () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const RankingScreen())))),
-              const SizedBox(width: 10),
-              Expanded(child: _featureTile(context, 'Events & Rewards', Icons.celebration,
-                _pink, () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const EventsScreen())))),
-            ],
-          ),
-          const SizedBox(height: 18),
-          Row(children: [
-            Expanded(child: _featureTile(context, 'Invite Friends', Icons.group_add, _pink, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ReferralScreen())))),
-            const SizedBox(width: 10),
-            Expanded(child: _featureTile(context, 'Backpack', Icons.backpack, const Color(0xFFFFC45C), () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BackpackScreen())))),
-          ]),
-          const SizedBox(height: 18),
-          Row(children: [
-            Expanded(child: _featureTile(context, 'Community Rules', Icons.gavel, _pink, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CommunityRulesScreen())))),
-            const SizedBox(width: 10),
-            Expanded(child: _featureTile(context, 'Support', Icons.support_agent, const Color(0xFFFFC45C), () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SupportScreen())))),
-          ]),
-          const SizedBox(height: 18),
-          Row(children: [
-            Expanded(child: _featureTile(context, 'Store', Icons.store, _pink, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StoreScreen())))),
-            const SizedBox(width: 10),
-            Expanded(child: _featureTile(context, 'CP Space', Icons.forum, const Color(0xFFFFC45C), () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CpSpaceScreen())))),
-          ]),
-          const SizedBox(height: 18),
-          Row(children: [
-            Expanded(child: _featureTile(context, 'Gift Wall', Icons.card_giftcard, _pink, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const GiftWallScreen())))),
-            const SizedBox(width: 10),
-            Expanded(child: _featureTile(context, 'My Social', Icons.people, const Color(0xFFFFC45C), () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SocialScreen())))),
-          ]),
-          const SizedBox(height: 18),
-          const Text('Explore Chippi Party',
-              style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(child: _featureTile(context, 'Send Gifts', Icons.card_giftcard,
-                  _pink, () => Navigator.push(context,
-                      MaterialPageRoute(builder: (_) => const GiftScreen())))),
-              const SizedBox(width: 10),
-              Expanded(child: _featureTile(context, 'My Wallet', Icons.diamond,
-                  const Color(0xFFFFC45C), () => Navigator.push(context,
-                      MaterialPageRoute(builder: (_) => const WalletScreen())))),
-            ],
-          ),
-        ],
-      ),
+            )).toList());
+          },
+        ),
+        const SizedBox(height: 15),
+        const Text('Explore Chippi Party', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 9),
+        GridView.count(crossAxisCount: 2, shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(), crossAxisSpacing: 10,
+          mainAxisSpacing: 10, childAspectRatio: 2.05, children: [
+          _featureTile(context, 'Ranking', Icons.leaderboard_rounded, gold,
+            () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RankingScreen()))),
+          _featureTile(context, 'Events & Rewards', Icons.celebration_rounded, pink,
+            () => Navigator.push(context, MaterialPageRoute(builder: (_) => const EventsScreen()))),
+          _featureTile(context, 'Invite Friends', Icons.group_add_rounded, pink,
+            () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ReferralScreen()))),
+          _featureTile(context, 'Backpack', Icons.backpack_rounded, gold,
+            () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BackpackScreen()))),
+          _featureTile(context, 'Store', Icons.storefront_rounded, pink,
+            () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StoreScreen()))),
+          _featureTile(context, 'Support', Icons.support_agent_rounded, gold,
+            () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SupportScreen()))),
+          _featureTile(context, 'Gift Wall', Icons.card_giftcard_rounded, pink,
+            () => Navigator.push(context, MaterialPageRoute(builder: (_) => const GiftWallScreen()))),
+          _featureTile(context, 'My Social', Icons.people_alt_rounded, gold,
+            () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SocialScreen()))),
+        ]),
+      ]),
     );
   }
 
-  Widget _roomCategoryChip(BuildContext context, String category,
-      IconData icon, Color accent) {
-    return ActionChip(
-      avatar: Icon(icon, color: accent, size: 19),
-      label: Text(category),
-      backgroundColor: _panel,
-      side: BorderSide(color: accent.withValues(alpha: 0.65)),
-      labelStyle: const TextStyle(fontWeight: FontWeight.w600),
-      onPressed: () => Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => AudioRoomScreen(initialCategory: category),
-        ),
-      ),
-    );
+  Widget _categoryCard(BuildContext context, String title, IconData icon,
+      Color accent, Color background) {
+    return InkWell(borderRadius: BorderRadius.circular(16),
+      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) =>
+        AudioRoomScreen(initialCategory: title))),
+      child: Container(padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 5),
+        decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: accent.withValues(alpha: .55))),
+        child: Column(children: [
+          Icon(icon, color: accent, size: 25),
+          const SizedBox(height: 7),
+          Text(title.replaceAll(' Room', ''), textAlign: TextAlign.center, maxLines: 1,
+            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+        ])));
+  }
+
+  Widget _emptyRooms(String message) {
+    return Container(width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 22),
+      decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(17),
+        border: Border.all(color: const Color(0xFF70459A).withValues(alpha: .45))),
+      child: Column(children: [
+        const Icon(Icons.mic_none_rounded, color: pink, size: 30),
+        const SizedBox(height: 8),
+        Text(message, textAlign: TextAlign.center,
+          style: const TextStyle(color: Colors.white70, fontSize: 12)),
+      ]));
   }
 
   Widget _featureTile(BuildContext context, String title, IconData icon,
       Color accent, VoidCallback onTap) {
-    return Card(
-      color: _panel,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 10),
-          child: Column(children: [
-            Icon(icon, color: accent, size: 30),
-            const SizedBox(height: 8),
-            Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-          ]),
-        ),
-      ),
-    );
+    return Material(color: panel, borderRadius: BorderRadius.circular(15),
+      child: InkWell(borderRadius: BorderRadius.circular(15), onTap: onTap,
+        child: Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(15),
+            border: Border.all(color: const Color(0xFF70459A).withValues(alpha: .38))),
+          child: Row(children: [
+            Icon(icon, color: accent, size: 23),
+            const SizedBox(width: 9),
+            Expanded(child: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700))),
+          ]))));
   }
 }
 
