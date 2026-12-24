@@ -9,8 +9,7 @@ class AgoraTokenService {
       'https://chippi-party-token-server.onrender.com/rtc-token';
 
   static Future<Map<String, dynamic>> getToken({
-    required String channelName,
-    required int uid,
+    required String roomId,
   }) async {
     final user = FirebaseAuth.instance.currentUser;
 
@@ -36,8 +35,7 @@ class AgoraTokenService {
       request.headers.contentType = ContentType.json;
 
       request.write(jsonEncode({
-        'channelName': channelName,
-        'uid': uid,
+        'roomId': roomId,
       }));
 
       final response = await request.close();
