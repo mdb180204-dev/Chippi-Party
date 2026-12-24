@@ -106,7 +106,7 @@ class _OwnerConfigurationScreenState extends State<OwnerConfigurationScreen> {
       onChanged: _saving ? null : changed,
       title: Text(title),
       subtitle: subtitle == null ? null : Text(subtitle),
-      activeThumbColor: Colors.pinkAccent,
+      activeColor: Colors.pinkAccent,
     );
   }
 
