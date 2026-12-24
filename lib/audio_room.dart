@@ -474,9 +474,12 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   Future<void> _toggleLocalMic() async {
     final nextMuted = !_localMicMuted;
     try {
-      if (_joined) await _engine.muteLocalAudioStream(nextMuted);
       final mySeat = await _service.seats(widget.roomId)
           .where('uid', isEqualTo: _myId).limit(1).get();
+      if (!nextMuted && mySeat.docs.isEmpty) {
+        throw StateError('Take a microphone seat before turning your mic on.');
+      }
+      if (_joined) await _engine.muteLocalAudioStream(nextMuted);
       if (mySeat.docs.isNotEmpty) {
         await _service.setMySeatMuted(
           widget.roomId,
