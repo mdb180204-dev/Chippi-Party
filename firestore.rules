@@ -22,6 +22,7 @@ service cloud.firestore {
       return signedIn() && exists(memberPath) &&
         get(memberPath).data.channelName ==
           get(/databases/$(database)/documents/audioRooms/$(roomId)).data.channelName &&
+        get(memberPath).data.status == 'online' &&
         get(memberPath).data.expiresAt is timestamp &&
         get(memberPath).data.expiresAt > request.time;
     }
