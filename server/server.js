@@ -403,4 +403,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, isRtcPresenceEvent, validAgoraSignature };
+module.exports = { app, isRtcPresenceEvent, isAgoraUidInChannel, validAgoraSignature };
