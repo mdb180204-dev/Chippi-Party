@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
-const { isRtcPresenceEvent, validAgoraSignature } = require("./server");
+const { isRtcPresenceEvent, isAgoraUidInChannel, validAgoraSignature } = require("./server");
 
 function event(overrides = {}) {
   return {
@@ -48,4 +48,14 @@ test("validates the configured HMAC webhook signature over raw request bytes", (
     if (previous === undefined) delete process.env.AGORA_WEBHOOK_SECRET;
     else process.env.AGORA_WEBHOOK_SECRET = previous;
   }
+});
+
+test("confirms membership against a live Agora channel roster", () => {
+  const live = { success: true, data: { channel_exist: true, mode: 2, broadcasters: [12345], audience: [67890] } };
+  assert.equal(isAgoraUidInChannel(live, 12345), true);
+  assert.equal(isAgoraUidInChannel(live, 67890), true);
+  assert.equal(isAgoraUidInChannel(live, 99999), false);
+  assert.equal(isAgoraUidInChannel({ success: true, data: { channel_exist: false } }, 12345), false);
+  assert.equal(isAgoraUidInChannel({ success: true, data: { channel_exist: true, mode: 1, users: [12345] } }, 12345), true);
+  assert.equal(isAgoraUidInChannel({ success: false, data: { channel_exist: true, mode: 1, users: [12345] } }, 12345), false);
 });
