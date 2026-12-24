@@ -1,3 +1,5 @@
+import 'owner_configuration_screen.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -354,7 +356,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
               _actionTile(Icons.diamond, 'Diamond Exchange', 'Host payout request and history', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DiamondExchangeScreen()))),
               _actionTile(Icons.business_center, 'Agency & Host', 'Agency management and Host invitations', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AgencyScreen()))),
               _actionTile(Icons.lock_outline, 'Privacy & Security', 'Account privacy settings', () => _showInfo('Privacy & Security', 'Privacy controls will be connected with the account settings service.')),
-              _actionTile(Icons.settings, 'Settings', 'Profile and app preferences', () => _showInfo('Settings', 'More settings will be added after the Fofochat feature videos are reviewed.')),
+              FutureBuilder<HttpsCallableResult<dynamic>>(
+                future: FirebaseFunctions.instanceFor(region: 'asia-south1').httpsCallable('getMyPlatformRole').call(),
+                builder: (context, roleSnapshot) {
+                  if (roleSnapshot.data?.data['role'] != 'Owner') return const SizedBox.shrink();
+                  return _actionTile(Icons.admin_panel_settings, 'Owner Configuration', 'Manage platform settings', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const OwnerConfigurationScreen())));
+                },
+              ),
+              _actionTile(Icons.settings, 'Settings', 'Profile and app preferences', () => _showInfo('Settings', 'Profile and app preferences.')),
               _actionTile(Icons.help_outline, 'Help & Support', 'Get help with Chippi Party', () => _showInfo('Help & Support', 'Please contact Chippi Party support when support channels are configured.')),
               _actionTile(Icons.logout, 'Sign Out', 'Sign out of this account', _signOut, danger: true),
             ],
