@@ -27,6 +27,17 @@ service cloud.firestore {
       return signedIn() &&
         exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(request.auth.uid));
     }
+    function canEnterRoom(roomId) {
+      let roomPath = /databases/$(database)/documents/audioRooms/$(roomId);
+      let kickPath = /databases/$(database)/documents/audioRooms/$(roomId)/kicks/$(request.auth.uid);
+      return signedIn()
+        && exists(roomPath)
+        && get(roomPath).data.isActive == true
+        && (!exists(kickPath)
+          || (get(kickPath).data.permanent != true
+            && get(kickPath).data.expiresAt is timestamp
+            && get(kickPath).data.expiresAt <= request.time));
+    }
 
     match /platformConfig/{id} { allow read: if signedIn(); allow write: if false; }
     match /platformRoles/{id} { allow read, write: if false; }
