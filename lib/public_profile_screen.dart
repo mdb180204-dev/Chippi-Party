@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'social_service.dart';
+import 'widgets/rewarded_avatar.dart';
 import 'widgets/colorful_public_id.dart';
 
 class PublicProfileScreen extends StatefulWidget {
@@ -16,6 +17,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
   late final Future<DocumentSnapshot<Map<String, dynamic>>> _profile;
   bool _following = false;
   bool _busy = false;
+  String _targetUid = '';
 
   @override
   void initState() {
@@ -33,6 +35,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
       throw StateError('User ID not found.');
     }
     final targetUid = registry.data()!['uid'] as String;
+    _targetUid = targetUid;
     if (targetUid == FirebaseAuth.instance.currentUser?.uid) {
       throw StateError('This is your own profile.');
     }
@@ -73,7 +76,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
           final name = (data['name'] ?? 'Chippi Party User').toString();
           return ListView(padding: const EdgeInsets.all(22), children: [
             const SizedBox(height: 25),
-            const CircleAvatar(radius: 48, child: Icon(Icons.person, size: 50)),
+            RewardedAvatar(uid: _targetUid, radius: 48, fallbackName: name),
             const SizedBox(height: 14),
             Center(child: Text(name, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold))),
             const SizedBox(height: 8),

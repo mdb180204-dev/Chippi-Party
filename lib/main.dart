@@ -2,6 +2,7 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'daily_sign_in_screen.dart';
 
 import 'audio_room.dart';
 import 'gift_screen.dart';
@@ -295,6 +296,22 @@ class HomeScreen extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          Card(
+            color: _panel,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+            child: ListTile(
+              leading: const CircleAvatar(
+                backgroundColor: Color(0xFFFF9A36),
+                child: Icon(Icons.card_giftcard, color: Colors.white),
+              ),
+              title: const Text('Daily Sign-in', style: TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: const Text('Claim your daily reward'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const DailySignInScreen())),
             ),
           ),
           const SizedBox(height: 22),

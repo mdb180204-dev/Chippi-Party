@@ -85,6 +85,147 @@ exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, asy
 });
 
 
+
+// Daily Sign-in rewards are non-currency inventory items only.
+// Owner-managed config: appConfig/dailySignIn.rewards = seven objects:
+// {id, type: frame|entry|gift|special, name, description?, assetId?, durationDays?}
+exports.claimDailySignIn = onCall({ region: 'asia-south1', enforceAppCheck: false }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
+  const uid = request.auth.uid;
+  const configRef = db.collection('appConfig').doc('dailySignIn');
+  const stateRef = db.collection('users').doc(uid).collection('dailySignIn').doc('state');
+  const now = new Date();
+  const today = riyadhDateKey(now);
+  const yesterday = riyadhDateKey(new Date(now.getTime() - 24 * 60 * 60 * 1000));
+  let claimedReward;
+  let claimedDay;
+  await db.runTransaction(async (tx) => {
+    const configSnap = await tx.get(configRef);
+    const stateSnap = await tx.get(stateRef);
+    if (!configSnap.exists) throw new HttpsError('failed-precondition', 'Daily rewards are not configured yet.');
+    const rewards = configSnap.data().rewards;
+    if (!Array.isArray(rewards) || rewards.length !== 7) {
+      throw new HttpsError('failed-precondition', 'The Owner must configure all seven daily rewards.');
+    }
+    for (const reward of rewards) {
+      if (!reward || typeof reward.id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(reward.id) ||
+          !['frame', 'entry', 'gift', 'special'].includes(reward.type) ||
+          typeof reward.name !== 'string' || !reward.name.trim() || reward.name.length > 60) {
+        throw new HttpsError('failed-precondition', 'Daily rewards contain an invalid item.');
+      }
+    }
+    const previous = stateSnap.exists ? stateSnap.data() : {};
+    if (previous.lastClaimDate === today) {
+      throw new HttpsError('already-exists', 'You have already claimed today’s reward.');
+    }
+    const streak = previous.lastClaimDate === yesterday ? Number(previous.streak || 0) : 0;
+    claimedDay = (streak % 7) + 1;
+    claimedReward = rewards[claimedDay - 1];
+    const itemRef = db.collection('userInventory').doc(uid).collection('items')
+      .doc('daily_' + today + '_' + claimedReward.id);
+    const itemSnap = await tx.get(itemRef);
+    if (itemSnap.exists) throw new HttpsError('already-exists', 'This daily reward has already been granted.');
+    const priorDays = previous.lastClaimDate === yesterday && Array.isArray(previous.claimedDays) ? previous.claimedDays.filter((v) => Number.isInteger(v) && v >= 1 && v <= 7) : [];
+    const claimedDays = [...new Set([...priorDays, claimedDay])];
+    tx.set(itemRef, {
+      itemId: claimedReward.id,
+      type: claimedReward.type,
+      name: claimedReward.name.trim(),
+      description: String(claimedReward.description || 'Daily Sign-in reward').slice(0, 240),
+      assetId: typeof claimedReward.assetId === 'string' ? claimedReward.assetId : null,
+      durationDays: Number.isInteger(claimedReward.durationDays) && claimedReward.durationDays > 0 ? claimedReward.durationDays : null,
+      quantity: 1,
+      source: 'daily_sign_in',
+      claimedDay,
+      claimDate: today,
+      acquiredAt: FieldValue.serverTimestamp()
+    });
+    tx.set(stateRef, {
+      claimedDays,
+      streak: streak + 1,
+      lastClaimDate: today,
+      updatedAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+    tx.set(db.collection('adminAuditLogs').doc(), {
+      action: 'daily_sign_in_reward_granted',
+      actorUid: uid,
+      targetUid: uid,
+      rewardId: claimedReward.id,
+      rewardType: claimedReward.type,
+      day: claimedDay,
+      date: today,
+      createdAt: FieldValue.serverTimestamp()
+    });
+  });
+  return { success: true, day: claimedDay, rewardId: claimedReward.id, rewardType: claimedReward.type, rewardName: claimedReward.name };
+});
+
+
+exports.getDailySignInAdminStatus = onCall({ region: 'asia-south1' }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
+  const snap = await db.collection('platformRoles').doc(request.auth.uid).get();
+  return { isOwner: snap.exists && snap.data().role === 'Owner' };
+});
+
+exports.updateDailySignInRewards = onCall({ region: 'asia-south1' }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
+  const uid = request.auth.uid;
+  const roleSnap = await db.collection('platformRoles').doc(uid).get();
+  if (!roleSnap.exists || roleSnap.data().role !== 'Owner') {
+    throw new HttpsError('permission-denied', 'Only the Owner can configure Daily Sign-in rewards.');
+  }
+  const rewards = request.data.rewards;
+  if (!Array.isArray(rewards) || rewards.length !== 7) {
+    throw new HttpsError('invalid-argument', 'Exactly seven daily rewards are required.');
+  }
+  const allowed = new Set(['frame', 'entry', 'gift', 'special']);
+  const clean = rewards.map((r) => {
+    if (!r || typeof r.id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(r.id) ||
+        !allowed.has(r.type) || typeof r.name !== 'string' || !r.name.trim() || r.name.trim().length > 60) {
+      throw new HttpsError('invalid-argument', 'Each reward needs a valid item ID, type and name. Coins are not allowed.');
+    }
+    return {
+      id: r.id, type: r.type, name: r.name.trim(),
+      description: typeof r.description === 'string' ? r.description.slice(0, 240) : '',
+      assetId: typeof r.assetId === 'string' ? r.assetId.slice(0, 120) : null,
+      durationDays: Number.isInteger(r.durationDays) && r.durationDays > 0 ? r.durationDays : null
+    };
+  });
+  if (new Set(clean.map((r) => r.id)).size !== 7) {
+    throw new HttpsError('invalid-argument', 'Each day must have a different reward item ID.');
+  }
+  await db.collection('appConfig').doc('dailySignIn').set({
+    rewards: clean, updatedAt: FieldValue.serverTimestamp(), updatedBy: uid
+  }, { merge: true });
+  await db.collection('adminAuditLogs').add({
+    action: 'daily_sign_in_rewards_configured', actorUid: uid,
+    rewardIds: clean.map((r) => r.id), createdAt: FieldValue.serverTimestamp()
+  });
+  return { success: true };
+});
+
+exports.equipInventoryReward = onCall({ region: 'asia-south1' }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
+  const uid = request.auth.uid;
+  const itemId = String(request.data.itemId || '');
+  if (!/^[A-Za-z0-9_-]{1,160}$/.test(itemId)) throw new HttpsError('invalid-argument', 'Invalid inventory item.');
+  const itemRef = db.collection('userInventory').doc(uid).collection('items').doc(itemId);
+  const userRef = db.collection('users').doc(uid);
+  await db.runTransaction(async (tx) => {
+    const itemSnap = await tx.get(itemRef);
+    if (!itemSnap.exists) throw new HttpsError('not-found', 'This item is not in your Backpack.');
+    const item = itemSnap.data();
+    if (!['frame', 'entry'].includes(item.type)) {
+      throw new HttpsError('failed-precondition', 'This item cannot be equipped.');
+    }
+    const update = item.type === 'frame'
+      ? { activeFrameId: item.itemId, activeFrameInventoryId: itemId }
+      : { activeEntryEffectId: item.itemId, activeEntryInventoryId: itemId };
+    tx.set(userRef, { ...update, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  });
+  return { success: true };
+});
+
 exports.followUser = onCall({ region: 'asia-south1' }, async (request) => {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
   const followerUid = request.auth.uid;

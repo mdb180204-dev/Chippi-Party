@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,6 +11,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'agora_config.dart';
 import 'services/audio_room_service.dart';
 import 'widgets/colorful_public_id.dart';
+import 'widgets/rewarded_avatar.dart';
 import 'services/agora_token_service.dart';
 
 class AudioRoomScreen extends StatefulWidget {
@@ -254,7 +256,16 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   bool _mySeatMuted = true;
   bool? _lastAppliedMicMuted;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _seatSubscription;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _entrySubscription;
+  bool _entryStreamReady = false;
+  String _entryPhotoBase64 = '';
   String _connectionMessage = 'Connecting to audio room...';
+  bool _showRoomEntryEffect = false;
+  String _entryDisplayName = '';
+  String _entryEffectId = '';
+  Timer? _entryEffectTimer;
+  final List<Map<String, dynamic>> _entryEffectQueue = [];
+  bool _entryEffectPlaying = false;
   int _myUid = 0;
   String get _myId => FirebaseAuth.instance.currentUser?.uid ?? '';
 
@@ -263,6 +274,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
     super.initState();
     _loadPermissions();
     _seatSubscription = _service.watchSeats(widget.roomId).listen(_handleSeatUpdates);
+    _entrySubscription = _service.watchRoomEntryEffects(widget.roomId).listen(_handleRoomEntryEffects);
     _connectAgora();
   }
 
@@ -314,9 +326,62 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
       );
       if (!mounted) return;
       setState(() { _joined = true; _connecting = false; _connectionMessage = 'Connected to audio room'; });
+      try {
+        await _service.announceRoomEntry(widget.roomId);
+      } catch (_) {
+        // Cosmetics must never turn a successful Agora join into a room connection failure.
+      }
     } catch (error) {
       if (mounted) setState(() { _connecting = false; _connectionMessage = 'Connection failed: ' + error.toString(); });
     }
+  }
+
+
+  void _handleRoomEntryEffects(QuerySnapshot<Map<String, dynamic>> snapshot) {
+    if (!_entryStreamReady) {
+      _entryStreamReady = true;
+      return; // Do not replay entry effects from before this client entered.
+    }
+    for (final change in snapshot.docChanges) {
+      if (change.type != DocumentChangeType.added) continue;
+      final data = change.doc.data() ?? <String, dynamic>{};
+      final createdAt = data['createdAt'];
+      if (createdAt is! Timestamp ||
+          DateTime.now().difference(createdAt.toDate()).inSeconds.abs() > 45) continue;
+      final uid = (data['uid'] ?? '').toString();
+      final effectId = (data['effectId'] ?? '').toString();
+      if (uid.isEmpty || effectId.isEmpty) continue;
+      _entryEffectQueue.add({
+        'uid': uid,
+        'name': (data['name'] ?? 'Chippi Party User').toString(),
+        'effectId': effectId,
+        'photoBase64': (data['photoBase64'] ?? '').toString(),
+      });
+    }
+    _playNextRoomEntryEffect();
+  }
+
+  void _playNextRoomEntryEffect() {
+    if (!mounted || _entryEffectPlaying || _entryEffectQueue.isEmpty) return;
+    final event = _entryEffectQueue.removeAt(0);
+    _entryEffectPlaying = true;
+    setState(() {
+      _entryDisplayName = event['name'] as String;
+      _entryEffectId = event['effectId'] as String;
+      _entryPhotoBase64 = event['photoBase64'] as String;
+      _showRoomEntryEffect = true;
+    });
+    _entryEffectTimer?.cancel();
+    _entryEffectTimer = Timer(const Duration(milliseconds: 2800), () {
+      if (!mounted) return;
+      setState(() => _showRoomEntryEffect = false);
+      _entryEffectPlaying = false;
+      _playNextRoomEntryEffect();
+    });
+  }
+
+  ImageProvider? _decodeEntryPhoto(String encoded) {
+    try { return MemoryImage(base64Decode(encoded)); } catch (_) { return null; }
   }
 
   Future<void> _leaveAgora() async {
@@ -491,7 +556,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   }
 
   @override
-  void dispose() { _seatSubscription?.cancel(); _leaveAgora(); super.dispose(); }
+  void dispose() { _entryEffectTimer?.cancel(); _entrySubscription?.cancel(); _seatSubscription?.cancel(); _leaveAgora(); super.dispose(); }
 
   @override
   Widget build(BuildContext context) {
@@ -506,7 +571,8 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
           if (_isOwner) IconButton(tooltip: 'Kicked Members', icon: const Icon(Icons.gavel), onPressed: _showKickList),
         ],
       ),
-      body: Column(children: [
+      body: Stack(children: [
+        Column(children: [
         Padding(padding: const EdgeInsets.all(12), child: Column(children: [
           Text(_isOwner ? 'ROOM OWNER' : _isAdmin ? 'ROOM ADMIN' : 'ROOM MEMBER',
             style: const TextStyle(color: Colors.pinkAccent, fontSize: 18, fontWeight: FontWeight.bold)),
@@ -554,7 +620,10 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
                   child: Padding(padding: const EdgeInsets.all(8), child: Column(
                     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                     children: [
-                      Icon(locked ? Icons.lock : muted ? Icons.mic_off : occupied ? Icons.mic : Icons.mic_none, color: muted ? Colors.redAccent : Colors.white, size: 26),
+                      if (occupied)
+                        RewardedAvatar(uid: uid, radius: 24, fallbackName: name)
+                      else
+                        Icon(locked ? Icons.lock : Icons.mic_none, color: Colors.white, size: 26),
                       Text(locked ? 'Locked' : occupied ? name : 'Seat ' + number.toString(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                       if (mine) Wrap(alignment: WrapAlignment.center, children: [
                         IconButton(
@@ -582,6 +651,53 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
             );
           },
         )),
+        ]),
+        if (_showRoomEntryEffect)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Container(
+                color: const Color(0xD9100824),
+                child: Center(
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 0.55, end: 1),
+                    duration: const Duration(milliseconds: 850),
+                    curve: Curves.elasticOut,
+                    builder: (context, scale, child) => Transform.scale(
+                      scale: scale,
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        const Icon(Icons.auto_awesome, color: Color(0xFFFFD166), size: 42),
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.all(5),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(color: const Color(0xFFFFD166), width: 4),
+                            boxShadow: const [BoxShadow(color: Color(0xCCFFB52E), blurRadius: 30, spreadRadius: 5)],
+                          ),
+                          child: CircleAvatar(
+                            radius: 54,
+                            backgroundColor: const Color(0xFF4A2674),
+                            backgroundImage: _entryPhotoBase64.isNotEmpty ? _decodeEntryPhoto(_entryPhotoBase64) : null,
+                            child: _entryPhotoBase64.isEmpty ? Text(
+                              _entryDisplayName.isEmpty ? 'C' : _entryDisplayName.characters.first.toUpperCase(),
+                              style: const TextStyle(fontSize: 42, fontWeight: FontWeight.bold, color: Colors.white),
+                            ) : null,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Text(_entryDisplayName, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.white)),
+                        const SizedBox(height: 6),
+                        const Text('JUST ENTERED THE ROOM', style: TextStyle(color: Color(0xFFFFD166), letterSpacing: 2, fontWeight: FontWeight.bold)),
+                        const SizedBox(height: 12),
+                        Text(_entryEffectId.replaceAll('_', ' ').toUpperCase(),
+                          style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                      ]),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
       ]),
     );
   }
