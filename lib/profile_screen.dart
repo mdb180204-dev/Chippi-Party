@@ -116,6 +116,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (user == null) return;
     final name = TextEditingController(text: (data['name'] ?? user.displayName ?? '').toString());
     final country = TextEditingController(text: (data['country'] ?? 'Bangladesh').toString());
+    final description = TextEditingController(text: (data['description'] ?? '').toString());
     final gender = ValueNotifier<String>((data['gender'] ?? 'Not selected').toString());
     DateTime? birthDate;
     final rawDate = data['birthDate'];
@@ -142,12 +143,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 const SizedBox(height: 10),
                 TextField(controller: country, maxLength: 40, decoration: const InputDecoration(labelText: 'Country', prefixIcon: Icon(Icons.public))),
                 const SizedBox(height: 12),
+                TextField(controller: description, maxLength: 160, maxLines: 3,
+                  decoration: const InputDecoration(labelText: 'About me', alignLabelWithHint: true,
+                    prefixIcon: Icon(Icons.edit_note_rounded))),
+                const SizedBox(height: 12),
                 ValueListenableBuilder<String>(
                   valueListenable: gender,
                   builder: (_, value, __) => DropdownButtonFormField<String>(
-                    value: ['Male', 'Female', 'Other', 'Not selected'].contains(value) ? value : 'Not selected',
+                    value: ['Male', 'Female', 'Not selected'].contains(value) ? value : 'Not selected',
                     decoration: const InputDecoration(labelText: 'Gender', prefixIcon: Icon(Icons.wc)),
-                    items: const ['Male', 'Female', 'Other', 'Not selected'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+                    items: const ['Male', 'Female', 'Not selected'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
                     onChanged: (v) { if (v != null) gender.value = v; },
                   ),
                 ),
@@ -175,6 +180,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       await _profileRef.set({
                         'name': cleanName,
                         'country': cleanCountry,
+                        'description': description.text.trim(),
                         'gender': gender.value,
                         'birthDate': selectedDate == null ? null : Timestamp.fromDate(selectedDate!),
                         'updatedAt': FieldValue.serverTimestamp(),
@@ -222,6 +228,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
   }
 
+  String _ageText(dynamic value) {
+    DateTime? date;
+    if (value is Timestamp) date = value.toDate();
+    if (value is String && value.isNotEmpty) date = DateTime.tryParse(value);
+    if (date == null) return 'Not set';
+    final now = DateTime.now();
+    var age = now.year - date.year;
+    if (now.month < date.month || (now.month == date.month && now.day < date.day)) age--;
+    return age >= 0 ? '$age years' : 'Not set';
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = FirebaseAuth.instance.currentUser;
@@ -240,6 +257,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           final name = (data['name'] ?? user.displayName ?? 'Chippi Party User').toString();
           final country = (data['country'] ?? 'Not set').toString();
           final gender = (data['gender'] ?? 'Not set').toString();
+          final description = (data['description'] ?? '').toString();
           final cc = (data['cc'] ?? 0).toString();
           final diamonds = (data['diamonds'] ?? 0).toString();
           final level = (data['level'] ?? 1).toString();
@@ -347,6 +365,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
               _infoTile(Icons.public, 'Country', country),
               _infoTile(Icons.wc, 'Gender', gender),
               _infoTile(Icons.cake, 'Date of Birth', _dateText(data['birthDate'])),
+              _infoTile(Icons.calendar_today, 'Age', _ageText(data['birthDate'])),
+              if (description.isNotEmpty) _infoTile(Icons.info_outline, 'About Me', description),
               const SizedBox(height: 12),
               _sectionTitle('Account'),
               _actionTile(Icons.account_balance_wallet, 'My Wallet', 'CC, Diamonds and USD', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WalletScreen()))),
