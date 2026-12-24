@@ -164,14 +164,6 @@ class _OwnerConfigurationScreenState extends State<OwnerConfigurationScreen> {
                   ]),
                 ),
                 const SizedBox(height: 12),
-                Card(
-                  color: const Color(0xFF24143B),
-                  child: Column(children: [
-                    const ListTile(title: Text('Profile Settings', style: TextStyle(fontWeight: FontWeight.bold))),
-                    _switch('Profile photo limit: 5 MB', _photoLimitFiveMb, (_) {},
-                        subtitle: 'Current platform limit is fixed at a maximum of 5 MB.'),
-                  ]),
-                ),
                 const SizedBox(height: 12),
                 Card(
                   color: const Color(0xFF24143B),
