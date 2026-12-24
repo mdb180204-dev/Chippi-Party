@@ -145,7 +145,7 @@ app.post("/rtc-token", requireFirebaseUser, async (req, res) => {
 function isRtcPresenceEvent(event) {
   const payload = event && event.payload || {};
   return !!event && event.productId === 1 &&
-    [103, 104].includes(event.eventType) &&
+    [103, 104, 105, 106, 111, 112].includes(event.eventType) &&
     typeof payload.channelName === "string" &&
     Number.isInteger(payload.uid) && payload.uid > 0 &&
     Number.isSafeInteger(payload.clientSeq) && payload.clientSeq >= 0;
@@ -208,7 +208,7 @@ app.post("/agora/rtc-notifications", async (req, res) => {
       const kick = kickSnap.exists ? kickSnap.data() : null;
       const kicked = kick && (kick.permanent === true ||
         (kick.expiresAt && kick.expiresAt.toDate() > now.toDate()));
-      const joining = event.eventType === 103 && roomSnap.get("isActive") === true && !kicked;
+      const joining = [103, 105, 111, 112].includes(event.eventType) && roomSnap.get("isActive") === true && !kicked;
       tx.set(memberRef, {
         status: joining ? "online" : "offline",
         lastClientSeq: payload.clientSeq,
