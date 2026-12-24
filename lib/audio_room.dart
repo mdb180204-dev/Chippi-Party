@@ -212,7 +212,7 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
                       ])),
                     trailing: const Icon(Icons.arrow_forward_ios_rounded,
                       color: Color(0xFFFF75B8), size: 16),
-                    onTap: () => _joinRoom(room))),
+                    onTap: () => _joinRoom(room)))),
               ]);
             }).toList());
           }),
