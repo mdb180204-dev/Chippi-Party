@@ -120,6 +120,27 @@ class _OwnerConfigurationScreenState extends State<OwnerConfigurationScreen> {
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(20),
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF7138B8), Color(0xFFB52F83), Color(0xFF321B58)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                  ),
+                  child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Icon(Icons.admin_panel_settings_rounded, color: Color(0xFFFFC45C), size: 30),
+                    SizedBox(height: 8),
+                    Text('Owner Control Center',
+                      style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900)),
+                    SizedBox(height: 4),
+                    Text('Manage platform availability, audio room options and official support details.',
+                      style: TextStyle(color: Color(0xFFEEDFFF), fontSize: 12, height: 1.4)),
+                  ]),
+                ),
+                const SizedBox(height: 14),
                 Card(
                   color: const Color(0xFF24143B),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -160,7 +181,6 @@ class _OwnerConfigurationScreenState extends State<OwnerConfigurationScreen> {
                     )),
                   ]),
                 ),
-                const SizedBox(height: 12),
                 const SizedBox(height: 12),
                 Card(
                   color: const Color(0xFF24143B),
