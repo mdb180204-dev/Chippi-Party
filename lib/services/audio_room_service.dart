@@ -205,7 +205,7 @@ class AudioRoomService {
     final owner = await isRoomOwner(roomId);
     final admin = await isRoomAdmin(roomId);
     if (!owner && !admin) throw StateError('Only appointed Room Admins can kick members.');
-    if (targetUid == _uid && !owner) throw StateError('You cannot kick yourself.');
+    if (targetUid == _uid) throw StateError('You cannot kick yourself.');
     if (!owner && (await admins(roomId).doc(targetUid).get()).exists) {
       throw StateError('Admins cannot kick another Admin.');
     }
