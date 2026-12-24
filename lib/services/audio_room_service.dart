@@ -135,16 +135,23 @@ class AudioRoomService {
   Stream<DocumentSnapshot<Map<String, dynamic>>> watchMyKick(String roomId) =>
       kicks(roomId).doc(_uid).snapshots();
 
-  Future<void> ensureNotKicked(String roomId) async {
-    final snap = await kicks(roomId).doc(_uid).get();
-    if (!snap.exists) return;
-    final data = snap.data()!;
+  Future<void> ensureCanEnterRoom(String roomId) async {
+    final roomSnap = await room(roomId).get();
+    if (!roomSnap.exists || roomSnap.data()?['isActive'] != true) {
+      throw StateError('This room is no longer available.');
+    }
+    final kickSnap = await kicks(roomId).doc(_uid).get();
+    if (!kickSnap.exists) return;
+    final data = kickSnap.data()!;
     final permanent = data['permanent'] == true;
     final expiry = data['expiresAt'];
-    final active = permanent || (expiry is Timestamp && expiry.toDate().isAfter(DateTime.now()));
+    final active = permanent ||
+        (expiry is Timestamp && expiry.toDate().isAfter(DateTime.now()));
     if (active) throw StateError('You are kicked from this room.');
-    await snap.reference.delete();
+    // Expired kick records are left intact for the Room Owner's audit history.
   }
+
+  Future<void> ensureNotKicked(String roomId) => ensureCanEnterRoom(roomId);
 
   Future<void> appointAdmin(String roomId, {required String userId, required String name}) async {
     if (!await isRoomOwner(roomId)) throw StateError('Only the Room Owner can appoint Admins.');
@@ -161,14 +168,9 @@ class AudioRoomService {
   }
 
   Future<void> joinSeat(String roomId, int seatNumber) async {
-    final kick = await kicks(roomId).doc(_uid).get();
-    if (kick.exists) {
-      final data = kick.data()!;
-      final permanent = data['permanent'] == true;
-      final expiry = data['expiresAt'];
-      final active = permanent || (expiry is Timestamp && expiry.toDate().isAfter(DateTime.now()));
-      if (active) throw StateError('You are kicked from this room.');
-      await kick.reference.delete();
+    await ensureCanEnterRoom(roomId);
+    if (seatNumber < 1 || seatNumber > 30) {
+      throw ArgumentError('Invalid microphone seat.');
     }
     final ref = seats(roomId).doc('$seatNumber');
     await _firestore.runTransaction((tx) async {
@@ -177,6 +179,17 @@ class AudioRoomService {
       if (data?['locked'] == true) throw StateError('This seat is locked.');
       if (data?['uid'] != null && data?['uid'] != _uid) throw StateError('This seat is occupied.');
       tx.set(ref, {'seatNumber': seatNumber, 'uid': _uid, 'name': _name, 'muted': true, 'locked': false, 'joinedAt': FieldValue.serverTimestamp()});
+    });
+  }
+
+  Future<void> setMySeatMuted(String roomId, int seatNumber, bool muted) async {
+    final ref = seats(roomId).doc('$seatNumber');
+    await _firestore.runTransaction((tx) async {
+      final snap = await tx.get(ref);
+      if (snap.data()?['uid'] != _uid) {
+        throw StateError('You must occupy this seat to change your microphone.');
+      }
+      tx.update(ref, {'muted': muted});
     });
   }
 
