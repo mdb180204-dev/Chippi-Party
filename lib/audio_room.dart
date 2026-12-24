@@ -344,7 +344,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
     }
     for (final change in snapshot.docChanges) {
       if (change.type != DocumentChangeType.added) continue;
-      final data = change.doc.data();
+      final data = change.doc.data() ?? <String, dynamic>{};
       final createdAt = data['createdAt'];
       if (createdAt is! Timestamp ||
           DateTime.now().difference(createdAt.toDate()).inSeconds.abs() > 45) continue;
