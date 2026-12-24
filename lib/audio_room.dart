@@ -651,6 +651,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
             );
           },
         )),
+        ]),
         if (_showRoomEntryEffect)
           Positioned.fill(
             child: IgnorePointer(
