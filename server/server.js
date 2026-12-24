@@ -1,9 +1,13 @@
 const express = require("express");
 const admin = require("firebase-admin");
 const { RtcTokenBuilder, RtcRole } = require("agora-access-token");
+const crypto = require("crypto");
 
 const app = express();
-app.use(express.json({ limit: "32kb" }));
+app.use(express.json({
+  limit: "32kb",
+  verify: (req, res, buffer) => { req.rawBody = Buffer.from(buffer); }
+}));
 
 const APP_ID = process.env.AGORA_APP_ID;
 const APP_CERTIFICATE = process.env.AGORA_APP_CERTIFICATE;
@@ -54,15 +58,14 @@ app.get("/", (req, res) => {
 
 app.post("/rtc-token", requireFirebaseUser, async (req, res) => {
   try {
-    const { roomId, channelName, uid } = req.body;
+    const { roomId, channelName } = req.body || {};
 
     if (
       typeof roomId !== "string" || roomId.length < 1 || roomId.length > 128 ||
       typeof channelName !== "string" ||
-      !/^[a-zA-Z0-9_-]{1,64}$/.test(channelName) ||
-      !Number.isInteger(uid) || uid < 1 || uid > 4294967295
+      !/^[a-zA-Z0-9_-]{1,64}$/.test(channelName)
     ) {
-      return res.status(400).json({ error: "Invalid roomId, channelName or uid" });
+      return res.status(400).json({ error: "Invalid roomId or channelName" });
     }
 
     const roomRef = db().collection("audioRooms").doc(roomId);
@@ -87,15 +90,27 @@ app.post("/rtc-token", requireFirebaseUser, async (req, res) => {
 
     const currentTime = Math.floor(Date.now() / 1000);
     const privilegeExpireTime = currentTime + 3600;
+    // Allocate a stable, server-derived Agora UID; clients cannot choose or collide with another account's UID.
+    const uidBytes = crypto.createHash("sha256")
+      .update(`${roomId}:${req.user.uid}`)
+      .digest();
+    const uid = (uidBytes.readUInt32BE(0) & 0x7fffffff) || 1;
     const memberRef = roomRef.collection("members").doc(req.user.uid);
+    const mappingRef = db().collection("agoraRtcSessions").doc(`${channelName}_${uid}`);
     const now = admin.firestore.Timestamp.now();
-    await memberRef.set({
-      uid: req.user.uid,
-      channelName,
-      joinedAt: now,
-      lastSeenAt: now,
-      expiresAt: admin.firestore.Timestamp.fromMillis(Date.now() + 90000)
-    }, { merge: true });
+    await db().runTransaction(async (tx) => {
+      const previous = await tx.get(memberRef);
+      tx.set(mappingRef, {
+        roomId, userId: req.user.uid, channelName, agoraUid: uid,
+        createdAt: now
+      });
+      tx.set(memberRef, {
+        uid: req.user.uid, channelName, agoraUid: uid,
+        status: "pending", joinedAt: now, lastSeenAt: now,
+        lastClientSeq: previous.exists ? (previous.get("lastClientSeq") || 0) : 0,
+        expiresAt: now
+      }, { merge: true });
+    });
 
     const token = RtcTokenBuilder.buildTokenWithUid(
       APP_ID,
@@ -121,6 +136,77 @@ app.post("/rtc-token", requireFirebaseUser, async (req, res) => {
   }
 });
 
+// Agora RTC event notifications are the source of truth for actual channel presence.
+function validAgoraSignature(rawBody, req) {
+  const secret = process.env.AGORA_WEBHOOK_SECRET || "";
+  if (!secret || !rawBody) return false;
+  const candidates = [
+    { header: "agora-signature-v2", algorithm: "sha256" },
+    { header: "agora-signature", algorithm: "sha1" }
+  ];
+  for (const candidate of candidates) {
+    const received = req.headers[candidate.header];
+    if (typeof received !== "string" || !/^[a-f0-9]+$/i.test(received)) continue;
+    const expected = crypto.createHmac(candidate.algorithm, secret).update(rawBody).digest();
+    const actual = Buffer.from(received, "hex");
+    if (actual.length === expected.length && crypto.timingSafeEqual(actual, expected)) return true;
+  }
+  return false;
+}
+
+app.post("/agora/rtc-notifications", async (req, res) => {
+  try {
+    if (!validAgoraSignature(req.rawBody, req)) {
+      return res.status(401).json({ error: "Invalid Agora signature" });
+    }
+    const event = req.body || {};
+    const payload = event.payload || {};
+    if (event.productId !== 1 || ![103, 104].includes(event.eventType) ||
+        typeof payload.channelName !== "string" ||
+        !Number.isInteger(payload.uid) || payload.uid < 1 ||
+        !Number.isSafeInteger(payload.clientSeq) || payload.clientSeq < 0) {
+      return res.status(200).json({ success: true, ignored: true });
+    }
+
+    const mappingRef = db().collection("agoraRtcSessions")
+      .doc(`${payload.channelName}_${payload.uid}`);
+    const mappingSnap = await mappingRef.get();
+    if (!mappingSnap.exists) return res.status(200).json({ success: true, ignored: true });
+    const mapping = mappingSnap.data();
+    const roomRef = db().collection("audioRooms").doc(mapping.roomId);
+    const memberRef = roomRef.collection("members").doc(mapping.userId);
+    const kickRef = roomRef.collection("kicks").doc(mapping.userId);
+
+    await db().runTransaction(async (tx) => {
+      const [roomSnap, memberSnap, kickSnap] = await Promise.all([
+        tx.get(roomRef), tx.get(memberRef), tx.get(kickRef)
+      ]);
+      if (!roomSnap.exists || !memberSnap.exists ||
+          roomSnap.get("channelName") !== payload.channelName ||
+          memberSnap.get("agoraUid") !== payload.uid) return;
+      const lastSeq = Number(memberSnap.get("lastClientSeq") || 0);
+      if (payload.clientSeq <= lastSeq) return;
+
+      const now = admin.firestore.Timestamp.now();
+      const kick = kickSnap.exists ? kickSnap.data() : null;
+      const kicked = kick && (kick.permanent === true ||
+        (kick.expiresAt && kick.expiresAt.toDate() > now.toDate()));
+      const joining = event.eventType === 103 && roomSnap.get("isActive") === true && !kicked;
+      tx.set(memberRef, {
+        status: joining ? "online" : "offline",
+        lastClientSeq: payload.clientSeq,
+        lastSeenAt: now,
+        expiresAt: joining
+          ? admin.firestore.Timestamp.fromMillis(Date.now() + 90000)
+          : now
+      }, { merge: true });
+    });
+    return res.status(200).json({ success: true });
+  } catch (_) {
+    return res.status(500).json({ error: "Could not process Agora notification" });
+  }
+});
+
 // Membership records are server-managed; clients cannot forge room presence in Firestore.
 app.post("/room-membership", requireFirebaseUser, async (req, res) => {
   try {
@@ -134,7 +220,11 @@ app.post("/room-membership", requireFirebaseUser, async (req, res) => {
     const roomRef = db().collection("audioRooms").doc(roomId);
     const memberRef = roomRef.collection("members").doc(req.user.uid);
     if (action === "leave") {
-      await memberRef.delete();
+      await memberRef.set({
+        status: "offline",
+        expiresAt: admin.firestore.Timestamp.now(),
+        lastSeenAt: admin.firestore.Timestamp.now()
+      }, { merge: true });
       return res.json({ success: true, membership: "left" });
     }
 
@@ -157,14 +247,15 @@ app.post("/room-membership", requireFirebaseUser, async (req, res) => {
       }
     }
 
+    const memberSnap = await memberRef.get();
+    if (!memberSnap.exists || memberSnap.get("status") !== "online" ||
+        memberSnap.get("channelName") !== channelName) {
+      return res.status(409).json({ error: "Agora has not confirmed that you joined this room" });
+    }
     const now = admin.firestore.Timestamp.now();
-    await memberRef.set({
-      uid: req.user.uid,
-      channelName,
-      lastSeenAt: now,
-      expiresAt: admin.firestore.Timestamp.fromMillis(Date.now() + 90000)
-    }, { merge: true });
-    return res.json({ success: true, membership: "active", expiresAt: Date.now() + 90000 });
+    const expiresAt = admin.firestore.Timestamp.fromMillis(Date.now() + 90000);
+    await memberRef.set({ lastSeenAt: now, expiresAt }, { merge: true });
+    return res.json({ success: true, membership: "active", expiresAt: expiresAt.toMillis() });
   } catch (_) {
     return res.status(500).json({ error: "Could not update room membership" });
   }
