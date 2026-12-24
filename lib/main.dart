@@ -19,6 +19,7 @@ import 'support_screen.dart';
 import 'store_screen.dart';
 import 'backpack_screen.dart';
 import 'referral_screen.dart';
+import 'cp_space_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -608,7 +609,7 @@ class GameScreen extends StatelessWidget {
           _tile(context, 'My Backpack', 'View items in your inventory',
             Icons.backpack_rounded, const Color(0xFF55C7D9), () => _open(context, const BackpackScreen())),
           _tile(context, 'CP Spaces', 'Explore published community spaces',
-            Icons.auto_awesome_mosaic_rounded, const Color(0xFFFF8A65), () => _open(context, const CPSpaceScreen())),
+            Icons.auto_awesome_mosaic_rounded, const Color(0xFFFF8A65), () => _open(context, const CpSpaceScreen())),
           const SizedBox(height: 10),
           const Text('More games and interactive activities will appear here when they are ready.',
             textAlign: TextAlign.center, style: TextStyle(color: Colors.white54, fontSize: 12)),
@@ -870,17 +871,5 @@ class MessagesScreen extends StatelessWidget {
   }
 }
 
-class MessagesScreen extends StatelessWidget {
-  const MessagesScreen({super.key});
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Messages')),
-      body: const Center(
-        child: Text('Your messages will appear here'),
-      ),
-    );
-  }
-}
 
