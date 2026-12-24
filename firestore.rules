@@ -2,6 +2,23 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
+    function platformConfig() {
+      return get(/databases/$(database)/documents/platformConfig/global).data.settings;
+    }
+    function roomCreationEnabled() {
+      return !exists(/databases/$(database)/documents/platformConfig/global) ||
+        platformConfig().rooms.creationEnabled != false;
+    }
+    function allowedRoomCategory(category) {
+      return !exists(/databases/$(database)/documents/platformConfig/global) ||
+        !(platformConfig().rooms.allowedCategories is list) ||
+        category in platformConfig().rooms.allowedCategories;
+    }
+    function allowedSeatCount(seatCount) {
+      return !exists(/databases/$(database)/documents/platformConfig/global) ||
+        !(platformConfig().rooms.allowedSeatCounts is list) ||
+        seatCount in platformConfig().rooms.allowedSeatCounts;
+    }
     function roomOwner(roomId) {
       return signedIn() &&
         get(/databases/$(database)/documents/audioRooms/$(roomId)).data.hostUid == request.auth.uid;
@@ -109,8 +126,11 @@ service cloud.firestore {
         && request.resource.data.hostUid == request.auth.uid
         && request.resource.data.publicRoomId is string
         && request.resource.data.publicRoomId.matches('^[A-Za-z0-9_-]{1,32}$')
+        && roomCreationEnabled()
         && request.resource.data.category in ['Boss Room', 'Chippi Room', 'Birthday Room']
+        && allowedRoomCategory(request.resource.data.category)
         && request.resource.data.seatCount in [3,5,10,16,20,30]
+        && allowedSeatCount(request.resource.data.seatCount)
         && request.resource.data.isActive == true;
       allow update: if roomOwner(roomId)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isActive','closedAt'])
