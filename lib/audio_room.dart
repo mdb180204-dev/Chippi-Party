@@ -655,53 +655,163 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
                 final accent = locked ? Colors.orangeAccent :
                   occupied ? const Color(0xFFFF6DB3) : const Color(0xFF9672C5);
                 return Container(
-                  decoration: BoxDecoration(color: const Color(0xFF24143B),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: accent.withValues(alpha: occupied ? .9 : .45),
-                      width: occupied ? 1.4 : 1),
-                    boxShadow: occupied ? [BoxShadow(color: accent.withValues(alpha: .12), blurRadius: 12)] : null),
-                  child: Padding(padding: const EdgeInsets.all(7),
-                    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      Container(width: 36, height: 36,
-                        decoration: BoxDecoration(shape: BoxShape.circle, color: accent.withValues(alpha: .16)),
-                        child: Icon(locked ? Icons.lock_rounded : muted ? Icons.mic_off_rounded :
-                          occupied ? Icons.person_rounded : Icons.add_rounded, color: accent, size: 19)),
-                      const SizedBox(height: 5),
-                      Text(locked ? 'Locked' : occupied ? name : 'Seat ' + number.toString(),
-                        maxLines: 1, overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800)),
-                      const SizedBox(height: 3),
-                      if (mine) GestureDetector(onTap: () => _leaveSeat(number),
-                        child: const Text('Leave', style: TextStyle(color: Color(0xFFFF83BE),
-                          fontSize: 10, fontWeight: FontWeight.w800)))
-                      else if (!occupied && !locked) GestureDetector(onTap: () => _joinSeat(number),
-                        child: const Text('Take seat', style: TextStyle(color: Color(0xFFBDA1FF),
-                          fontSize: 10, fontWeight: FontWeight.w800)))
-                      else if (occupied) Text(muted ? 'Muted' : 'Speaking',
-                        style: TextStyle(color: muted ? Colors.white54 : Colors.greenAccent,
-                          fontSize: 9, fontWeight: FontWeight.w700)),
-                      if (canModerate && (occupied || _isOwner))
-                        SizedBox(height: 21, child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                          if (_isOwner) IconButton(visualDensity: VisualDensity.compact,
-                            constraints: const BoxConstraints.tightFor(width: 25, height: 22),
-                            padding: EdgeInsets.zero, tooltip: locked ? 'Unlock Seat' : 'Lock Seat',
-                            onPressed: () => _toggleLock(number, locked),
-                            icon: Icon(locked ? Icons.lock_open_rounded : Icons.lock_outline,
-                              color: Colors.orangeAccent, size: 14)),
-                          if (occupied) IconButton(visualDensity: VisualDensity.compact,
-                            constraints: const BoxConstraints.tightFor(width: 25, height: 22),
-                            padding: EdgeInsets.zero, tooltip: muted ? 'Unmute' : 'Mute',
-                            onPressed: mine ? _toggleLocalMic : () => _toggleMute(number, muted, uid),
-                            icon: Icon(muted ? Icons.mic_rounded : Icons.mic_off_rounded,
-                              color: Colors.amber, size: 14)),
-                          if (occupied) IconButton(visualDensity: VisualDensity.compact,
-                            constraints: const BoxConstraints.tightFor(width: 25, height: 22),
-                            padding: EdgeInsets.zero, tooltip: 'Kick',
-                            onPressed: () => _showKickOptions(uid, name),
-                            icon: const Icon(Icons.person_remove_alt_1_rounded,
-                              color: Colors.redAccent, size: 14)),
-                        ])),
-                    ])),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: locked
+                          ? const [Color(0xFF392B36), Color(0xFF24143B)]
+                          : occupied
+                              ? [const Color(0xFF382044), const Color(0xFF24143B)]
+                              : const [Color(0xFF302047), Color(0xFF211333)],
+                    ),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: accent.withValues(alpha: occupied || locked ? .88 : .42),
+                      width: occupied ? 1.4 : 1,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: accent.withValues(alpha: occupied ? .16 : .045),
+                        blurRadius: occupied ? 15 : 7,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(7),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            Container(
+                              width: 39,
+                              height: 39,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: LinearGradient(
+                                  colors: [
+                                    accent.withValues(alpha: .30),
+                                    accent.withValues(alpha: .08),
+                                  ],
+                                ),
+                                border: Border.all(
+                                  color: accent.withValues(alpha: .55),
+                                ),
+                              ),
+                              child: Icon(
+                                locked
+                                    ? Icons.lock_rounded
+                                    : muted
+                                        ? Icons.mic_off_rounded
+                                        : occupied
+                                            ? Icons.person_rounded
+                                            : Icons.add_rounded,
+                                color: accent,
+                                size: 19,
+                              ),
+                            ),
+                            if (occupied && !muted)
+                              Positioned(
+                                right: -1,
+                                bottom: -1,
+                                child: Container(
+                                  width: 10,
+                                  height: 10,
+                                  decoration: BoxDecoration(
+                                    color: Colors.greenAccent,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: const Color(0xFF24143B),
+                                      width: 1.5,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          locked ? 'Locked' : occupied ? name : 'Seat ' + number.toString(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800),
+                        ),
+                        const SizedBox(height: 3),
+                        if (mine)
+                          GestureDetector(
+                            onTap: () => _leaveSeat(number),
+                            child: const Text('Leave', style: TextStyle(
+                              color: Color(0xFFFF83BE), fontSize: 10, fontWeight: FontWeight.w800)),
+                          )
+                        else if (!occupied && !locked)
+                          GestureDetector(
+                            onTap: () => _joinSeat(number),
+                            child: const Text('Take seat', style: TextStyle(
+                              color: Color(0xFFBDA1FF), fontSize: 10, fontWeight: FontWeight.w800)),
+                          )
+                        else if (occupied)
+                          Text(
+                            muted ? 'Muted' : 'Speaking',
+                            style: TextStyle(
+                              color: muted ? Colors.white54 : Colors.greenAccent,
+                              fontSize: 9,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        if (canModerate && (occupied || _isOwner))
+                          SizedBox(
+                            height: 21,
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                if (_isOwner)
+                                  IconButton(
+                                    visualDensity: VisualDensity.compact,
+                                    constraints: const BoxConstraints.tightFor(width: 25, height: 22),
+                                    padding: EdgeInsets.zero,
+                                    tooltip: locked ? 'Unlock Seat' : 'Lock Seat',
+                                    onPressed: () => _toggleLock(number, locked),
+                                    icon: Icon(
+                                      locked ? Icons.lock_open_rounded : Icons.lock_outline,
+                                      color: Colors.orangeAccent,
+                                      size: 14,
+                                    ),
+                                  ),
+                                if (occupied)
+                                  IconButton(
+                                    visualDensity: VisualDensity.compact,
+                                    constraints: const BoxConstraints.tightFor(width: 25, height: 22),
+                                    padding: EdgeInsets.zero,
+                                    tooltip: muted ? 'Unmute' : 'Mute',
+                                    onPressed: mine ? _toggleLocalMic : () => _toggleMute(number, muted, uid),
+                                    icon: Icon(
+                                      muted ? Icons.mic_rounded : Icons.mic_off_rounded,
+                                      color: Colors.amber,
+                                      size: 14,
+                                    ),
+                                  ),
+                                if (occupied)
+                                  IconButton(
+                                    visualDensity: VisualDensity.compact,
+                                    constraints: const BoxConstraints.tightFor(width: 25, height: 22),
+                                    padding: EdgeInsets.zero,
+                                    tooltip: 'Kick',
+                                    onPressed: () => _showKickOptions(uid, name),
+                                    icon: const Icon(
+                                      Icons.person_remove_alt_1_rounded,
+                                      color: Colors.redAccent,
+                                      size: 14,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
                 );
               },
             );
