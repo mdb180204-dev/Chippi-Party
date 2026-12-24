@@ -274,12 +274,12 @@ class MainNavigation extends StatefulWidget {
 class _MainNavigationState extends State<MainNavigation> {
   int selectedIndex = 0;
 
-  final List<Widget> screens = const [
-    HomeScreen(),
-    GameScreen(),
-    DiscoverScreen(),
-    MessagesScreen(),
-    ProfileScreen(),
+  late final List<Widget> screens = [
+    const HomeScreen(),
+    const GameScreen(),
+    const DiscoverScreen(),
+    MessagesScreen(onExplore: () => setState(() => selectedIndex = 2)),
+    const ProfileScreen(),
   ];
 
   @override
@@ -811,7 +811,8 @@ class LiveScreen extends StatelessWidget {
 }
 
 class MessagesScreen extends StatelessWidget {
-  const MessagesScreen({super.key});
+  final VoidCallback onExplore;
+  const MessagesScreen({super.key, required this.onExplore});
 
   @override
   Widget build(BuildContext context) {
@@ -853,13 +854,7 @@ class MessagesScreen extends StatelessWidget {
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
                 ),
-                onPressed: () {
-                  // The main navigation owns the Discover destination.
-                  // Keep this action honest until a private chat backend exists.
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Open Discover from the bottom navigation to find users.')),
-                  );
-                },
+                onPressed: onExplore,
                 icon: const Icon(Icons.explore_rounded),
                 label: const Text('Explore people'),
               ),
