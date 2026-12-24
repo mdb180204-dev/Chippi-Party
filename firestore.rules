@@ -88,19 +88,21 @@ service cloud.firestore {
     match /users/{uid} {
       allow read: if signedIn();
       allow create: if signedIn() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['name','country','gender','birthDate','imageBase64','updatedAt','userId'])
+        && request.resource.data.keys().hasOnly(['name','country','gender','birthDate','imageBase64','description','updatedAt','userId'])
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
         && request.resource.data.name.size() <= 30
         && request.resource.data.country is string
         && request.resource.data.country.size() <= 40
-        && request.resource.data.gender in ['Male','Female','Other','Not selected']
+        && (!('description' in request.resource.data) || (request.resource.data.description is string && request.resource.data.description.size() <= 160))
+        && request.resource.data.gender in ['Male','Female','Not selected']
         && request.resource.data.userId is string
         && request.resource.data.userId.matches('^[A-Za-z0-9_-]{1,32}$')
         && getAfter(/databases/$(database)/documents/userIds/$(request.resource.data.userId)).data.uid == request.auth.uid;
       allow update: if signedIn() && request.auth.uid == uid
         && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['name','country','gender','birthDate','imageBase64','updatedAt']);
+          .hasOnly(['name','country','gender','birthDate','imageBase64','description','updatedAt'])
+        && (!('description' in request.resource.data) || (request.resource.data.description is string && request.resource.data.description.size() <= 160));
       allow delete: if false;
     }
     match /userIds/{publicId} {
