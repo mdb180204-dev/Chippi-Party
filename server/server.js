@@ -113,8 +113,8 @@ app.post("/rtc-token", requireFirebaseUser, async (req, res) => {
       return res.status(409).json({ error: "Room audio channel is not configured" });
     }
 
-    const kickSnap = await db().collection("audioRooms").doc(roomId)
-      .collection("kicks").doc(req.user.uid).get();
+    const roomRef = db().collection("audioRooms").doc(roomId);
+    const kickSnap = await roomRef.collection("kicks").doc(req.user.uid).get();
     if (kickSnap.exists) {
       const kick = kickSnap.data() || {};
       const expiry = kick.expiresAt;
@@ -123,15 +123,23 @@ app.post("/rtc-token", requireFirebaseUser, async (req, res) => {
       if (activeKick) return res.status(403).json({ error: "You are kicked from this room" });
     }
 
+    // Only a user occupying a seat with their mic explicitly enabled receives
+    // publisher privileges. Everyone else receives subscriber-only access.
+    const seatSnap = await roomRef.collection("seats")
+      .where("uid", "==", req.user.uid).limit(1).get();
+    const activeSeat = !seatSnap.empty && seatSnap.docs[0].get("muted") === false;
+    const role = activeSeat ? RtcRole.PUBLISHER : RtcRole.SUBSCRIBER;
+
     // Stable, server-derived non-zero 32-bit Agora UID for this Firebase user.
     const uid = crypto.createHash("sha256").update(req.user.uid).digest().readUInt32BE(0) || 1;
-    const privilegeExpireTime = Math.floor(Date.now() / 1000) + 3600;
+    const privilegeExpireTime = Math.floor(Date.now() / 1000) + 300;
     const token = RtcTokenBuilder.buildTokenWithUid(
-      APP_ID, APP_CERTIFICATE, channelName, uid, RtcRole.PUBLISHER, privilegeExpireTime
+      APP_ID, APP_CERTIFICATE, channelName, uid, role, privilegeExpireTime
     );
 
     return res.json({
       token, appId: APP_ID, channelName, uid,
+      role: activeSeat ? "publisher" : "subscriber",
       expiresAt: privilegeExpireTime, userId: req.user.uid
     });
   } catch (_) {
