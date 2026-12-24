@@ -258,8 +258,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
           final country = (data['country'] ?? 'Not set').toString();
           final gender = (data['gender'] ?? 'Not set').toString();
           final description = (data['description'] ?? '').toString();
-          final cc = (data['cc'] ?? 0).toString();
-          final diamonds = (data['diamonds'] ?? 0).toString();
           final level = (data['level'] ?? 1).toString();
           final vip = (data['vipStatus'] ?? 'Normal').toString();
           return ListView(
@@ -355,11 +353,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 Expanded(child: _statCard(Icons.visibility, 'Visitors', (data['profileVisitCount'] ?? 0).toString())),
               ]),
               const SizedBox(height: 10),
-              Row(children: [
-                Expanded(child: _statCard(Icons.monetization_on, 'Chippi Coin', '$cc CC')),
-                const SizedBox(width: 10),
-                Expanded(child: _statCard(Icons.diamond, 'Diamonds', diamonds)),
-              ]),
               const SizedBox(height: 20),
               _sectionTitle('Personal Information'),
               _infoTile(Icons.public, 'Country', country),
