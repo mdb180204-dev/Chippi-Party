@@ -334,7 +334,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
       if (!permission.isGranted) throw Exception('Microphone permission is required');
       _myUid = user.uid.hashCode & 0x7fffffff;
       if (_myUid == 0) _myUid = 1;
-      final tokenData = await AgoraTokenService.getToken(channelName: widget.channelName, uid: _myUid);
+      final tokenData = await AgoraTokenService.getToken(channelName: widget.channelName, roomId: widget.roomId, uid: _myUid);
       _engine = createAgoraRtcEngine();
       await _engine.initialize(RtcEngineContext(appId: AgoraConfig.appId));
       _engineInitialized = true;
