@@ -292,6 +292,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
     try {
       final user = FirebaseAuth.instance.currentUser;
       if (user == null) throw Exception('Please login first');
+      await _service.ensureCanEnterRoom(widget.roomId);
       final permission = await Permission.microphone.request();
       if (!permission.isGranted) throw Exception('Microphone permission is required');
       _myUid = user.uid.hashCode & 0x7fffffff;
@@ -311,6 +312,9 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
           clientRoleType: ClientRoleType.clientRoleBroadcaster,
         ),
       );
+      // Re-check after Agora connects in case a Room Owner issued a kick
+      // while the token request or channel join was in progress.
+      await _service.ensureCanEnterRoom(widget.roomId);
       if (!mounted) return;
       setState(() { _joined = true; _connecting = false; _connectionMessage = 'Connected to audio room'; });
     } catch (error) {
