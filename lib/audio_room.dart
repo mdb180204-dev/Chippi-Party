@@ -507,6 +507,36 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
     }
   }
 
+  Future<void> _closeRoom() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF24143B),
+        title: const Text('Close this room?'),
+        content: const Text('Everyone will be disconnected and this room will no longer appear as live.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Close Room')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await _service.closeRoom(widget.roomId);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Room closed.')));
+      Navigator.pop(context);
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not close room: ' + error.toString())));
+    }
+  }
+
   Future<void> _copyRoomInvite() async {
     await Clipboard.setData(ClipboardData(
       text: 'Join my Chippi Party audio room! Room ID: ' + widget.publicRoomId));
@@ -533,8 +563,21 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
           IconButton(tooltip: 'Copy room invite', icon: const Icon(Icons.share_outlined), onPressed: _copyRoomInvite),
           if (_isOwner) IconButton(tooltip: 'Manage Admins',
             icon: const Icon(Icons.admin_panel_settings_outlined), onPressed: _manageAdmins),
-          if (_isOwner) IconButton(tooltip: 'Kicked Members',
-            icon: const Icon(Icons.gavel_rounded), onPressed: _showKickList),
+          if (_isOwner) PopupMenuButton<String>(
+            tooltip: 'Room Owner Controls',
+            color: const Color(0xFF2D1948),
+            onSelected: (value) {
+              if (value == 'kicks') _showKickList();
+              if (value == 'close') _closeRoom();
+            },
+            itemBuilder: (context) => const [
+              PopupMenuItem(value: 'kicks', child: ListTile(
+                leading: Icon(Icons.gavel_rounded), title: Text('Kicked Members'))),
+              PopupMenuItem(value: 'close', child: ListTile(
+                leading: Icon(Icons.meeting_room_outlined, color: Colors.redAccent),
+                title: Text('Close Room', style: TextStyle(color: Colors.redAccent)))),
+            ],
+            icon: const Icon(Icons.more_vert_rounded)),
         ],
       ),
       body: SafeArea(child: Column(children: [
