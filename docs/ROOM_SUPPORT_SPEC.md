@@ -1,6 +1,6 @@
 # Room Support — Weekly Room Reward Specification
 
-## Approved reward schedule
+## Draft reward schedule — pending Owner approval
 
 Room Support is a per-room weekly reward based on the total value of gifts sent inside that room. Each room tracks its own weekly gift total.
 
@@ -41,12 +41,12 @@ The rates are 2.5% of the achieved target for the Room Owner and 0.5% for each o
 - Firestore client rules must deny direct writes to weekly totals, claim records, wallet balances, reward ledgers, and payout records.
 - Admins selected for a completed claim are snapshotted at payout; later admin changes must not rewrite historical payout recipients.
 
-## Product decisions still requiring confirmation before production enforcement
+## Product decisions still requiring Owner confirmation before implementation
 
-- **Timezone confirmed: Asia/Riyadh (Saudi Arabia, UTC+3).** The weekly Monday 00:00–12:00 claim window and countdown must use this timezone, never the device-local clock.
+- **Timezone: pending Owner confirmation.** The weekly Monday 00:00–12:00 claim window and countdown must use one explicitly selected timezone, never the device-local clock.
 - Confirm whether crossing multiple milestones in one week pays only the highest achieved tier or pays each milestone cumulatively.
 - Confirm the exact Main Balance field/currency for Room Support reward coins before enabling wallet credits.
 
 
 ## Milestone payout selection
-If a room reaches multiple gift target milestones in the same weekly period, pay **only the reward for the highest achieved milestone**. Do not add rewards from lower milestones together. The reward percentages remain 2.5% for the Room Owner and 0.5% for each of the six selected Room Admins, calculated from that single highest achieved target.
+If a room reaches multiple gift target milestones in the same weekly period, the draft proposal pays **only the reward for the highest achieved milestone**. Do not treat this payout selection or the listed percentages as approved until the Owner confirms them.
