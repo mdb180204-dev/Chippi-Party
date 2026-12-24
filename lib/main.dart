@@ -6,7 +6,6 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 
 import 'audio_room.dart';
-import 'gift_screen.dart';
 import 'wallet_screen.dart';
 import 'profile_screen.dart';
 import 'services/auth_service.dart';
@@ -17,9 +16,7 @@ import 'ranking_screen.dart';
 import 'events_screen.dart';
 import 'gift_wall_screen.dart';
 import 'support_screen.dart';
-import 'cp_space_screen.dart';
 import 'store_screen.dart';
-import 'community_rules_screen.dart';
 import 'backpack_screen.dart';
 import 'referral_screen.dart';
 
