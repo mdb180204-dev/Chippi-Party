@@ -57,6 +57,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
       );
       if (picked == null) return;
 
+      final originalSize = await picked.length();
+      if (originalSize > 5 * 1024 * 1024) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Profile photos must be 5 MB or smaller. Please choose another image.')),
+          );
+        }
+        return;
+      }
+
       final cropped = await ImageCropper().cropImage(
         sourcePath: picked.path,
         aspectRatio: const CropAspectRatio(ratioX: 1, ratioY: 1),
@@ -81,7 +91,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (bytes.length > 450000) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Image is larger than 450 KB. Please choose a smaller image and try again.')),
+            const SnackBar(content: Text('This photo could not be compressed enough to save safely. Please crop it closer or choose a smaller image.')),
           );
         }
         return;
