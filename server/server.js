@@ -48,6 +48,34 @@ const ASSIGNABLE_ROLES = new Set([
   "Manager", "Super Admin", "Admin Leader", "Admin", "BD", "Agency", "Host"
 ]);
 
+// One-time Owner bootstrap. The private OWNER_UID environment value is the
+// sole authority; no client-provided UID or role is trusted here.
+app.post("/owner/bootstrap", requireFirebaseUser, requireOwner, async (req, res) => {
+  try {
+    const ownerUid = req.user.uid;
+    const roleRef = db().collection("platformRoles").doc(ownerUid);
+    const auditRef = db().collection("adminAuditLogs").doc();
+    const now = admin.firestore.FieldValue.serverTimestamp();
+    await db().runTransaction(async (tx) => {
+      tx.set(roleRef, {
+        uid: ownerUid,
+        role: "Owner",
+        updatedAt: now,
+        updatedBy: ownerUid
+      }, { merge: true });
+      tx.set(auditRef, {
+        action: "OWNER_BOOTSTRAPPED",
+        actorUid: ownerUid,
+        createdAt: now
+      });
+    });
+    await admin.auth().setCustomUserClaims(ownerUid, { owner: true });
+    return res.json({ success: true, role: "Owner", claimsUpdated: true });
+  } catch (_) {
+    return res.status(500).json({ error: "Could not initialize Owner access" });
+  }
+});
+
 app.get("/", (req, res) => {
   res.send("Chippi Party Token Server is running");
 });
