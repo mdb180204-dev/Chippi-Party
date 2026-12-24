@@ -47,12 +47,12 @@ class GiftWallScreen extends StatelessWidget {
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     const Text('A wall full of kindness', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900)),
                     const SizedBox(height: 5),
-                    Text('\${docs.length} gifts received', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                    Text(docs.length.toString() + ' gifts received', style: const TextStyle(color: Colors.white70, fontSize: 12)),
                   ])),
                   Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                     const Text('GIFT VALUE', style: TextStyle(color: Colors.white70, fontSize: 9, letterSpacing: 1.1)),
                     const SizedBox(height: 4),
-                    Text('\$total CC', style: const TextStyle(color: _gold, fontSize: 18, fontWeight: FontWeight.w900)),
+                    Text(total.toString() + ' CC', style: const TextStyle(color: _gold, fontSize: 18, fontWeight: FontWeight.w900)),
                   ]),
                 ]),
               ),
@@ -92,7 +92,7 @@ class GiftWallScreen extends StatelessWidget {
                         Text(time, style: const TextStyle(color: Colors.white38, fontSize: 10)),
                       ])),
                       const SizedBox(width: 8),
-                      Text('\$priceText CC', style: const TextStyle(color: _gold, fontWeight: FontWeight.w900, fontSize: 14)),
+                      Text(priceText.toString() + ' CC', style: const TextStyle(color: _gold, fontWeight: FontWeight.w900, fontSize: 14)),
                     ]),
                   );
                 }, childCount: docs.length),
