@@ -1,5 +1,10 @@
+import 'dart:convert';
+import 'dart:math';
+
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'gift_transaction_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class GiftScreen extends StatefulWidget {
   const GiftScreen({super.key});
@@ -11,6 +16,8 @@ class GiftScreen extends StatefulWidget {
 class _GiftScreenState extends State<GiftScreen> {
   int selectedGift = 0;
   bool sending = false;
+  final Map<String, String> _pendingRequestIds = {};
+  bool _pendingRequestIdsLoaded = false;
   final receiverController = TextEditingController();
 
   static const List<Map<String, Object>> gifts = [
@@ -27,9 +34,53 @@ class _GiftScreenState extends State<GiftScreen> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    _restorePendingRequestIds();
+  }
+
+  Future<void> _restorePendingRequestIds() async {
+    final preferences = await SharedPreferences.getInstance();
+    final stored = preferences.getString('chippi_pending_gift_requests');
+    if (stored != null) {
+      try {
+        final decoded = jsonDecode(stored);
+        if (decoded is Map<String, dynamic>) {
+          _pendingRequestIds.addAll(
+            decoded.map((key, value) => MapEntry(key, value.toString())),
+          );
+        }
+      } catch (_) {
+        await preferences.remove('chippi_pending_gift_requests');
+      }
+    }
+    if (mounted) setState(() => _pendingRequestIdsLoaded = true);
+  }
+
+  Future<void> _persistPendingRequestIds() async {
+    final preferences = await SharedPreferences.getInstance();
+    if (_pendingRequestIds.isEmpty) {
+      await preferences.remove('chippi_pending_gift_requests');
+    } else {
+      await preferences.setString(
+        'chippi_pending_gift_requests',
+        jsonEncode(_pendingRequestIds),
+      );
+    }
+  }
+
+  @override
   void dispose() {
     receiverController.dispose();
     super.dispose();
+  }
+
+  String _newRequestId() {
+    final random = Random.secure();
+    return List.generate(
+      16,
+      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
   }
 
   Future<void> _sendGift() async {
@@ -41,13 +92,31 @@ class _GiftScreenState extends State<GiftScreen> {
       );
       return;
     }
+    if (!_pendingRequestIdsLoaded) return;
+    final senderUid = FirebaseAuth.instance.currentUser?.uid;
+    if (senderUid == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please sign in again before sending a gift.')),
+      );
+      return;
+    }
+    // Pending retry keys must be isolated per sender account on shared devices.
+    final fingerprint = '$senderUid|$receiverId|${gift['name']}|${gift['price']}';
+    final requestId = _pendingRequestIds.putIfAbsent(fingerprint, _newRequestId);
+    await _persistPendingRequestIds();
+    if (!mounted) return;
     setState(() => sending = true);
     try {
       final result = await GiftTransactionService().sendGift(
         receiverPublicId: receiverId,
         giftName: gift['name'] as String,
         price: gift['price'] as int,
+        requestId: requestId,
       );
+      if (_pendingRequestIds[fingerprint] == requestId) {
+        _pendingRequestIds.remove(fingerprint);
+        await _persistPendingRequestIds();
+      }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -151,8 +220,8 @@ class _GiftScreenState extends State<GiftScreen> {
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton(
-                    onPressed: sending ? null : _sendGift,
-                    child: Text(sending ? 'Sending...' : 'Send Gift'),
+                    onPressed: (sending || !_pendingRequestIdsLoaded) ? null : _sendGift,
+                    child: Text(sending ? 'Sending...' : (_pendingRequestIdsLoaded ? 'Send Gift' : 'Loading...')),
                   ),
                 ),
               ],

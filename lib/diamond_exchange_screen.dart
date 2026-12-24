@@ -67,8 +67,6 @@ class _DiamondExchangeScreenState extends State<DiamondExchangeScreen> {
                   (snapshot.data?.data()?['diamondBalance'] as num?)
                           ?.toInt() ??
                       0;
-              final gross = diamonds / 100000 * 0.81;
-              final host = diamonds / 100000 * 0.71;
               return Card(
                 color: const Color(0xFF302047),
                 child: Padding(
@@ -80,16 +78,9 @@ class _DiamondExchangeScreenState extends State<DiamondExchangeScreen> {
                         style: const TextStyle(fontSize: 18),
                       ),
                       const SizedBox(height: 8),
-                      Text(
-                        'Estimated Host share: ' +
-                            r'$' +
-                            host.toStringAsFixed(2),
-                      ),
-                      Text(
-                        'Gross pool estimate: ' +
-                            r'$' +
-                            gross.toStringAsFixed(2),
-                        style: const TextStyle(color: Colors.white60),
+                      const Text(
+                        'USD payout rate has not been set by the Owner yet.',
+                        style: TextStyle(color: Colors.white60),
                       ),
                     ],
                   ),
@@ -107,7 +98,7 @@ class _DiamondExchangeScreenState extends State<DiamondExchangeScreen> {
           const Padding(
             padding: EdgeInsets.only(top: 8),
             child: Text(
-              'Only approved Hosts can request. Estimates use the platform reference rate; payment requires Agency/Owner review and is not automatic.',
+              'Only approved Hosts can request. The request is reviewed by the Agency/Owner; no USD amount is estimated until the Owner sets a payout rate.',
               style: TextStyle(color: Colors.white60),
             ),
           ),
@@ -136,14 +127,11 @@ class _DiamondExchangeScreenState extends State<DiamondExchangeScreen> {
                   final data = doc.data();
                   final status = data['status'] ?? 'pending';
                   final amount = data['diamondsRequested'] ?? 0;
-                  final estimate =
-                      (data['hostUsdEstimate'] as num? ?? 0).toStringAsFixed(2);
                   return Card(
                     color: const Color(0xFF302047),
                     child: ListTile(
                       title: Text('$amount Diamonds'),
                       subtitle: Text('Status: $status'),
-                      trailing: Text('\$$estimate'),
                     ),
                   );
                 }).toList(),
