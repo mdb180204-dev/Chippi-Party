@@ -295,9 +295,9 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
       await _service.ensureCanEnterRoom(widget.roomId);
       final permission = await Permission.microphone.request();
       if (!permission.isGranted) throw Exception('Microphone permission is required');
-      _myUid = user.uid.hashCode & 0x7fffffff;
-      if (_myUid == 0) _myUid = 1;
-      final tokenData = await AgoraTokenService.getToken(channelName: widget.channelName, uid: _myUid);
+      final tokenData = await AgoraTokenService.getToken(roomId: widget.roomId);
+      final authorizedChannel = tokenData['channelName'] as String;
+      _myUid = (tokenData['uid'] as num).toInt();
       _engine = createAgoraRtcEngine();
       await _engine.initialize(RtcEngineContext(appId: AgoraConfig.appId));
       _engineInitialized = true;
@@ -305,7 +305,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
       await _engine.muteLocalAudioStream(true);
       await _engine.joinChannel(
         token: tokenData['token'] as String,
-        channelId: widget.channelName,
+        channelId: authorizedChannel,
         uid: _myUid,
         options: const ChannelMediaOptions(
           channelProfile: ChannelProfileType.channelProfileLiveBroadcasting,
