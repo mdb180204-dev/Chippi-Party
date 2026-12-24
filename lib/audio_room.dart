@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'gift_screen.dart';
 import 'package:flutter/services.dart';
@@ -271,13 +273,65 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   int _myUid = 0;
   bool _localMicMuted = true;
   final TextEditingController _messageController = TextEditingController();
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _mySeatAccessSubscription;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _myKickAccessSubscription;
   String get _myId => FirebaseAuth.instance.currentUser?.uid ?? '';
 
   @override
   void initState() {
     super.initState();
     _loadPermissions();
+    _monitorRoomAccess();
     _connectAgora();
+  }
+
+  void _monitorRoomAccess() {
+    if (_myId.isEmpty) return;
+    _mySeatAccessSubscription = _service.seats(widget.roomId)
+        .where('uid', isEqualTo: _myId)
+        .snapshots()
+        .listen((snapshot) {
+      final hasUnmutedSeat = snapshot.docs.any((doc) => doc.data()['muted'] == false);
+      if (!hasUnmutedSeat) _forceLocalAudienceMode();
+    }, onError: (_) {
+      _forceLocalAudienceMode();
+    });
+
+    _myKickAccessSubscription = _service.watchMyKick(widget.roomId)
+        .listen((snapshot) {
+      if (!snapshot.exists) return;
+      final data = snapshot.data() ?? <String, dynamic>{};
+      final expiry = data['expiresAt'];
+      final active = data['permanent'] == true ||
+          (expiry is Timestamp && expiry.toDate().isAfter(DateTime.now()));
+      if (active) _disconnectForKick();
+    }, onError: (_) {
+      _forceLocalAudienceMode();
+    });
+  }
+
+  Future<void> _forceLocalAudienceMode() async {
+    if (!_engineInitialized || !_joined) return;
+    try {
+      await _engine.muteLocalAudioStream(true);
+      await _engine.setClientRole(role: ClientRoleType.clientRoleAudience);
+      if (mounted && !_localMicMuted) setState(() => _localMicMuted = true);
+    } catch (_) {}
+  }
+
+  Future<void> _disconnectForKick() async {
+    await _forceLocalAudienceMode();
+    if (!_engineInitialized || !_joined) return;
+    try {
+      await _engine.leaveChannel();
+    } catch (_) {}
+    if (mounted) {
+      setState(() {
+        _joined = false;
+        _connecting = false;
+        _connectionMessage = 'You have been removed from this room.';
+      });
+    }
   }
 
   Future<void> _loadPermissions() async {
@@ -576,7 +630,13 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   }
 
   @override
-  void dispose() { _messageController.dispose(); _leaveAgora(); super.dispose(); }
+  void dispose() {
+    _messageController.dispose();
+    _mySeatAccessSubscription?.cancel();
+    _myKickAccessSubscription?.cancel();
+    _leaveAgora();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
