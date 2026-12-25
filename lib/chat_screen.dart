@@ -1,9 +1,14 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:record/record.dart';
+import 'package:audioplayers/audioplayers.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 class ChatScreen extends StatelessWidget {
   const ChatScreen({super.key, this.onExplore});
@@ -88,16 +93,20 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
   final _auth = FirebaseAuth.instance;
   final _controller = TextEditingController();
   final _picker = ImagePicker();
+  final _recorder = AudioRecorder();
   bool _sending = false;
+  bool _recording = false;
+  DateTime? _recordingStartedAt;
+  String? _recordingPath;
   String get _uid => _auth.currentUser!.uid;
   DocumentReference<Map<String, dynamic>> get _conversation =>
       _db.collection('conversations').doc(widget.conversationId);
   CollectionReference<Map<String, dynamic>> get _messages =>
       _conversation.collection('messages');
 
-  Future<void> _send({String? imageBase64}) async {
+  Future<void> _send({String? imageBase64, String? audioBase64, int? audioDurationMs}) async {
     final text = _controller.text.trim();
-    if (text.isEmpty && (imageBase64 == null || imageBase64.isEmpty)) return;
+    if (text.isEmpty && (imageBase64 == null || imageBase64.isEmpty) && (audioBase64 == null || audioBase64.isEmpty)) return;
     if (_sending) return;
     setState(() => _sending = true);
     try {
@@ -105,10 +114,12 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
         'uid': _uid,
         'text': text,
         if (imageBase64 != null) 'imageBase64': imageBase64,
+        if (audioBase64 != null) 'audioBase64': audioBase64,
+        if (audioDurationMs != null) 'audioDurationMs': audioDurationMs,
         'createdAt': FieldValue.serverTimestamp(),
       });
       await _conversation.update({
-        'lastMessage': imageBase64 != null ? (text.isEmpty ? '📷 Photo' : '📷 $text') : text,
+        'lastMessage': audioBase64 != null ? '🎤 Voice message' : (imageBase64 != null ? (text.isEmpty ? '📷 Photo' : '📷 $text') : text),
         'updatedAt': FieldValue.serverTimestamp(),
       });
       _controller.clear();
@@ -117,6 +128,70 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
         SnackBar(content: Text('Message not sent: $error')));
     } finally {
       if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _toggleVoiceRecording() async {
+    if (_sending) return;
+    if (_recording) {
+      await _finishVoiceRecording();
+      return;
+    }
+    try {
+      final permission = await Permission.microphone.request();
+      if (!permission.isGranted) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Microphone permission is required to record a voice message.')));
+        return;
+      }
+      if (!await _recorder.hasPermission()) return;
+      final dir = await getTemporaryDirectory();
+      final path = '${dir.path}/chippi_voice_${DateTime.now().microsecondsSinceEpoch}.m4a';
+      await _recorder.start(const RecordConfig(
+        encoder: AudioEncoder.aacLc,
+        bitRate: 24000,
+        sampleRate: 16000,
+        numChannels: 1,
+      ), path: path);
+      if (!mounted) return;
+      setState(() {
+        _recording = true;
+        _recordingStartedAt = DateTime.now();
+        _recordingPath = path;
+      });
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not start recording: $error')));
+    }
+  }
+
+  Future<void> _finishVoiceRecording() async {
+    try {
+      final path = await _recorder.stop();
+      final started = _recordingStartedAt;
+      if (mounted) setState(() => _recording = false);
+      if (path == null || started == null) return;
+      final duration = DateTime.now().difference(started).inMilliseconds;
+      final file = File(path);
+      if (!await file.exists()) return;
+      final bytes = await file.readAsBytes();
+      if (duration < 700) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Voice message is too short.')));
+        return;
+      }
+      if (duration > 30000 || bytes.length > 280000) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Voice messages must be 30 seconds or less and under 280 KB.')));
+        return;
+      }
+      await _send(audioBase64: base64Encode(bytes), audioDurationMs: duration);
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Voice message could not be sent: $error')));
+    } finally {
+      _recordingStartedAt = null;
+      _recordingPath = null;
     }
   }
 
@@ -139,7 +214,7 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
   }
 
   @override
-  void dispose() { _controller.dispose(); super.dispose(); }
+  void dispose() { _controller.dispose(); _recorder.dispose(); super.dispose(); }
 
   @override
   Widget build(BuildContext context) {
@@ -159,6 +234,8 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
                 final data = docs[docs.length - 1 - index].data();
                 final mine = data['uid'] == _uid;
                 final image = data['imageBase64'] as String?;
+                final audio = data['audioBase64'] as String?;
+                final audioDuration = (data['audioDurationMs'] as num?)?.toInt() ?? 0;
                 final text = (data['text'] ?? '').toString();
                 return Align(alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
                   child: Container(margin: const EdgeInsets.symmetric(vertical: 5),
@@ -169,6 +246,8 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
                       if (image != null && image.isNotEmpty)
                         ClipRRect(borderRadius: BorderRadius.circular(9),
                           child: Image.memory(base64Decode(image), width: 220, fit: BoxFit.cover)),
+                      if (audio != null && audio.isNotEmpty)
+                        VoiceMessageBubble(audioBase64: audio, durationMs: audioDuration),
                       if (text.isNotEmpty) Text(text),
                     ]),
                   ),
@@ -179,9 +258,13 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
         SafeArea(child: Padding(padding: const EdgeInsets.all(10), child: Row(children: [
           IconButton(tooltip: 'Send photo', onPressed: _sending ? null : _pickPhoto,
             icon: const Icon(Icons.image_outlined, color: Color(0xFFFF83BE))),
+          IconButton(tooltip: _recording ? 'Stop and send voice' : 'Record voice',
+            onPressed: _sending ? null : _toggleVoiceRecording,
+            icon: Icon(_recording ? Icons.stop_circle : Icons.mic,
+              color: _recording ? Colors.redAccent : const Color(0xFFFF83BE))),
           Expanded(child: TextField(controller: _controller, maxLength: 1000,
             textInputAction: TextInputAction.send, onSubmitted: (_) => _send(),
-            decoration: InputDecoration(counterText: '', hintText: 'Write a message...',
+            decoration: InputDecoration(counterText: '', hintText: _recording ? 'Recording voice...' : 'Write a message...',
               filled: true, fillColor: const Color(0xFF302047),
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(22),
                 borderSide: BorderSide.none)))),
@@ -191,4 +274,64 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
       ]),
     );
   }
+}
+
+
+class VoiceMessageBubble extends StatefulWidget {
+  final String audioBase64;
+  final int durationMs;
+  const VoiceMessageBubble({super.key, required this.audioBase64, required this.durationMs});
+
+  @override
+  State<VoiceMessageBubble> createState() => _VoiceMessageBubbleState();
+}
+
+class _VoiceMessageBubbleState extends State<VoiceMessageBubble> {
+  final AudioPlayer _player = AudioPlayer();
+  bool _playing = false;
+  bool _ready = false;
+
+  String get _duration {
+    final seconds = (widget.durationMs / 1000).ceil();
+    return '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
+  }
+
+  Future<void> _toggle() async {
+    try {
+      if (_playing) {
+        await _player.pause();
+        if (mounted) setState(() => _playing = false);
+        return;
+      }
+      if (!_ready) {
+        await _player.setSource(BytesSource(base64Decode(widget.audioBase64), mimeType: 'audio/mp4'));
+        _ready = true;
+      }
+      await _player.resume();
+      if (mounted) setState(() => _playing = true);
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not play voice message: $error')));
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _player.onPlayerComplete.listen((_) {
+      if (mounted) setState(() => _playing = false);
+    });
+  }
+
+  @override
+  void dispose() { _player.dispose(); super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
+    IconButton(onPressed: _toggle, icon: Icon(_playing ? Icons.pause_circle_filled : Icons.play_circle_fill,
+      color: const Color(0xFFFF83BE), size: 34)),
+    const Icon(Icons.graphic_eq, color: Color(0xFFCEAAFF)),
+    const SizedBox(width: 8),
+    Text(_duration, style: const TextStyle(fontSize: 12)),
+  ]);
 }
