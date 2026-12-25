@@ -1,4 +1,5 @@
 import 'owner_configuration_screen.dart';
+import 'public_id_management_screen.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -403,8 +404,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
               FutureBuilder<HttpsCallableResult<dynamic>>(
                 future: FirebaseFunctions.instanceFor(region: 'asia-south1').httpsCallable('getMyPlatformRole').call(),
                 builder: (context, roleSnapshot) {
-                  if (roleSnapshot.data?.data['role'] != 'Owner') return const SizedBox.shrink();
-                  return _actionTile(Icons.admin_panel_settings, 'Owner Configuration', 'Manage platform settings', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const OwnerConfigurationScreen())));
+                  final role = roleSnapshot.data?.data['role']?.toString() ?? '';
+                  if (role != 'Owner' && role != 'Manager') return const SizedBox.shrink();
+                  return Column(children: [
+                    _actionTile(Icons.badge_outlined, 'User ID & Room Number Requests', 'Review feedback and assign custom public IDs', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PublicIdManagementScreen()))),
+                    if (role == 'Owner')
+                      _actionTile(Icons.admin_panel_settings, 'Owner Configuration', 'Manage platform settings', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const OwnerConfigurationScreen()))),
+                  ]);
                 },
               ),
               _actionTile(Icons.settings, 'Settings', 'Profile and app preferences', () => _showInfo('Settings', 'Profile and app preferences.')),
