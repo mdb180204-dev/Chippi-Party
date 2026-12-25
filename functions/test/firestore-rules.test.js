@@ -85,6 +85,35 @@ test('a member can read their own kick status before establishing room presence'
   await assertSucceeds(getDoc(doc(db, 'audioRooms/room-1/seats/1')));
 });
 
+test('room chat is readable only after an active member establishes room presence', async () => {
+  await seedRoom();
+  const memberDb = env.authenticatedContext('member').firestore();
+  const strangerDb = env.authenticatedContext('stranger').firestore();
+  const messageRef = doc(memberDb, 'audioRooms/room-1/messages/message-1');
+
+  await assertFails(getDoc(messageRef));
+  await assertFails(getDoc(doc(strangerDb, 'audioRooms/room-1/messages/message-1')));
+
+  await assertSucceeds(setDoc(doc(memberDb, 'audioRooms/room-1/members/member'), {
+    uid: 'member', name: 'member', joinedAt: serverTimestamp(),
+  }));
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'audioRooms/room-1/messages/message-1'), {
+      uid: 'owner', name: 'Room Owner', text: 'Welcome!', mentions: [],
+      createdAt: Timestamp.now(),
+    });
+  });
+  await assertSucceeds(getDoc(messageRef));
+  await assertSucceeds(setDoc(doc(memberDb, 'audioRooms/room-1/messages/member-message'), {
+    uid: 'member', name: 'member', text: 'Hello!', mentions: [],
+    createdAt: serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(strangerDb, 'audioRooms/room-1/messages/outsider-message'), {
+    uid: 'stranger', name: 'stranger', text: 'Hello!', mentions: [],
+    createdAt: serverTimestamp(),
+  }));
+});
+
 test('only active room entrants can read seats', async () => {
   await seedRoom();
   await assertSucceeds(getDoc(doc(env.authenticatedContext('member').firestore(), 'audioRooms/room-1/seats/1')));
