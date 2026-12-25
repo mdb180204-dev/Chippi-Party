@@ -27,17 +27,6 @@ service cloud.firestore {
       return signedIn() &&
         exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(request.auth.uid));
     }
-    function canEnterRoom(roomId) {
-      let roomPath = /databases/$(database)/documents/audioRooms/$(roomId);
-      let kickPath = /databases/$(database)/documents/audioRooms/$(roomId)/kicks/$(request.auth.uid);
-      return signedIn()
-        && exists(roomPath)
-        && get(roomPath).data.isActive == true
-        && (!exists(kickPath)
-          || (get(kickPath).data.permanent != true
-            && get(kickPath).data.expiresAt is timestamp
-            && get(kickPath).data.expiresAt <= request.time));
-    }
 
     match /platformConfig/{id} { allow read: if signedIn(); allow write: if false; }
     match /platformRoles/{id} { allow read, write: if false; }
@@ -172,59 +161,12 @@ service cloud.firestore {
 
         // Members may only claim an empty, unlocked seat for themselves,
         // starting with their microphone muted.
-        allow create: if canEnterRoom(roomId)
-          && request.resource.data.keys().hasOnly(['uid','seatNumber','name','muted','locked','joinedAt'])
+        allow create: if signedIn()
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.locked == false
           && request.resource.data.muted == true
           && request.resource.data.seatNumber is int
-          && request.resource.data.seatNumber >= 1
-          && request.resource.data.seatNumber <= get(/databases/$(database)/documents/audioRooms/$(roomId)).data.seatCount
-          && seatId.matches('^[1-9][0-9]?
-        // The Room Owner manages seat locks and may perform all seat actions.
-        // Admins may only mute/unmute ordinary members, never edit seat ownership.
-        // A member may only change their own muted flag.
-        allow update: if roomOwner(roomId)
-          || (signedIn()
-            && roomAdmin(roomId)
-            && resource.data.uid != null
-            && resource.data.uid != get(/databases/$(database)/documents/audioRooms/$(roomId)).data.hostUid
-            && !exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(resource.data.uid))
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['muted'])
-            && request.resource.data.muted is bool)
-          || (canEnterRoom(roomId)
-            && resource.data.uid == request.auth.uid
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['muted'])
-            && request.resource.data.muted is bool);
-
-        // Admins may remove ordinary members; members may leave their own seat.
-        // Only the Room Owner may remove another Admin or the Owner's seat.
-        allow delete: if roomOwner(roomId)
-          || (signedIn() && resource.data.uid == request.auth.uid)
-          || (signedIn()
-            && roomAdmin(roomId)
-            && resource.data.uid != null
-            && resource.data.uid != get(/databases/$(database)/documents/audioRooms/$(roomId)).data.hostUid
-            && !exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(resource.data.uid)));
-      }
-      match /messages/{messageId} {
-        allow read: if signedIn();
-        allow create: if canEnterRoom(roomId)
-          && request.resource.data.keys().hasOnly(['uid','name','text','createdAt'])
-          && request.resource.data.uid == request.auth.uid
-          && request.resource.data.text is string
-          && request.resource.data.text.size() > 0
-          && request.resource.data.text.size() <= 300
-          && request.resource.data.name is string
-          && request.resource.data.name.size() <= 40;
-        allow update, delete: if false;
-      }
-    }
-  }
-}
-)
-          && request.resource.data.name is string
-          && request.resource.data.name.size() <= 40;
+          && request.resource.data.name is string;
 
         // The Room Owner manages seat locks and may perform all seat actions.
         // Admins may only mute/unmute ordinary members, never edit seat ownership.
