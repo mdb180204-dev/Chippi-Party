@@ -326,7 +326,8 @@ service cloud.firestore {
         // Room members can observe playback commands; only the Room Owner controls them.
         allow read: if playbackId == 'playback' && canEnterRoom(roomId);
         allow create, update: if playbackId == 'playback'
-          && roomOwner(roomId)
+          && canEnterRoom(roomId)
+          && (roomOwner(roomId) || roomAdmin(roomId))
           && request.resource.data.keys().hasOnly([
             'source','videoId','title','status','positionMs','volume','updatedBy','updatedAt'
           ])
@@ -346,7 +347,8 @@ service cloud.firestore {
           && request.resource.data.volume <= 100
           && request.resource.data.updatedBy == request.auth.uid
           && request.resource.data.updatedAt == request.time;
-        allow delete: if playbackId == 'playback' && roomOwner(roomId);
+        allow delete: if playbackId == 'playback' && canEnterRoom(roomId)
+          && (roomOwner(roomId) || roomAdmin(roomId));
       }
       match /messages/{messageId} {
         allow read: if canEnterRoom(roomId);
