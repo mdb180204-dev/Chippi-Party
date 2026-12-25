@@ -42,13 +42,11 @@ service cloud.firestore {
     }
     function canAdminControlRoomMusic(roomId) {
       let roomPath = /databases/$(database)/documents/audioRooms/$(roomId);
-      let memberPath = /databases/$(database)/documents/audioRooms/$(roomId)/members/$(request.auth.uid);
       let adminPath = /databases/$(database)/documents/audioRooms/$(roomId)/admins/$(request.auth.uid);
       let kickPath = /databases/$(database)/documents/audioRooms/$(roomId)/kicks/$(request.auth.uid);
       return signedIn()
         && exists(roomPath)
         && get(roomPath).data.isActive == true
-        && exists(memberPath)
         && exists(adminPath)
         && (!exists(kickPath)
           || (get(kickPath).data.permanent != true
