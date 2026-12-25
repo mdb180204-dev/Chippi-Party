@@ -189,7 +189,8 @@ service cloud.firestore {
         allow delete: if roomOwner(roomId);
       }
       match /seats/{seatId} {
-        allow read: if signedIn();
+        // Seat occupancy is visible only to people currently allowed into this active room.
+        allow read: if canEnterRoom(roomId);
 
         // Members may only claim an empty, unlocked seat for themselves,
         // starting with their microphone muted.
