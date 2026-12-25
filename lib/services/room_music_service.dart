@@ -94,7 +94,7 @@ class RoomMusicService {
     if (RegExp(r'^[A-Za-z0-9_-]{11}$').hasMatch(value)) return value;
     final uri = Uri.tryParse(value);
     if (uri == null) return null;
-    final host = uri.host.toLowerCase().replaceFirst(RegExp(r'^www\\.'), '');
+    final host = uri.host.toLowerCase().replaceFirst(RegExp(r'^www\.'), '');
     String? id;
     if (host == 'youtu.be') {
       id = uri.pathSegments.isEmpty ? null : uri.pathSegments.first;
