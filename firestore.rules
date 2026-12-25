@@ -329,7 +329,7 @@ service cloud.firestore {
           && canEnterRoom(roomId)
           && (roomOwner(roomId) || roomAdmin(roomId))
           && request.resource.data.keys().hasOnly([
-            'source','videoId','title','status','positionMs','volume','updatedBy','updatedAt'
+            'source','videoId','title','publisherUid','status','positionMs','volume','updatedBy','updatedAt'
           ])
           && request.resource.data.source in ['youtube','phone']
           && request.resource.data.videoId is string
@@ -338,6 +338,8 @@ service cloud.firestore {
             : request.resource.data.videoId.matches('^[A-Za-z0-9_-]{11}$'))
           && request.resource.data.title is string
           && request.resource.data.title.size() <= 100
+          && request.resource.data.publisherUid is string
+          && request.resource.data.publisherUid.size() <= 128
           && request.resource.data.status in ['playing','paused','stopped']
           && request.resource.data.positionMs is int
           && request.resource.data.positionMs >= 0
