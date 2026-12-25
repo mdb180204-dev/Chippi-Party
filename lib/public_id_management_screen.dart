@@ -68,8 +68,8 @@ class _PublicIdManagementScreenState extends State<PublicIdManagementScreen> {
     final newId = replacement.text.trim();
     current.dispose();
     replacement.dispose();
-    if (oldId.isEmpty || !RegExp(r'^[A-Za-z0-9_-]{1,32}$').hasMatch(newId)) {
-      _message('Enter the current ID and a new ID with 1–32 letters, digits, _ or -.');
+    if (oldId.isEmpty || newId.length > 32 || newId.isEmpty || newId.trim() != newId || newId.contains('/')) {
+      _message('Enter the current ID and a new name or number with 1–32 characters.');
       return;
     }
     setState(() => _busy = true);
