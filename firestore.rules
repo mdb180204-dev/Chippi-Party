@@ -368,29 +368,45 @@ service cloud.firestore {
             && resource.data.uid != get(/databases/$(database)/documents/audioRooms/$(roomId)).data.hostUid
             && !exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(resource.data.uid)));
       }
-      match /music/playback {
+      match /music/{playbackId} {
         function validMusicCommand() {
-          let data = request.resource.data;
-          return data.keys().hasOnly([
+          return request.resource.data.keys().hasOnly([
             'source','videoId','title','publisherUid','status','positionMs','volume','updatedBy','updatedAt'
           ])
-          && data.keys().hasAll([
-            'source','videoId','title','publisherUid','status','positionMs','volume','updatedBy','updatedAt'
-          ]);
+          && request.resource.data.source in ['youtube','phone']
+          && request.resource.data.videoId is string
+          && (request.resource.data.source == 'phone'
+            ? request.resource.data.videoId == ''
+            : request.resource.data.videoId.matches('^[A-Za-z0-9_-]{11}$'))
+          && request.resource.data.title is string
+          && request.resource.data.title.size() <= 100
+          && request.resource.data.publisherUid is string
+          && request.resource.data.publisherUid.size() <= 128
+          && request.resource.data.status in ['playing','paused','stopped']
+          && request.resource.data.positionMs is int
+          && request.resource.data.positionMs >= 0
+          && request.resource.data.positionMs <= 86400000
+          && request.resource.data.volume is int
+          && request.resource.data.volume >= 0
+          && request.resource.data.volume <= 100
+          && request.resource.data.updatedAt is timestamp;
         }
-        allow read: if canEnterRoom(roomId);
-        // Playback is a single shared document. The room owner or an active,
-        // non-kicked room admin may control it; ordinary members are read-only.
-        allow create, update: if signedIn()
-          && get(/databases/$(database)/documents/audioRooms/$(roomId)).data.hostUid == request.auth.uid
+        allow read: if playbackId == 'playback' && canEnterRoom(roomId);
+        // Keep owner and active-admin grants separate so each branch is evaluated independently.
+        allow create, update: if playbackId == 'playback'
+          && signedIn()
+          && roomOwner(roomId)
           && validMusicCommand();
-        allow create, update: if canEnterRoom(roomId)
-          && exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(request.auth.uid))
+        allow create, update: if playbackId == 'playback'
+          && canEnterRoom(roomId)
+          && roomAdmin(roomId)
           && validMusicCommand();
-        allow delete: if signedIn()
-          && get(/databases/$(database)/documents/audioRooms/$(roomId)).data.hostUid == request.auth.uid;
-        allow delete: if canEnterRoom(roomId)
-          && exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(request.auth.uid));
+        allow delete: if playbackId == 'playback'
+          && signedIn()
+          && roomOwner(roomId);
+        allow delete: if playbackId == 'playback'
+          && canEnterRoom(roomId)
+          && roomAdmin(roomId);
       }
       match /messages/{messageId} {
         allow read: if canEnterRoom(roomId);
