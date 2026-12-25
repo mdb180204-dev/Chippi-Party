@@ -31,6 +31,7 @@ class RoomMusicService {
       'source': 'youtube',
       'videoId': videoId,
       'title': '',
+      'publisherUid': _auth.currentUser?.uid ?? '',
       'status': play ? 'playing' : 'paused',
       'positionMs': 0,
       'volume': 100,
