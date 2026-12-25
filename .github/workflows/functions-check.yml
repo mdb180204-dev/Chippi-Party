@@ -4,12 +4,14 @@ on:
   pull_request:
     branches:
       - main
+      - feat/wallet-visual-polish
     paths:
       - "functions/**"
       - ".github/workflows/functions-check.yml"
   push:
     branches:
       - fix/gift-cashback-cc-diamonds
+      - fix/audio-room-firestore-access
     paths:
       - "functions/**"
       - ".github/workflows/functions-check.yml"
