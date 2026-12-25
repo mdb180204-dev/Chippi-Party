@@ -201,6 +201,22 @@ class AudioRoomService {
     });
   }
 
+  /// Clears every seat held by this account when it exits a room.
+  /// The room itself remains active so the Room Owner can rejoin it later.
+  Future<void> leaveAllMySeats(String roomId) async {
+    try {
+      final occupied = await seats(roomId).where('uid', isEqualTo: _uid).get();
+      if (occupied.docs.isEmpty) return;
+      final batch = _firestore.batch();
+      for (final doc in occupied.docs) {
+        batch.delete(doc.reference);
+      }
+      await batch.commit();
+    } catch (_) {
+      // Best-effort cleanup; Firestore rules still prevent deleting others' seats.
+    }
+  }
+
   Future<void> kickUser(String roomId, {required String targetUid, required String targetName, required String duration}) async {
     final owner = await isRoomOwner(roomId);
     final admin = await isRoomAdmin(roomId);
