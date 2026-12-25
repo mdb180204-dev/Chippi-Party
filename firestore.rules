@@ -33,6 +33,8 @@ service cloud.firestore {
       return signedIn()
         && exists(roomPath)
         && get(roomPath).data.isActive == true
+        && (roomOwner(roomId) ||
+          exists(/databases/$(database)/documents/audioRooms/$(roomId)/members/$(request.auth.uid)))
         && (!exists(kickPath)
           || (get(kickPath).data.permanent != true
             && get(kickPath).data.expiresAt is timestamp
@@ -205,8 +207,14 @@ service cloud.firestore {
       allow delete: if false;
       match /members/{memberUid} {
         allow read: if canEnterRoom(roomId);
-        allow create, update: if canEnterRoom(roomId)
+        // A user may establish their own room presence before becoming an entrant.
+        allow create, update: if signedIn()
           && memberUid == request.auth.uid
+          && get(/databases/$(database)/documents/audioRooms/$(roomId)).data.isActive == true
+          && (!exists(/databases/$(database)/documents/audioRooms/$(roomId)/kicks/$(request.auth.uid))
+            || (get(/databases/$(database)/documents/audioRooms/$(roomId)/kicks/$(request.auth.uid)).data.permanent != true
+              && get(/databases/$(database)/documents/audioRooms/$(roomId)/kicks/$(request.auth.uid)).data.expiresAt is timestamp
+              && get(/databases/$(database)/documents/audioRooms/$(roomId)/kicks/$(request.auth.uid)).data.expiresAt <= request.time))
           && request.resource.data.keys().hasOnly(['uid','name','joinedAt'])
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.name is string
