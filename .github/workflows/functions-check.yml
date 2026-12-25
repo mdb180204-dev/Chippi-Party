@@ -14,6 +14,7 @@ on:
       - ".github/workflows/functions-check.yml"
   push:
     branches:
+      - feat/inbox-follow-back-limit
       - fix/gift-cashback-cc-diamonds
       - fix/audio-room-firestore-access
     paths:
