@@ -87,15 +87,17 @@ test('a member can read their own kick status before establishing room presence'
 
 test('room chat is readable only after an active member establishes room presence', async () => {
   await seedRoom();
-  const memberDb = env.authenticatedContext('member').firestore();
+  // seedRoom() already has a user named "member" in the room. Use a fresh
+  // identity here so the pre-membership denial is actually tested.
+  const memberDb = env.authenticatedContext('new-member').firestore();
   const strangerDb = env.authenticatedContext('stranger').firestore();
   const messageRef = doc(memberDb, 'audioRooms/room-1/messages/message-1');
 
   await assertFails(getDoc(messageRef));
   await assertFails(getDoc(doc(strangerDb, 'audioRooms/room-1/messages/message-1')));
 
-  await assertSucceeds(setDoc(doc(memberDb, 'audioRooms/room-1/members/member'), {
-    uid: 'member', name: 'member', joinedAt: serverTimestamp(),
+  await assertSucceeds(setDoc(doc(memberDb, 'audioRooms/room-1/members/new-member'), {
+    uid: 'new-member', name: 'new-member', joinedAt: serverTimestamp(),
   }));
   await env.withSecurityRulesDisabled(async (context) => {
     await setDoc(doc(context.firestore(), 'audioRooms/room-1/messages/message-1'), {
@@ -105,7 +107,7 @@ test('room chat is readable only after an active member establishes room presenc
   });
   await assertSucceeds(getDoc(messageRef));
   await assertSucceeds(setDoc(doc(memberDb, 'audioRooms/room-1/messages/member-message'), {
-    uid: 'member', name: 'member', text: 'Hello!', mentions: [],
+    uid: 'new-member', name: 'new-member', text: 'Hello!', mentions: [],
     createdAt: serverTimestamp(),
   }));
   await assertFails(setDoc(doc(strangerDb, 'audioRooms/room-1/messages/outsider-message'), {
