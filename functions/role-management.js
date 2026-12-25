@@ -59,3 +59,80 @@ exports.removePlatformRole = onCall({ region: 'asia-south1' }, async (request) =
   });
   return { success: true, removedRole };
 });
+
+// Managers and the App Owner may reassign public IDs after a user feedback request.
+// Firebase Auth UIDs and internal Firestore document IDs are never changed.
+exports.reassignPublicIdentifier = onCall({ region: 'asia-south1' }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
+  const actorUid = request.auth.uid;
+  const identifierType = String(request.data?.identifierType || '').trim();
+  const currentPublicId = String(request.data?.currentPublicId || '').trim();
+  const newPublicId = String(request.data?.newPublicId || '').trim();
+
+  if (!['user', 'room'].includes(identifierType) ||
+      !/^[A-Za-z0-9_-]{1,32}$/.test(currentPublicId) ||
+      !/^[A-Za-z0-9_-]{1,32}$/.test(newPublicId)) {
+    throw new HttpsError('invalid-argument', 'Use a User ID or Room Number containing 1–32 letters, digits, underscores or hyphens.');
+  }
+  if (currentPublicId === newPublicId) {
+    return { success: true, unchanged: true, publicId: currentPublicId };
+  }
+
+  const registryCollection = identifierType === 'user' ? 'userIds' : 'roomIds';
+  const registryField = identifierType === 'user' ? 'userId' : 'publicRoomId';
+  const registryTargetField = identifierType === 'user' ? 'uid' : 'roomDocId';
+  const oldRegistryRef = db.collection(registryCollection).doc(currentPublicId);
+  const newRegistryRef = db.collection(registryCollection).doc(newPublicId);
+  const actorRoleRef = db.collection('platformRoles').doc(actorUid);
+  const auditRef = db.collection('adminAuditLogs').doc();
+
+  const result = await db.runTransaction(async (tx) => {
+    const actorSnap = await tx.get(actorRoleRef);
+    const actorRole = String(actorSnap.data()?.role || 'User');
+    if (!['Owner', 'Manager'].includes(actorRole)) {
+      throw new HttpsError('permission-denied', 'Only the App Owner or a Manager can change public IDs.');
+    }
+
+    const oldRegistrySnap = await tx.get(oldRegistryRef);
+    const newRegistrySnap = await tx.get(newRegistryRef);
+    if (!oldRegistrySnap.exists) {
+      throw new HttpsError('not-found', 'The current public ID was not found.');
+    }
+    if (newRegistrySnap.exists) {
+      throw new HttpsError('already-exists', 'That public ID is already in use.');
+    }
+
+    const targetKey = String(oldRegistrySnap.data()?.[registryTargetField] || '');
+    if (!targetKey) throw new HttpsError('failed-precondition', 'The current public ID registry is invalid.');
+    const targetRef = identifierType === 'user'
+      ? db.collection('users').doc(targetKey)
+      : db.collection('audioRooms').doc(targetKey);
+    const targetSnap = await tx.get(targetRef);
+    if (!targetSnap.exists || String(targetSnap.data()?.[registryField] || '') !== currentPublicId) {
+      throw new HttpsError('failed-precondition', 'The current public ID does not match its account or room.');
+    }
+
+    tx.set(newRegistryRef, {
+      [registryTargetField]: targetKey,
+      createdAt: FieldValue.serverTimestamp(),
+      changedBy: actorUid
+    });
+    tx.delete(oldRegistryRef);
+    tx.update(targetRef, {
+      [registryField]: newPublicId,
+      updatedAt: FieldValue.serverTimestamp()
+    });
+    tx.create(auditRef, {
+      action: identifierType === 'user' ? 'USER_PUBLIC_ID_CHANGED' : 'ROOM_PUBLIC_NUMBER_CHANGED',
+      actorUid,
+      targetKey,
+      oldPublicId: currentPublicId,
+      newPublicId,
+      reason: 'USER_FEEDBACK',
+      createdAt: FieldValue.serverTimestamp()
+    });
+    return { success: true, publicId: newPublicId, identifierType };
+  });
+
+  return result;
+});
