@@ -164,7 +164,7 @@ service cloud.firestore {
         allow delete: if roomOwner(roomId);
       }
       match /kicks/{targetUid} {
-        allow read: if roomOwner(roomId) || roomAdmin(roomId);
+        allow read: if roomOwner(roomId) || (canEnterRoom(roomId) && roomAdmin(roomId));
         allow create, update: if signedIn()
           && targetUid != request.auth.uid
           && request.resource.data.keys().hasOnly([
@@ -238,7 +238,7 @@ service cloud.firestore {
         // Only the Room Owner may remove another Admin or the Owner's seat.
         allow delete: if roomOwner(roomId)
           || (signedIn() && resource.data.uid == request.auth.uid)
-          || (signedIn()
+          || (canEnterRoom(roomId)
             && roomAdmin(roomId)
             && resource.data.uid != null
             && resource.data.uid != get(/databases/$(database)/documents/audioRooms/$(roomId)).data.hostUid
