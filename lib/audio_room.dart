@@ -549,7 +549,12 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   }
 
   @override
-  void dispose() { _messageController.dispose(); _leaveAgora(); super.dispose(); }
+  void dispose() {
+    _service.leaveAllMySeats(widget.roomId);
+    _messageController.dispose();
+    _leaveAgora();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
