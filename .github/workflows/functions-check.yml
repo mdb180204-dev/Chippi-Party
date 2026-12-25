@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feat/wallet-visual-polish
+      - fix/audio-room-firestore-access
     paths:
       - "functions/**"
       - "firestore.rules"

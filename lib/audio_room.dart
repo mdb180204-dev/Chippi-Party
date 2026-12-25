@@ -1,15 +1,19 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:file_picker/file_picker.dart';
 import 'gift_screen.dart';
 import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 
 import 'agora_config.dart';
 import 'services/audio_room_service.dart';
+import 'services/room_music_service.dart';
 import 'widgets/colorful_public_id.dart';
 import 'services/agora_token_service.dart';
 
@@ -266,6 +270,12 @@ class RoomSeatsScreen extends StatefulWidget {
 
 class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   final AudioRoomService _service = AudioRoomService();
+  final RoomMusicService _musicService = RoomMusicService();
+  StreamSubscription<RoomMusicState?>? _musicSubscription;
+  YoutubePlayerController? _youtubeController;
+  String _currentYoutubeId = '';
+  RoomMusicState? _roomMusicState;
+  RoomMusicState? _lastRoomMusicState;
   late RtcEngine _engine;
   bool _engineInitialized = false, _joined = false, _connecting = true;
   bool _isOwner = false, _isAdmin = false;
@@ -276,11 +286,13 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   final ImagePicker _imagePicker = ImagePicker();
   final List<String> _pendingMentions = [];
   String get _myId => FirebaseAuth.instance.currentUser?.uid ?? '';
+  bool get _canControlRoomMusic => _isOwner || _isAdmin;
 
   @override
   void initState() {
     super.initState();
     _loadPermissions();
+    _watchRoomMusic();
     _connectAgora();
   }
 
@@ -329,6 +341,347 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   Future<void> _leaveAgora() async {
     if (!_engineInitialized) return;
     try { if (_joined) await _engine.leaveChannel(); await _engine.release(); } catch (_) {}
+  }
+
+
+  void _watchRoomMusic() {
+    _musicSubscription = _musicService.watchPlayback(widget.roomId).listen(
+      (state) async {
+        if (!mounted || state == null ||
+            (state.source == 'youtube' && state.videoId.isEmpty)) return;
+        final previous = _lastRoomMusicState;
+        _lastRoomMusicState = state;
+        _roomMusicState = state;
+        if (state.source == 'phone') {
+          if (_currentYoutubeId.isNotEmpty) {
+            _youtubeController?.close();
+            _youtubeController = null;
+            _currentYoutubeId = '';
+          }
+          // The phone that published this local audio mix is responsible for
+          // applying remote Owner/Admin pause, resume, and stop commands.
+          if (state.publisherUid == _myId &&
+              previous != null &&
+              previous.status != state.status &&
+              _engineInitialized) {
+            if (state.status == 'paused') {
+              await _engine.pauseAudioMixing();
+            } else if (state.status == 'playing') {
+              await _engine.resumeAudioMixing();
+            } else if (state.status == 'stopped') {
+              await _engine.stopAudioMixing();
+            }
+          }
+          if (mounted) setState(() {});
+          return;
+        }
+        if (state.source != 'youtube') return;
+        if (_currentYoutubeId != state.videoId) {
+          _youtubeController?.close();
+          _currentYoutubeId = state.videoId;
+          final controller = YoutubePlayerController.fromVideoId(
+            videoId: state.videoId,
+            autoPlay: state.status == 'playing',
+            params: const YoutubePlayerParams(
+              showControls: false,
+              showFullscreenButton: false,
+              mute: false,
+              playsInline: true,
+            ),
+          );
+          setState(() => _youtubeController = controller);
+          controller.setVolume(state.volume);
+          if (state.positionMs > 0) {
+            controller.seekTo(seconds: state.positionMs / 1000);
+          }
+          return;
+        }
+        final controller = _youtubeController;
+        if (controller != null && previous != null &&
+            (previous.status != state.status ||
+             previous.positionMs != state.positionMs)) {
+          if (state.status == 'playing') {
+            controller.seekTo(seconds: state.positionMs / 1000);
+            controller.playVideo();
+          } else if (state.status == 'paused') {
+            controller.seekTo(seconds: state.positionMs / 1000);
+            controller.pauseVideo();
+          } else if (state.status == 'stopped') {
+            controller.stopVideo();
+          }
+        }
+        if (controller != null && previous?.volume != state.volume) {
+          controller.setVolume(state.volume);
+        }
+        setState(() {});
+      },
+      onError: (error) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Room music sync error: $error')),
+        );
+      },
+    );
+  }
+
+  Future<void> _addYouTubeVideo() async {
+    if (!_canControlRoomMusic) return;
+    final controller = TextEditingController();
+    final value = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF24143B),
+        title: const Text('Play YouTube in Room'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: 'YouTube video link',
+            hintText: 'Paste a YouTube URL',
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+            child: const Text('Play for Everyone'),
+          ),
+        ],
+      ),
+    );
+    final id = value == null ? null : RoomMusicService.extractYouTubeVideoId(value);
+    controller.dispose();
+    if (id == null) {
+      if (value != null && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Please enter a valid YouTube video link.')),
+        );
+      }
+      return;
+    }
+    try {
+      if (_roomMusicState?.source == 'phone' && _joined) {
+        await _engine.stopAudioMixing();
+      }
+      await _musicService.setYouTubeVideo(widget.roomId, videoId: id, play: true);
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not start YouTube: $error')),
+      );
+    }
+  }
+
+  Future<void> _pickPhoneAudio() async {
+    if (!_canControlRoomMusic || !_joined) return;
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.audio,
+        allowMultiple: false,
+        withData: false,
+      );
+      if (result == null || result.files.isEmpty) return;
+      final file = result.files.single;
+      final path = file.path;
+      if (path == null || path.isEmpty) {
+        throw StateError('The selected audio file could not be opened.');
+      }
+      // Agora publishes this local file together with the live microphone.
+      // No audio bytes are uploaded to Firestore or Firebase Storage.
+      await _engine.stopAudioMixing();
+      await _engine.startAudioMixing(
+        filePath: path,
+        loopback: false,
+        cycle: 0,
+      );
+      await _engine.adjustAudioMixingPublishVolume(100);
+      await _engine.adjustAudioMixingPlayoutVolume(100);
+      await _musicService.setPhoneTrack(
+        widget.roomId,
+        title: file.name,
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not share phone audio: $error')),
+      );
+    }
+  }
+
+  Future<void> _applyPhoneAudioStatus(String status) async {
+    if (!_canControlRoomMusic || _roomMusicState == null ||
+        _roomMusicState!.source != 'phone') return;
+    try {
+      final state = _roomMusicState!;
+      if (state.publisherUid != _myId) {
+        // The Owner/Admin sends the command to the phone that is publishing
+        // the local audio mix. That device applies it from the playback listener.
+        await _musicService.setPlayback(
+          widget.roomId, status: status, positionMs: state.positionMs,
+        );
+        return;
+      }
+      if (!_joined || !_engineInitialized) return;
+      final position = await _engine.getAudioMixingCurrentPosition();
+      if (status == 'playing') {
+        await _engine.resumeAudioMixing();
+      } else if (status == 'paused') {
+        await _engine.pauseAudioMixing();
+      } else {
+        await _engine.stopAudioMixing();
+      }
+      await _musicService.setPlayback(
+        widget.roomId, status: status, positionMs: position,
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Phone audio control failed: $error')),
+      );
+    }
+  }
+
+  Future<void> _toggleRoomYouTube() async {
+    if (!_canControlRoomMusic || _roomMusicState == null) return;
+    final next = _roomMusicState!.status == 'playing' ? 'paused' : 'playing';
+    if (_roomMusicState!.source == 'phone') {
+      await _applyPhoneAudioStatus(next);
+      return;
+    }
+    try {
+      final position = await _youtubeController?.currentTime ?? 0;
+      await _musicService.setPlayback(
+        widget.roomId,
+        status: next,
+        positionMs: (position * 1000).round(),
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Playback control failed: $error')),
+      );
+    }
+  }
+
+  Future<void> _stopRoomYouTube() async {
+    if (!_canControlRoomMusic || _roomMusicState == null) return;
+    if (_roomMusicState!.source == 'phone') {
+      await _applyPhoneAudioStatus('stopped');
+      return;
+    }
+    try {
+      await _musicService.setPlayback(
+        widget.roomId, status: 'stopped', positionMs: 0,
+      );
+      await _youtubeController?.stopVideo();
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not stop room music: $error')),
+      );
+    }
+  }
+
+  Widget _roomMusicPanel() {
+    final state = _roomMusicState;
+    final controller = _youtubeController;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: const Color(0xFF24143B),
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: const Color(0xFF70459A).withValues(alpha: .55)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            const Icon(Icons.smart_display_rounded, color: Color(0xFFFF75B8), size: 19),
+            const SizedBox(width: 7),
+            const Expanded(child: Text('ROOM MUSIC • YOUTUBE',
+              style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: .7))),
+            if (_canControlRoomMusic)
+              TextButton.icon(
+                onPressed: _addYouTubeVideo,
+                icon: const Icon(Icons.link_rounded, size: 16),
+                label: Text(state == null ? 'YouTube' : 'Change'),
+              ),
+            if (_canControlRoomMusic)
+              TextButton.icon(
+                onPressed: _pickPhoneAudio,
+                icon: const Icon(Icons.library_music_rounded, size: 16),
+                label: const Text('Phone Audio'),
+              ),
+            if (_canControlRoomMusic && state != null)
+              IconButton(
+                tooltip: state.status == 'playing' ? 'Pause for everyone' : 'Play for everyone',
+                visualDensity: VisualDensity.compact,
+                onPressed: _toggleRoomYouTube,
+                icon: Icon(state.status == 'playing' ? Icons.pause_circle_filled : Icons.play_circle_fill,
+                  color: const Color(0xFFFF75B8)),
+              ),
+            if (_canControlRoomMusic && state != null)
+              IconButton(
+                tooltip: 'Stop for everyone',
+                visualDensity: VisualDensity.compact,
+                onPressed: _stopRoomYouTube,
+                icon: const Icon(Icons.stop_circle, color: Colors.orangeAccent),
+              ),
+          ]),
+          if (controller != null)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: YoutubePlayer(controller: controller, aspectRatio: 16 / 9),
+            )
+          else
+            Container(
+              height: 58,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: const Color(0xFF180F2A),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                state == null ? 'The Room Owner can share a YouTube video or phone audio.' :
+                  state.source == 'phone' ? 'Phone audio: ${state.title}' :
+                  'Loading shared YouTube video...',
+                style: const TextStyle(color: Colors.white60, fontSize: 11),
+              ),
+            ),
+          if (_canControlRoomMusic && state != null)
+            Row(children: [
+              const Icon(Icons.volume_down_rounded, size: 17, color: Colors.white60),
+              Expanded(child: Slider(
+                value: state.volume.clamp(0, 100).toDouble(),
+                min: 0, max: 100,
+                activeColor: const Color(0xFFFF75B8),
+                inactiveColor: Colors.white24,
+                onChanged: (value) {
+                  final volume = value.round();
+                  if (state.source == 'youtube') {
+                    _youtubeController?.setVolume(volume);
+                  } else if (_joined) {
+                    _engine.adjustAudioMixingPublishVolume(volume);
+                    _engine.adjustAudioMixingPlayoutVolume(volume);
+                  }
+                  setState(() => _roomMusicState = RoomMusicState(
+                    source: state.source, videoId: state.videoId, title: state.title,
+                    publisherUid: state.publisherUid,
+                    status: state.status, positionMs: state.positionMs,
+                    volume: volume, updatedBy: state.updatedBy, updatedAt: state.updatedAt,
+                  ));
+                },
+                onChangeEnd: (value) => _musicService.setVolume(widget.roomId, value.round()),
+              )),
+              const Icon(Icons.volume_up_rounded, size: 17, color: Colors.white60),
+            ]),
+          if (state != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                state.status == 'playing' ? 'Playing for room members' :
+                  state.status == 'paused' ? 'Paused by Room Owner' : 'Playback stopped',
+                style: const TextStyle(color: Colors.white60, fontSize: 10),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   Future<void> _showKickOptions(String uid, String name) async {
@@ -609,6 +962,11 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
 
   @override
   void dispose() {
+    _musicSubscription?.cancel();
+    if (_engineInitialized && _canControlRoomMusic && _roomMusicState?.source == 'phone') {
+      _engine.stopAudioMixing();
+    }
+    _youtubeController?.close();
     _service.leaveAllMySeats(widget.roomId);
     _messageController.dispose();
     _leaveAgora();
@@ -691,6 +1049,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
             style: const TextStyle(color: Colors.orangeAccent, fontSize: 11))),
         if (_connecting) const Padding(padding: EdgeInsets.only(bottom: 8),
           child: LinearProgressIndicator(minHeight: 2, color: Color(0xFFFF4FA3))),
+        _roomMusicPanel(),
         Expanded(child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
           stream: _service.watchSeats(widget.roomId),
           builder: (context, snapshot) {
