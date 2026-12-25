@@ -181,7 +181,8 @@ service cloud.firestore {
             ? request.resource.data.expiresAt == null
             : (request.resource.data.expiresAt is timestamp
               && request.resource.data.expiresAt > request.time))
-          && (roomOwner(roomId) || (roomAdmin(roomId)
+          && (roomOwner(roomId) || (canEnterRoom(roomId)
+            && roomAdmin(roomId)
             && !exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(targetUid))
             && targetUid != get(/databases/$(database)/documents/audioRooms/$(roomId)).data.hostUid));
         // Only the Room Owner may lift a Kick.
