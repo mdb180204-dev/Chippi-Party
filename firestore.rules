@@ -2,22 +2,22 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
-    function platformConfig() {
-      return get(/databases/$(database)/documents/platformConfig/global).data.settings;
+    function roomSettings() {
+      let config = get(/databases/$(database)/documents/platformConfig/global).data;
+      let settings = config.get('settings', {});
+      return settings is map ? settings.get('rooms', {}) : {};
     }
     function roomCreationEnabled() {
       return !exists(/databases/$(database)/documents/platformConfig/global) ||
-        platformConfig().get('rooms', {}).get('creationEnabled', true) != false;
+        roomSettings().get('creationEnabled', true) != false;
     }
     function allowedRoomCategory(category) {
-      return !exists(/databases/$(database)/documents/platformConfig/global) ||
-        !(platformConfig().get('rooms', {}).get('allowedCategories', []) is list) ||
-        category in platformConfig().get('rooms', {}).get('allowedCategories', []);
+      let configured = roomSettings().get('allowedCategories', null);
+      return !(configured is list) || category in configured;
     }
     function allowedSeatCount(seatCount) {
-      return !exists(/databases/$(database)/documents/platformConfig/global) ||
-        !(platformConfig().get('rooms', {}).get('allowedSeatCounts', []) is list) ||
-        seatCount in platformConfig().get('rooms', {}).get('allowedSeatCounts', []);
+      let configured = roomSettings().get('allowedSeatCounts', null);
+      return !(configured is list) || seatCount in configured;
     }
     function roomOwner(roomId) {
       return signedIn() &&
