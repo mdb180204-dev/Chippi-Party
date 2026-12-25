@@ -5,7 +5,7 @@ const {
   assertSucceeds,
   assertFails,
 } = require('@firebase/rules-unit-testing');
-const { doc, getDoc, setDoc, updateDoc, deleteDoc, Timestamp } = require('firebase/firestore');
+const { doc, getDoc, setDoc, updateDoc, deleteDoc, Timestamp, serverTimestamp } = require('firebase/firestore');
 const test = require('node:test');
 
 const projectId = 'demo-chippi-party';
@@ -132,4 +132,25 @@ test('only Room Owner can lift a kick', async () => {
   const ownerDb = env.authenticatedContext('owner').firestore();
   await assertFails(deleteDoc(doc(adminDb, 'audioRooms/room-1/kicks/member')));
   await assertSucceeds(deleteDoc(doc(ownerDb, 'audioRooms/room-1/kicks/member')));
+});
+
+test('room members can read playback state but only Room Owner can control it', async () => {
+  await seedRoom();
+  const ownerDb = env.authenticatedContext('owner').firestore();
+  const memberDb = env.authenticatedContext('member').firestore();
+  const playbackPath = 'audioRooms/room-1/music/playback';
+  const command = {
+    source: 'youtube',
+    videoId: 'abcdefghijk',
+    status: 'playing',
+    positionMs: 0,
+    updatedBy: 'owner',
+    updatedAt: serverTimestamp(),
+  };
+  await assertSucceeds(setDoc(doc(ownerDb, playbackPath), command));
+  await assertSucceeds(getDoc(doc(memberDb, playbackPath)));
+  await assertFails(setDoc(doc(memberDb, playbackPath), {
+    ...command, updatedBy: 'member', updatedAt: serverTimestamp(),
+  }));
+  await assertFails(deleteDoc(doc(memberDb, playbackPath)));
 });
