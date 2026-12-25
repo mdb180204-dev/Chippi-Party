@@ -54,6 +54,16 @@ test.after(async () => {
   if (env) await env.cleanup();
 });
 
+test('a member can read their own kick status before establishing room presence', async () => {
+  await seedRoom();
+  const db = env.authenticatedContext('new-member').firestore();
+  await assertSucceeds(getDoc(doc(db, 'audioRooms/room-1/kicks/new-member')));
+  await assertSucceeds(setDoc(doc(db, 'audioRooms/room-1/members/new-member'), {
+    uid: 'new-member', name: 'New Member', joinedAt: serverTimestamp(),
+  }));
+  await assertSucceeds(getDoc(doc(db, 'audioRooms/room-1/seats/1')));
+});
+
 test('only active room entrants can read seats', async () => {
   await seedRoom();
   await assertSucceeds(getDoc(doc(env.authenticatedContext('member').firestore(), 'audioRooms/room-1/seats/1')));
