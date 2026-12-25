@@ -145,6 +145,7 @@ test('room members can read playback state but only Room Owner can control it', 
     title: '',
     status: 'playing',
     positionMs: 0,
+    volume: 100,
     updatedBy: 'owner',
     updatedAt: serverTimestamp(),
   };
