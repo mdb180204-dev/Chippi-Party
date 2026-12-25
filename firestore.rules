@@ -41,17 +41,10 @@ service cloud.firestore {
             && get(kickPath).data.expiresAt <= request.time));
     }
     function canAdminControlRoomMusic(roomId) {
-      let roomPath = /databases/$(database)/documents/audioRooms/$(roomId);
-      let adminPath = /databases/$(database)/documents/audioRooms/$(roomId)/admins/$(request.auth.uid);
-      let kickPath = /databases/$(database)/documents/audioRooms/$(roomId)/kicks/$(request.auth.uid);
       return signedIn()
-        && exists(roomPath)
-        && get(roomPath).data.isActive == true
-        && exists(adminPath)
-        && (!exists(kickPath)
-          || (get(kickPath).data.permanent != true
-            && get(kickPath).data.expiresAt is timestamp
-            && get(kickPath).data.expiresAt <= request.time));
+        && roomAdmin(roomId)
+        && get(/databases/$(database)/documents/audioRooms/$(roomId)).data.isActive == true
+        && !exists(/databases/$(database)/documents/audioRooms/$(roomId)/kicks/$(request.auth.uid));
     }
 
     match /platformConfig/{id} { allow read: if signedIn(); allow write: if false; }
