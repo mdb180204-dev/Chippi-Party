@@ -378,19 +378,27 @@ service cloud.firestore {
             'source','videoId','title','publisherUid','status','positionMs','volume','updatedBy','updatedAt'
           ]);
         }
+        function canControlMusic() {
+          let roomPath = /databases/$(database)/documents/audioRooms/$(roomId);
+          let adminPath = /databases/$(database)/documents/audioRooms/$(roomId)/admins/$(request.auth.uid);
+          let memberPath = /databases/$(database)/documents/audioRooms/$(roomId)/members/$(request.auth.uid);
+          let kickPath = /databases/$(database)/documents/audioRooms/$(roomId)/kicks/$(request.auth.uid);
+          return signedIn()
+            && exists(roomPath)
+            && get(roomPath).data.isActive == true
+            && (get(roomPath).data.hostUid == request.auth.uid
+              || (exists(adminPath)
+                && exists(memberPath)
+                && (!exists(kickPath)
+                  || (get(kickPath).data.permanent != true
+                    && get(kickPath).data.expiresAt is timestamp
+                    && get(kickPath).data.expiresAt <= request.time))));
+        }
         allow read: if canEnterRoom(roomId);
-        // Playback is a single shared document. The room owner or an active,
-        // non-kicked room admin may control it; ordinary members are read-only.
-        allow create, update: if signedIn()
-          && get(/databases/$(database)/documents/audioRooms/$(roomId)).data.hostUid == request.auth.uid
-          && validMusicCommand();
-        allow create, update: if canEnterRoom(roomId)
-          && exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(request.auth.uid))
-          && validMusicCommand();
-        allow delete: if signedIn()
-          && get(/databases/$(database)/documents/audioRooms/$(roomId)).data.hostUid == request.auth.uid;
-        allow delete: if canEnterRoom(roomId)
-          && exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(request.auth.uid));
+        // Owner or an active, non-kicked Room Admin can control playback.
+        // Ordinary members can read the shared state but cannot modify it.
+        allow create, update: if canControlMusic() && validMusicCommand();
+        allow delete: if canControlMusic();
       }
       match /messages/{messageId} {
         allow read: if canEnterRoom(roomId);
