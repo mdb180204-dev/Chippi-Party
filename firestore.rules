@@ -397,17 +397,18 @@ service cloud.firestore {
           && data.updatedAt is timestamp;
         }
         allow read: if canEnterRoom(roomId);
-        // Keep owner and active-admin grants separate so each branch is evaluated independently.
+        // Playback is a single shared document. The room owner or an active,
+        // non-kicked room admin may control it; ordinary members are read-only.
         allow create, update: if signedIn()
-          && roomOwner(roomId)
+          && get(/databases/$(database)/documents/audioRooms/$(roomId)).data.hostUid == request.auth.uid
           && validMusicCommand();
         allow create, update: if canEnterRoom(roomId)
-          && roomAdmin(roomId)
+          && exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(request.auth.uid))
           && validMusicCommand();
         allow delete: if signedIn()
-          && roomOwner(roomId);
+          && get(/databases/$(database)/documents/audioRooms/$(roomId)).data.hostUid == request.auth.uid;
         allow delete: if canEnterRoom(roomId)
-          && roomAdmin(roomId);
+          && exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(request.auth.uid));
       }
       match /messages/{messageId} {
         allow read: if canEnterRoom(roomId);
