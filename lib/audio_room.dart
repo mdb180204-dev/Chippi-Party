@@ -388,9 +388,11 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
           if (state.status == 'playing') {
             controller.seekTo(seconds: state.positionMs / 1000);
             controller.playVideo();
-          } else if (state.status == 'paused' || state.status == 'stopped') {
+          } else if (state.status == 'paused') {
             controller.seekTo(seconds: state.positionMs / 1000);
             controller.pauseVideo();
+          } else if (state.status == 'stopped') {
+            controller.stopVideo();
           }
         }
         if (controller != null && previous?.volume != state.volume) {
@@ -542,8 +544,9 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
     try {
       final position = await _youtubeController?.currentTime ?? 0;
       await _musicService.setPlayback(
-        widget.roomId, status: 'stopped', positionMs: (position * 1000).round(),
+        widget.roomId, status: 'stopped', positionMs: 0,
       );
+      await _youtubeController?.stopVideo();
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Could not stop room music: $error')),
