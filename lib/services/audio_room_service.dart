@@ -31,6 +31,7 @@ class AudioRoomService {
   CollectionReference<Map<String, dynamic>> get _rooms => _firestore.collection('audioRooms');
   DocumentReference<Map<String, dynamic>> room(String id) => _rooms.doc(id);
   CollectionReference<Map<String, dynamic>> seats(String id) => room(id).collection('seats');
+  CollectionReference<Map<String, dynamic>> members(String id) => room(id).collection('members');
   CollectionReference<Map<String, dynamic>> messages(String id) => room(id).collection('messages');
   CollectionReference<Map<String, dynamic>> admins(String id) => room(id).collection('admins');
   CollectionReference<Map<String, dynamic>> kicks(String id) => room(id).collection('kicks');
@@ -148,6 +149,13 @@ class AudioRoomService {
     final active = permanent ||
         (expiry is Timestamp && expiry.toDate().isAfter(DateTime.now()));
     if (active) throw StateError('You are kicked from this room.');
+    // Keep a room-presence record so listeners (not only microphone-seat users)
+    // can be selected for @mentions.
+    await members(roomId).doc(_uid).set({
+      'uid': _uid,
+      'name': _name,
+      'joinedAt': FieldValue.serverTimestamp(),
+    });
     // Expired kick records are left intact for the Room Owner's audit history.
   }
 
@@ -206,11 +214,11 @@ class AudioRoomService {
   Future<void> leaveAllMySeats(String roomId) async {
     try {
       final occupied = await seats(roomId).where('uid', isEqualTo: _uid).get();
-      if (occupied.docs.isEmpty) return;
       final batch = _firestore.batch();
       for (final doc in occupied.docs) {
         batch.delete(doc.reference);
       }
+      batch.delete(members(roomId).doc(_uid));
       await batch.commit();
     } catch (_) {
       // Best-effort cleanup; Firestore rules still prevent deleting others' seats.
@@ -287,10 +295,10 @@ class AudioRoomService {
     if (hostUid.isNotEmpty) {
       targets[hostUid] = {'uid': hostUid, 'name': (roomData['hostName'] ?? 'Room Owner').toString()};
     }
-    final seatSnapshot = await seats(roomId).get();
-    for (final doc in seatSnapshot.docs) {
+    final memberSnapshot = await members(roomId).get();
+    for (final doc in memberSnapshot.docs) {
       final data = doc.data();
-      final uid = (data['uid'] ?? '').toString();
+      final uid = (data['uid'] ?? doc.id).toString();
       if (uid.isEmpty) continue;
       targets[uid] = {'uid': uid, 'name': (data['name'] ?? 'Chippi User').toString()};
     }
