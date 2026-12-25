@@ -493,8 +493,18 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
 
   Future<void> _applyPhoneAudioStatus(String status) async {
     if (!_canControlRoomMusic || _roomMusicState == null ||
-        _roomMusicState!.source != 'phone' || !_joined) return;
+        _roomMusicState!.source != 'phone') return;
     try {
+      final state = _roomMusicState!;
+      if (state.publisherUid != _myId) {
+        // The Owner/Admin sends the command to the phone that is publishing
+        // the local audio mix. That device applies it from the playback listener.
+        await _musicService.setPlayback(
+          widget.roomId, status: status, positionMs: state.positionMs,
+        );
+        return;
+      }
+      if (!_joined || !_engineInitialized) return;
       final position = await _engine.getAudioMixingCurrentPosition();
       if (status == 'playing') {
         await _engine.resumeAudioMixing();
@@ -504,9 +514,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
         await _engine.stopAudioMixing();
       }
       await _musicService.setPlayback(
-        widget.roomId,
-        status: status,
-        positionMs: position,
+        widget.roomId, status: status, positionMs: position,
       );
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
