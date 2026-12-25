@@ -52,7 +52,7 @@ jobs:
           node-version: "20"
       - name: Install Firestore emulator test tools
         working-directory: functions
-        run: npm install --no-save @firebase/rules-unit-testing firebase-tools
+        run: npm install --no-save @firebase/rules-unit-testing firebase firebase-tools
       - name: Run Firestore security rules tests in emulator
         working-directory: functions
         run: npx firebase emulators:exec --config ../firebase.json --only firestore --project demo-chippi-party "npm run test:firestore"
