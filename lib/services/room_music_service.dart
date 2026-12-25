@@ -49,6 +49,7 @@ class RoomMusicService {
       'source': 'phone',
       'videoId': '',
       'title': cleanTitle,
+      'publisherUid': _auth.currentUser?.uid ?? '',
       'status': 'playing',
       'positionMs': 0,
       'volume': 100,
@@ -125,6 +126,7 @@ class RoomMusicState {
     required this.source,
     required this.videoId,
     required this.title,
+    required this.publisherUid,
     required this.status,
     required this.positionMs,
     required this.volume,
@@ -135,6 +137,7 @@ class RoomMusicState {
   final String source;
   final String videoId;
   final String title;
+  final String publisherUid;
   final String status;
   final int positionMs;
   final int volume;
@@ -145,6 +148,7 @@ class RoomMusicState {
         source: data['source'] as String? ?? 'youtube',
         videoId: data['videoId'] as String? ?? '',
         title: data['title'] as String? ?? '',
+        publisherUid: data['publisherUid'] as String? ?? '',
         status: data['status'] as String? ?? 'stopped',
         positionMs: (data['positionMs'] as num?)?.toInt() ?? 0,
         volume: (data['volume'] as num?)?.toInt() ?? 100,
