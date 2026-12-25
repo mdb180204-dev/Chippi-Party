@@ -388,10 +388,10 @@ service cloud.firestore {
           && data.publisherUid.size() <= 128
           && data.updatedBy is string
           && (data.status == 'playing' || data.status == 'paused' || data.status == 'stopped')
-          && data.positionMs is number
+          && data.positionMs is int
           && data.positionMs >= 0
           && data.positionMs <= 86400000
-          && data.volume is number
+          && data.volume is int
           && data.volume >= 0
           && data.volume <= 100
           && data.updatedAt is timestamp;
