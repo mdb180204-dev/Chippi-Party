@@ -1,0 +1,135 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const {
+  initializeTestEnvironment,
+  assertSucceeds,
+  assertFails,
+} = require('@firebase/rules-unit-testing');
+const { doc, getDoc, setDoc, updateDoc, deleteDoc, Timestamp } = require('firebase/firestore');
+const test = require('node:test');
+
+const projectId = 'demo-chippi-party';
+let env;
+
+async function seedRoom() {
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'audioRooms/room-1'), {
+      hostUid: 'owner',
+      isActive: true,
+      seatCount: 3,
+      publicRoomId: 'ROOM001',
+    });
+    await setDoc(doc(db, 'audioRooms/room-1/seats/1'), {
+      uid: null, seatNumber: 1, name: '', muted: true, locked: false,
+    });
+    await setDoc(doc(db, 'audioRooms/room-1/seats/2'), {
+      uid: null, seatNumber: 2, name: '', muted: true, locked: true,
+    });
+    await setDoc(doc(db, 'audioRooms/room-1/seats/3'), {
+      uid: 'other-member', seatNumber: 3, name: 'Other Member', muted: true, locked: false,
+    });
+    await setDoc(doc(db, 'audioRooms/room-1/admins/admin'), {
+      uid: 'admin', appointedBy: 'owner',
+    });
+    await setDoc(doc(db, 'audioRooms/room-1/admins/other-admin'), {
+      uid: 'other-admin', appointedBy: 'owner',
+    });
+    for (const uid of ['member', 'admin', 'other-admin']) {
+      await setDoc(doc(db, `audioRooms/room-1/members/${uid}`), {
+        uid, name: uid, joinedAt: Timestamp.now(),
+      });
+    }
+  });
+}
+
+test.before(async () => {
+  env = await initializeTestEnvironment({
+    projectId,
+    firestore: { rules: fs.readFileSync(path.join(__dirname, '../../firestore.rules'), 'utf8') },
+  });
+});
+
+test.after(async () => {
+  if (env) await env.cleanup();
+});
+
+test('only active room entrants can read seats', async () => {
+  await seedRoom();
+  await assertSucceeds(getDoc(doc(env.authenticatedContext('member').firestore(), 'audioRooms/room-1/seats/1')));
+  await assertFails(getDoc(doc(env.authenticatedContext('stranger').firestore(), 'audioRooms/room-1/seats/1')));
+});
+
+test('member can claim an existing vacant unlocked seat, initially muted', async () => {
+  await seedRoom();
+  const db = env.authenticatedContext('member').firestore();
+  await assertSucceeds(updateDoc(doc(db, 'audioRooms/room-1/seats/1'), {
+    uid: 'member', name: 'Member', muted: true, locked: false, joinedAt: Timestamp.now(),
+  }));
+});
+
+test('member cannot claim a locked seat or occupy another user seat', async () => {
+  await seedRoom();
+  const db = env.authenticatedContext('member').firestore();
+  await assertFails(updateDoc(doc(db, 'audioRooms/room-1/seats/2'), {
+    uid: 'member', name: 'Member', muted: true, locked: false, joinedAt: Timestamp.now(),
+  }));
+  await assertFails(updateDoc(doc(db, 'audioRooms/room-1/seats/3'), {
+    uid: 'member', name: 'Member', muted: true,
+  }));
+});
+
+test('kicked member cannot read seats or claim a seat', async () => {
+  await seedRoom();
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'audioRooms/room-1/kicks/member'), {
+      uid: 'member', duration: 'Permanent', permanent: true, expiresAt: null,
+      createdBy: 'owner', createdAt: Timestamp.now(), name: 'Member',
+    });
+  });
+  const db = env.authenticatedContext('member').firestore();
+  await assertFails(getDoc(doc(db, 'audioRooms/room-1/seats/1')));
+  await assertFails(updateDoc(doc(db, 'audioRooms/room-1/seats/1'), {
+    uid: 'member', name: 'Member', muted: true, locked: false, joinedAt: Timestamp.now(),
+  }));
+});
+
+test('active Room Admin can mute an ordinary member but cannot remove another Admin seat', async () => {
+  await seedRoom();
+  const db = env.authenticatedContext('admin').firestore();
+  await assertSucceeds(updateDoc(doc(db, 'audioRooms/room-1/seats/3'), { muted: false }));
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'audioRooms/room-1/seats/4'), {
+      uid: 'other-admin', seatNumber: 4, name: 'Other Admin', muted: true, locked: false,
+    });
+  });
+  await assertFails(deleteDoc(doc(db, 'audioRooms/room-1/seats/4')));
+});
+
+test('kicked Admin loses moderation access even while their Admin record remains', async () => {
+  await seedRoom();
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'audioRooms/room-1/kicks/admin'), {
+      uid: 'admin', duration: 'Permanent', permanent: true, expiresAt: null,
+      createdBy: 'owner', createdAt: Timestamp.now(), name: 'Admin',
+    });
+  });
+  const db = env.authenticatedContext('admin').firestore();
+  await assertFails(getDoc(doc(db, 'audioRooms/room-1/seats/1')));
+  await assertFails(deleteDoc(doc(db, 'audioRooms/room-1/seats/3')));
+});
+
+test('only Room Owner can lift a kick', async () => {
+  await seedRoom();
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'audioRooms/room-1/kicks/member'), {
+      uid: 'member', duration: '1 hour', permanent: false,
+      expiresAt: Timestamp.fromMillis(Date.now() + 3600000),
+      createdBy: 'owner', createdAt: Timestamp.now(), name: 'Member',
+    });
+  });
+  const adminDb = env.authenticatedContext('admin').firestore();
+  const ownerDb = env.authenticatedContext('owner').firestore();
+  await assertFails(deleteDoc(doc(adminDb, 'audioRooms/room-1/kicks/member')));
+  await assertSucceeds(deleteDoc(doc(ownerDb, 'audioRooms/room-1/kicks/member')));
+});

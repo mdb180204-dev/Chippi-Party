@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'chat_screen.dart';
 import 'social_service.dart';
 import 'widgets/colorful_public_id.dart';
 
@@ -41,6 +42,48 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
         .doc(FirebaseAuth.instance.currentUser!.uid).collection('following').doc(targetUid);
     _following = (await followingRef.get()).exists;
     return FirebaseFirestore.instance.collection('users').doc(targetUid).get();
+  }
+
+  Future<void> _openMessage(Map<String, dynamic> targetProfile) async {
+    final current = FirebaseAuth.instance.currentUser;
+    if (current == null) return;
+    setState(() => _busy = true);
+    try {
+      final registry = await FirebaseFirestore.instance.collection('userIds')
+          .doc(widget.publicUserId.trim()).get();
+      final targetUid = registry.data()?['uid'] as String?;
+      if (targetUid == null || targetUid == current.uid) throw StateError('This user is unavailable.');
+      final ownProfile = await FirebaseFirestore.instance.collection('users').doc(current.uid).get();
+      final ownData = ownProfile.data() ?? <String, dynamic>{};
+      final ownName = (ownData['name'] ?? current.displayName ?? 'Chippi User').toString();
+      final targetName = (targetProfile['name'] ?? 'Chippi Party User').toString();
+      final ids = [current.uid, targetUid]..sort();
+      final conversationId = ids.join('_');
+      final ref = FirebaseFirestore.instance.collection('conversations').doc(conversationId);
+      final existing = await ref.get();
+      if (existing.exists) {
+        await ref.update({
+          'participantNames': {current.uid: ownName, targetUid: targetName},
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      } else {
+        await ref.set({
+          'participants': ids,
+          'participantNames': {current.uid: ownName, targetUid: targetName},
+          'lastMessage': '',
+          'updatedAt': FieldValue.serverTimestamp(),
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      }
+      if (!mounted) return;
+      await Navigator.push(context, MaterialPageRoute(builder: (_) =>
+        ChatConversationScreen(conversationId: conversationId, otherUid: targetUid, userName: targetName)));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not open chat: $error')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _toggleFollow(String id) async {
@@ -91,6 +134,12 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
               onPressed: _busy ? null : () => _toggleFollow(widget.publicUserId),
               icon: Icon(_following ? Icons.person_remove : Icons.person_add),
               label: Text(_busy ? 'Please wait...' : (_following ? 'Unfollow' : 'Follow')),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: _busy ? null : () => _openMessage(data),
+              icon: const Icon(Icons.message_outlined),
+              label: const Text('Message'),
             ),
           ]);
         },

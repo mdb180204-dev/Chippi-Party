@@ -31,6 +31,7 @@ class AudioRoomService {
   CollectionReference<Map<String, dynamic>> get _rooms => _firestore.collection('audioRooms');
   DocumentReference<Map<String, dynamic>> room(String id) => _rooms.doc(id);
   CollectionReference<Map<String, dynamic>> seats(String id) => room(id).collection('seats');
+  CollectionReference<Map<String, dynamic>> members(String id) => room(id).collection('members');
   CollectionReference<Map<String, dynamic>> messages(String id) => room(id).collection('messages');
   CollectionReference<Map<String, dynamic>> admins(String id) => room(id).collection('admins');
   CollectionReference<Map<String, dynamic>> kicks(String id) => room(id).collection('kicks');
@@ -141,13 +142,21 @@ class AudioRoomService {
       throw StateError('This room is no longer available.');
     }
     final kickSnap = await kicks(roomId).doc(_uid).get();
-    if (!kickSnap.exists) return;
-    final data = kickSnap.data()!;
-    final permanent = data['permanent'] == true;
-    final expiry = data['expiresAt'];
-    final active = permanent ||
-        (expiry is Timestamp && expiry.toDate().isAfter(DateTime.now()));
-    if (active) throw StateError('You are kicked from this room.');
+    if (kickSnap.exists) {
+      final data = kickSnap.data()!;
+      final permanent = data['permanent'] == true;
+      final expiry = data['expiresAt'];
+      final active = permanent ||
+          (expiry is Timestamp && expiry.toDate().isAfter(DateTime.now()));
+      if (active) throw StateError('You are kicked from this room.');
+    }
+    // Keep a room-presence record so listeners (not only microphone-seat users)
+    // can be selected for @mentions. This must happen even when no kick record exists.
+    await members(roomId).doc(_uid).set({
+      'uid': _uid,
+      'name': _name,
+      'joinedAt': FieldValue.serverTimestamp(),
+    });
     // Expired kick records are left intact for the Room Owner's audit history.
   }
 
@@ -199,6 +208,22 @@ class AudioRoomService {
       final snap = await tx.get(ref);
       if (snap.data()?['uid'] == _uid) tx.delete(ref);
     });
+  }
+
+  /// Clears every seat held by this account when it exits a room.
+  /// The room itself remains active so the Room Owner can rejoin it later.
+  Future<void> leaveAllMySeats(String roomId) async {
+    try {
+      final occupied = await seats(roomId).where('uid', isEqualTo: _uid).get();
+      final batch = _firestore.batch();
+      for (final doc in occupied.docs) {
+        batch.delete(doc.reference);
+      }
+      batch.delete(members(roomId).doc(_uid));
+      await batch.commit();
+    } catch (_) {
+      // Best-effort cleanup; Firestore rules still prevent deleting others' seats.
+    }
   }
 
   Future<void> kickUser(String roomId, {required String targetUid, required String targetName, required String duration}) async {
@@ -263,11 +288,42 @@ class AudioRoomService {
     }
   }
 
-  Future<void> sendMessage(String roomId, String message) async {
+  Future<List<Map<String, String>>> mentionTargets(String roomId) async {
+    final roomSnapshot = await room(roomId).get();
+    final roomData = roomSnapshot.data() ?? <String, dynamic>{};
+    final targets = <String, Map<String, String>>{};
+    final hostUid = (roomData['hostUid'] ?? '').toString();
+    if (hostUid.isNotEmpty) {
+      targets[hostUid] = {'uid': hostUid, 'name': (roomData['hostName'] ?? 'Room Owner').toString()};
+    }
+    final memberSnapshot = await members(roomId).get();
+    for (final doc in memberSnapshot.docs) {
+      final data = doc.data();
+      final uid = (data['uid'] ?? doc.id).toString();
+      if (uid.isEmpty) continue;
+      targets[uid] = {'uid': uid, 'name': (data['name'] ?? 'Chippi User').toString()};
+    }
+    return targets.values.toList();
+  }
+
+  Future<void> sendMessage(String roomId, String message, {String? imageBase64, List<String> mentions = const []}) async {
     final clean = message.trim();
-    if (clean.isEmpty) return;
+    final image = imageBase64?.trim();
+    if (clean.isEmpty && (image == null || image.isEmpty)) return;
     if (clean.length > 300) throw ArgumentError('Message is too long.');
-    await messages(roomId).add({'uid': _uid, 'name': _name, 'text': clean, 'createdAt': FieldValue.serverTimestamp()});
+    if (image != null && image.length > 500000) {
+      throw ArgumentError('Image is too large. Choose a smaller photo.');
+    }
+    final cleanMentions = mentions.where((uid) => uid.isNotEmpty && uid != _uid).toSet().take(10).toList();
+    final data = <String, dynamic>{
+      'uid': _uid,
+      'name': _name,
+      'text': clean,
+      'mentions': cleanMentions,
+      'createdAt': FieldValue.serverTimestamp(),
+    };
+    if (image != null && image.isNotEmpty) data['imageBase64'] = image;
+    await messages(roomId).add(data);
   }
 
   Future<void> closeRoom(String roomId) async {
