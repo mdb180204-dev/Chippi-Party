@@ -172,13 +172,11 @@ service cloud.firestore {
 
         // Members may only claim an empty, unlocked seat for themselves,
         // starting with their microphone muted.
-        allow create: if (
-          roomOwner(roomId)
-          && request.resource.data.keys().hasOnly(['uid','seatNumber','name','muted','locked'])
-          && request.resource.data.uid == null
-          && request.resource.data.locked == true
+        allow create: if canEnterRoom(roomId)
+          && request.resource.data.keys().hasOnly(['uid','seatNumber','name','muted','locked','joinedAt'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.locked == false
           && request.resource.data.muted == true
-          && request.resource.data.name == ''
           && request.resource.data.seatNumber is int
           && request.resource.data.seatNumber >= 1
           && request.resource.data.seatNumber <= get(/databases/$(database)/documents/audioRooms/$(roomId)).data.seatCount
@@ -225,58 +223,8 @@ service cloud.firestore {
   }
 }
 )
-        ) || (
-          canEnterRoom(roomId)
-          && request.resource.data.keys().hasOnly(['uid','seatNumber','name','muted','locked','joinedAt'])
-          && request.resource.data.uid == request.auth.uid
-          && request.resource.data.locked == false
-          && request.resource.data.muted == true
-          && request.resource.data.seatNumber is int
-          && request.resource.data.seatNumber >= 1
-          && request.resource.data.seatNumber <= get(/databases/$(database)/documents/audioRooms/$(roomId)).data.seatCount
-          && seatId.matches('^[1-9][0-9]?
-        // The Room Owner manages seat locks and may perform all seat actions.
-        // Admins may only mute/unmute ordinary members, never edit seat ownership.
-        // A member may only change their own muted flag.
-        allow update: if roomOwner(roomId)
-          || (signedIn()
-            && roomAdmin(roomId)
-            && resource.data.uid != null
-            && resource.data.uid != get(/databases/$(database)/documents/audioRooms/$(roomId)).data.hostUid
-            && !exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(resource.data.uid))
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['muted'])
-            && request.resource.data.muted is bool)
-          || (signedIn()
-            && resource.data.uid == request.auth.uid
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['muted'])
-            && request.resource.data.muted is bool);
-
-        // Admins may remove ordinary members; members may leave their own seat.
-        // Only the Room Owner may remove another Admin or the Owner's seat.
-        allow delete: if roomOwner(roomId)
-          || (signedIn() && resource.data.uid == request.auth.uid)
-          || (signedIn()
-            && roomAdmin(roomId)
-            && resource.data.uid != null
-            && resource.data.uid != get(/databases/$(database)/documents/audioRooms/$(roomId)).data.hostUid
-            && !exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(resource.data.uid)));
-      }
-      match /messages/{messageId} {
-        allow read: if signedIn();
-        allow create: if signedIn()
-          && request.resource.data.uid == request.auth.uid
-          && request.resource.data.text is string
-          && request.resource.data.text.size() > 0
-          && request.resource.data.text.size() <= 300;
-        allow update, delete: if false;
-      }
-    }
-  }
-}
-)
           && request.resource.data.name is string
-          && request.resource.data.name.size() <= 40
-        );
+          && request.resource.data.name.size() <= 40;
 
         // The Room Owner manages seat locks and may perform all seat actions.
         // Admins may only mute/unmute ordinary members, never edit seat ownership.
