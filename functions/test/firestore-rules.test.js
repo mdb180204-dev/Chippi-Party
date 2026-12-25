@@ -332,3 +332,68 @@ test('unfollowed recipient allows only three outgoing messages until they follow
   });
 });
 
+
+
+test('new user can atomically create profile and public User ID registry', async () => {
+  const db = env.authenticatedContext('new-user').firestore();
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'users/new-user'), {
+    name: 'New User',
+    country: 'France',
+    gender: 'Not selected',
+    userId: '7654321',
+    updatedAt: serverTimestamp(),
+  });
+  batch.set(doc(db, 'userIds/7654321'), {
+    uid: 'new-user',
+    createdAt: serverTimestamp(),
+  });
+  await assertSucceeds(batch.commit());
+});
+
+test('room owner can create a room and reserve its public ID when config is absent', async () => {
+  const db = env.authenticatedContext('room-owner').firestore();
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'audioRooms/new-room'), {
+    title: 'Test Room',
+    category: 'Chippi Room',
+    publicRoomId: '7654322',
+    channelName: 'chippi_test_channel',
+    hostUid: 'room-owner',
+    hostName: 'Room Owner',
+    seatCount: 16,
+    isActive: true,
+    createdAt: serverTimestamp(),
+  });
+  batch.set(doc(db, 'roomIds/7654322'), {
+    roomDocId: 'new-room',
+    createdAt: serverTimestamp(),
+  });
+  await assertSucceeds(batch.commit());
+});
+
+test('room creation defaults remain enabled when platform settings are partial', async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'platformConfig/global'), {
+      settings: {},
+    });
+  });
+  const db = env.authenticatedContext('room-owner-2').firestore();
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'audioRooms/new-room-2'), {
+    title: 'Partial Config Room',
+    category: 'Birthday Room',
+    publicRoomId: '7654323',
+    channelName: 'chippi_test_channel_2',
+    hostUid: 'room-owner-2',
+    hostName: 'Room Owner',
+    seatCount: 3,
+    isActive: true,
+    createdAt: serverTimestamp(),
+  });
+  batch.set(doc(db, 'roomIds/7654323'), {
+    roomDocId: 'new-room-2',
+    createdAt: serverTimestamp(),
+  });
+  await assertSucceeds(batch.commit());
+});
