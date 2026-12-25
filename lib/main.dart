@@ -20,6 +20,7 @@ import 'store_screen.dart';
 import 'backpack_screen.dart';
 import 'referral_screen.dart';
 import 'cp_space_screen.dart';
+import 'widgets/colorful_public_id.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -629,10 +630,15 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   static const _bg = Color(0xFF120B24);
   static const _panel = Color(0xFF24143B);
   static const _card = Color(0xFF302047);
+  static const _pink = Color(0xFFFF4FA3);
+  static const _gold = Color(0xFFFFC45C);
   final controller = TextEditingController();
 
   @override
-  void dispose() { controller.dispose(); super.dispose(); }
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
 
   void _openProfile() {
     final id = controller.text.trim();
@@ -657,100 +663,238 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     return Scaffold(
       backgroundColor: _bg,
       appBar: AppBar(
-        title: const Text('Discover', style: TextStyle(fontWeight: FontWeight.w800)),
         backgroundColor: _panel,
+        title: const Text('Discover', style: TextStyle(fontWeight: FontWeight.w900)),
+        actions: const [
+          Padding(
+            padding: EdgeInsets.only(right: 16),
+            child: Icon(Icons.explore_rounded, color: _pink),
+          ),
+        ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
         children: [
           Container(
-            padding: const EdgeInsets.all(17),
+            padding: const EdgeInsets.all(19),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(22),
+              gradient: const LinearGradient(
+                colors: [Color(0xFF7133B7), Color(0xFFB52F83), Color(0xFF38206F)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              boxShadow: const [
+                BoxShadow(color: Color(0x554F1A83), blurRadius: 20, offset: Offset(0, 8)),
+              ],
+            ),
+            child: Stack(
+              children: [
+                const Positioned(
+                  right: 0,
+                  top: 0,
+                  child: Icon(Icons.travel_explore_rounded, size: 76, color: Color(0x33FFFFFF)),
+                ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('DISCOVER YOUR COMMUNITY',
+                      style: TextStyle(color: Colors.white70, fontSize: 10,
+                        fontWeight: FontWeight.w900, letterSpacing: 1.1)),
+                    const SizedBox(height: 9),
+                    const Text('Find friends.\nFind your voice.',
+                      style: TextStyle(color: Colors.white, fontSize: 24,
+                        height: 1.1, fontWeight: FontWeight.w900)),
+                    const SizedBox(height: 7),
+                    const Text('Explore active audio rooms and connect with people.',
+                      style: TextStyle(color: Color(0xFFEEDFFF), fontSize: 12)),
+                    const SizedBox(height: 13),
+                    Row(children: const [
+                      Icon(Icons.mic_rounded, color: _gold, size: 16),
+                      SizedBox(width: 6),
+                      Text('Audio-first community', style: TextStyle(
+                        color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
+                    ]),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 19),
+          Container(
+            padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               color: _card,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: const Color(0xFF70459A).withValues(alpha: .5)),
+              borderRadius: BorderRadius.circular(19),
+              border: Border.all(color: const Color(0xFF70459A).withValues(alpha: .55)),
             ),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('Find a Friend', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+              Row(children: const [
+                Icon(Icons.person_search_rounded, color: _pink, size: 21),
+                SizedBox(width: 8),
+                Text('Find a Friend', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+              ]),
               const SizedBox(height: 5),
-              const Text('Search for a Chippi Party profile using its public User ID.',
+              const Text('Search by a public Chippi Party User ID.',
                 style: TextStyle(color: Colors.white70, fontSize: 12)),
-              const SizedBox(height: 13),
+              const SizedBox(height: 12),
               TextField(
                 controller: controller,
                 textCapitalization: TextCapitalization.none,
                 onSubmitted: (_) => _openProfile(),
                 decoration: InputDecoration(
                   hintText: 'Enter User ID',
-                  prefixIcon: const Icon(Icons.search, color: Color(0xFFFF4FA3)),
+                  prefixIcon: const Icon(Icons.search_rounded, color: _pink),
                   suffixIcon: IconButton(
                     tooltip: 'Find profile',
                     onPressed: _openProfile,
-                    icon: const Icon(Icons.arrow_forward_rounded),
+                    icon: const Icon(Icons.arrow_forward_rounded, color: _gold),
                   ),
-                  filled: true, fillColor: _panel,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide.none),
+                  filled: true,
+                  fillColor: _panel,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide.none,
+                  ),
                 ),
               ),
             ]),
           ),
-          const SizedBox(height: 22),
+          const SizedBox(height: 23),
           Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            const Text('Live Audio Rooms', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-            const Icon(Icons.graphic_eq_rounded, color: Color(0xFFFF4FA3)),
+            const Text('Live Audio Rooms',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+              decoration: BoxDecoration(
+                color: const Color(0x33FF4FA3),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: const Row(children: [
+                Icon(Icons.circle, color: _pink, size: 7),
+                SizedBox(width: 5),
+                Text('LIVE', style: TextStyle(color: Color(0xFFFF8CC3),
+                  fontSize: 10, fontWeight: FontWeight.w900)),
+              ]),
+            ),
           ]),
-          const SizedBox(height: 9),
+          const SizedBox(height: 10),
           StreamBuilder<List<AudioRoomInfo>>(
             stream: AudioRoomService().watchActiveRooms(),
             builder: (context, snapshot) {
               if (snapshot.hasError) {
-                return const Card(color: _card, child: Padding(
-                  padding: EdgeInsets.all(18),
-                  child: Text('Live rooms are temporarily unavailable.', style: TextStyle(color: Colors.white70)),
-                ));
-              }
-              if (!snapshot.hasData) {
-                return const Padding(padding: EdgeInsets.all(24),
-                  child: Center(child: CircularProgressIndicator()));
-              }
-              final rooms = snapshot.data!;
-              if (rooms.isEmpty) {
-                return Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(18)),
-                  child: const Column(children: [
-                    Icon(Icons.mic_none_rounded, size: 38, color: Color(0xFFFF4FA3)),
-                    SizedBox(height: 8),
-                    Text('No live rooms right now', style: TextStyle(fontWeight: FontWeight.w700)),
-                    SizedBox(height: 4),
-                    Text('Check back soon or create your own audio room.',
-                      textAlign: TextAlign.center, style: TextStyle(color: Colors.white60, fontSize: 12)),
-                  ]),
+                return _discoverMessage(
+                  'Live rooms are temporarily unavailable.',
+                  Icons.wifi_off_rounded,
                 );
               }
-              return Column(children: rooms.map((room) => Card(
-                color: _card,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                margin: const EdgeInsets.only(bottom: 9),
-                child: ListTile(
-                  leading: Container(width: 44, height: 44,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(13),
-                      gradient: const LinearGradient(colors: [Color(0xFF8C55FF), Color(0xFFFF4FA3)])),
-                    child: const Icon(Icons.mic_rounded, color: Colors.white)),
-                  title: Text(room.title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w800)),
-                  subtitle: Text('${room.hostName} • ${room.seatCount} seats • ID ${room.publicRoomId}',
-                    maxLines: 2, style: const TextStyle(color: Colors.white60, fontSize: 11)),
-                  trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 15, color: Color(0xFFFF8CC3)),
-                  onTap: () => _joinRoom(room),
-                ),
-              )).toList());
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Padding(
+                  padding: EdgeInsets.all(26),
+                  child: Center(child: CircularProgressIndicator(color: _pink)),
+                );
+              }
+              final rooms = snapshot.data ?? [];
+              if (rooms.isEmpty) {
+                return _discoverMessage(
+                  'No live rooms right now. Create an audio room and invite your friends!',
+                  Icons.mic_none_rounded,
+                );
+              }
+              return Column(
+                children: rooms.map((room) => Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  decoration: BoxDecoration(
+                    color: _card,
+                    borderRadius: BorderRadius.circular(17),
+                    border: Border.all(color: const Color(0xFF70459A).withValues(alpha: .5)),
+                    boxShadow: const [
+                      BoxShadow(color: Color(0x22100820), blurRadius: 10, offset: Offset(0, 4)),
+                    ],
+                  ),
+                  child: Material(
+                    color: Colors.transparent,
+                    borderRadius: BorderRadius.circular(17),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(17),
+                      onTap: () => _joinRoom(room),
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Row(children: [
+                          Container(
+                            width: 49,
+                            height: 49,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(15),
+                              gradient: const LinearGradient(
+                                colors: [Color(0xFF8C55FF), _pink],
+                              ),
+                            ),
+                            child: const Icon(Icons.graphic_eq_rounded,
+                              color: Colors.white, size: 25),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(room.title, maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
+                              const SizedBox(height: 4),
+                              Text(room.hostName, maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                              const SizedBox(height: 7),
+                              Row(children: [
+                                const Icon(Icons.mic_none_rounded, color: _pink, size: 13),
+                                const SizedBox(width: 4),
+                                Text(room.seatCount.toString() + ' seats',
+                                  style: const TextStyle(color: Colors.white60, fontSize: 10)),
+                                const SizedBox(width: 10),
+                                Flexible(child: ColorfulPublicId(
+                                  value: room.publicRoomId, fontSize: 10)),
+                              ]),
+                            ],
+                          )),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: _pink,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Text('JOIN', style: TextStyle(
+                              color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900)),
+                          ),
+                        ]),
+                      ),
+                    ),
+                  ),
+                )).toList(),
+              );
             },
           ),
         ],
       ),
+    );
+  }
+
+  Widget _discoverMessage(String message, IconData icon) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 25),
+      decoration: BoxDecoration(
+        color: _panel,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFF70459A).withValues(alpha: .45)),
+      ),
+      child: Column(children: [
+        Icon(icon, color: _pink, size: 34),
+        const SizedBox(height: 9),
+        Text(message, textAlign: TextAlign.center,
+          style: const TextStyle(color: Colors.white70, fontSize: 12, height: 1.4)),
+      ]),
     );
   }
 }

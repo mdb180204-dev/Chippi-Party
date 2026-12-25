@@ -144,7 +144,7 @@ class _OwnerConfigurationScreenState extends State<OwnerConfigurationScreen> {
                 Card(
                   color: const Color(0xFF24143B),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    const ListTile(title: Text('Platform Control', style: TextStyle(fontWeight: FontWeight.bold))),
+                    const ListTile(leading: Icon(Icons.tune_rounded, color: Color(0xFFFF4FA3)), title: Text('Platform Control', style: TextStyle(fontWeight: FontWeight.w800)), subtitle: Text('Global availability and maintenance notice')),
                     _switch('Maintenance Mode', _maintenance, (v) => setState(() => _maintenance = v),
                         subtitle: 'Enable or disable platform maintenance mode.'),
                     Padding(
@@ -162,14 +162,14 @@ class _OwnerConfigurationScreenState extends State<OwnerConfigurationScreen> {
                 Card(
                   color: const Color(0xFF24143B),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    const ListTile(title: Text('Audio Room Settings', style: TextStyle(fontWeight: FontWeight.bold))),
+                    const ListTile(leading: Icon(Icons.mic_rounded, color: Color(0xFFFF4FA3)), title: Text('Audio Room Settings', style: TextStyle(fontWeight: FontWeight.w800)), subtitle: Text('Room types and microphone seat options')),
                     _switch('Allow room creation', _roomCreation, (v) => setState(() => _roomCreation = v)),
                     _switch('Boss Room', _bossRoom, (v) => setState(() => _bossRoom = v)),
                     _switch('Chippi Room', _chippiRoom, (v) => setState(() => _chippiRoom = v)),
                     _switch('Birthday Room', _birthdayRoom, (v) => setState(() => _birthdayRoom = v)),
                     const Padding(
                       padding: EdgeInsets.fromLTRB(16, 8, 16, 4),
-                      child: Text('Available microphone seat counts'),
+                      child: Text('Available microphone seat counts', style: TextStyle(fontWeight: FontWeight.w700, color: Colors.white70)),
                     ),
                     ...[3, 5, 10, 16, 20, 30].map((n) => CheckboxListTile(
                       value: _seats.contains(n),
@@ -188,7 +188,7 @@ class _OwnerConfigurationScreenState extends State<OwnerConfigurationScreen> {
                     padding: const EdgeInsets.all(16),
                     child: TextFormField(
                       initialValue: _supportText,
-                      decoration: const InputDecoration(labelText: 'Support contact information'),
+                      decoration: const InputDecoration(prefixIcon: Icon(Icons.support_agent_rounded, color: Color(0xFFFF4FA3)), labelText: 'Support contact information', helperText: 'This text is saved as platform support information.'),
                       maxLength: 500,
                       maxLines: 3,
                       onChanged: (v) => _supportText = v,
@@ -198,7 +198,8 @@ class _OwnerConfigurationScreenState extends State<OwnerConfigurationScreen> {
                 const SizedBox(height: 20),
                 FilledButton.icon(
                   onPressed: _saving ? null : _save,
-                  icon: const Icon(Icons.save),
+                  icon: const Icon(Icons.save_rounded),
+                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52), backgroundColor: const Color(0xFF922D83), foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15))),
                   label: Text(_saving ? 'Saving...' : 'Save platform settings'),
                 ),
               ],
