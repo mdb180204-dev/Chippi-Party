@@ -275,6 +275,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   YoutubePlayerController? _youtubeController;
   String _currentYoutubeId = '';
   RoomMusicState? _roomMusicState;
+  RoomMusicState? _lastRoomMusicState;
   late RtcEngine _engine;
   bool _engineInitialized = false, _joined = false, _connecting = true;
   bool _isOwner = false, _isAdmin = false;
@@ -345,7 +346,10 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   void _watchRoomMusic() {
     _musicSubscription = _musicService.watchPlayback(widget.roomId).listen(
       (state) {
-        if (!mounted || state == null || state.videoId.isEmpty && state.source == 'youtube') return;
+        if (!mounted || state == null ||
+            (state.source == 'youtube' && state.videoId.isEmpty)) return;
+        final previous = _lastRoomMusicState;
+        _lastRoomMusicState = state;
         _roomMusicState = state;
         if (state.source == 'phone') {
           if (_currentYoutubeId.isNotEmpty) {
@@ -372,17 +376,27 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
           );
           setState(() => _youtubeController = controller);
           controller.setVolume(state.volume);
-        } else {
-          if (state.status == 'playing') {
-            _youtubeController?.seekTo(seconds: state.positionMs / 1000);
-            _youtubeController?.playVideo();
-          } else {
-            _youtubeController?.seekTo(seconds: state.positionMs / 1000);
-            _youtubeController?.pauseVideo();
+          if (state.positionMs > 0) {
+            controller.seekTo(seconds: state.positionMs / 1000);
           }
-          _youtubeController?.setVolume(state.volume);
-          setState(() {});
+          return;
         }
+        final controller = _youtubeController;
+        if (controller != null && previous != null &&
+            (previous.status != state.status ||
+             previous.positionMs != state.positionMs)) {
+          if (state.status == 'playing') {
+            controller.seekTo(seconds: state.positionMs / 1000);
+            controller.playVideo();
+          } else if (state.status == 'paused' || state.status == 'stopped') {
+            controller.seekTo(seconds: state.positionMs / 1000);
+            controller.pauseVideo();
+          }
+        }
+        if (controller != null && previous?.volume != state.volume) {
+          controller.setVolume(state.volume);
+        }
+        setState(() {});
       },
       onError: (error) {
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(
@@ -428,6 +442,9 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
       return;
     }
     try {
+      if (_roomMusicState?.source == 'phone' && _joined) {
+        await _engine.stopAudioMixing();
+      }
       await _musicService.setYouTubeVideo(widget.roomId, videoId: id, play: true);
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
@@ -617,8 +634,13 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
                     _engine.adjustAudioMixingPublishVolume(volume);
                     _engine.adjustAudioMixingPlayoutVolume(volume);
                   }
-                  _musicService.setVolume(widget.roomId, volume);
+                  setState(() => _roomMusicState = RoomMusicState(
+                    source: state.source, videoId: state.videoId, title: state.title,
+                    status: state.status, positionMs: state.positionMs,
+                    volume: volume, updatedBy: state.updatedBy, updatedAt: state.updatedAt,
+                  ));
                 },
+                onChangeEnd: (value) => _musicService.setVolume(widget.roomId, value.round()),
               )),
               const Icon(Icons.volume_up_rounded, size: 17, color: Colors.white60),
             ]),
