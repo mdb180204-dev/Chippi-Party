@@ -941,7 +941,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   @override
   void dispose() {
     _musicSubscription?.cancel();
-    if (_engineInitialized && _isOwner && _roomMusicState?.source == 'phone') {
+    if (_engineInitialized && _canControlRoomMusic && _roomMusicState?.source == 'phone') {
       _engine.stopAudioMixing();
     }
     _youtubeController?.close();
