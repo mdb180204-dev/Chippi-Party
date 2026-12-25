@@ -7,9 +7,11 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 
 import 'agora_config.dart';
 import 'services/audio_room_service.dart';
+import 'services/room_music_service.dart';
 import 'widgets/colorful_public_id.dart';
 import 'services/agora_token_service.dart';
 
@@ -266,6 +268,11 @@ class RoomSeatsScreen extends StatefulWidget {
 
 class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   final AudioRoomService _service = AudioRoomService();
+  final RoomMusicService _musicService = RoomMusicService();
+  StreamSubscription<RoomMusicState?>? _musicSubscription;
+  YoutubePlayerController? _youtubeController;
+  String _currentYoutubeId = '';
+  RoomMusicState? _roomMusicState;
   late RtcEngine _engine;
   bool _engineInitialized = false, _joined = false, _connecting = true;
   bool _isOwner = false, _isAdmin = false;
@@ -281,6 +288,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   void initState() {
     super.initState();
     _loadPermissions();
+    _watchRoomMusic();
     _connectAgora();
   }
 
@@ -329,6 +337,172 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   Future<void> _leaveAgora() async {
     if (!_engineInitialized) return;
     try { if (_joined) await _engine.leaveChannel(); await _engine.release(); } catch (_) {}
+  }
+
+
+  void _watchRoomMusic() {
+    _musicSubscription = _musicService.watchPlayback(widget.roomId).listen(
+      (state) {
+        if (!mounted || state == null || state.source != 'youtube' || state.videoId.isEmpty) return;
+        _roomMusicState = state;
+        if (_currentYoutubeId != state.videoId) {
+          _youtubeController?.close();
+          _currentYoutubeId = state.videoId;
+          final controller = YoutubePlayerController.fromVideoId(
+            videoId: state.videoId,
+            autoPlay: state.status == 'playing',
+            params: const YoutubePlayerParams(
+              showControls: false,
+              showFullscreenButton: false,
+              mute: false,
+              playsInline: true,
+            ),
+          );
+          setState(() => _youtubeController = controller);
+        } else {
+          if (state.status == 'playing') {
+            _youtubeController?.playVideo();
+          } else {
+            _youtubeController?.pauseVideo();
+          }
+          setState(() {});
+        }
+      },
+      onError: (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Room music sync error: $error')),
+          );
+        }
+      },
+    );
+  }
+
+  Future<void> _addYouTubeVideo() async {
+    if (!_isOwner) return;
+    final controller = TextEditingController();
+    final value = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF24143B),
+        title: const Text('Play YouTube in Room'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: 'YouTube video link',
+            hintText: 'Paste a YouTube URL',
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+            child: const Text('Play for Everyone'),
+          ),
+        ],
+      ),
+    );
+    final id = value == null ? null : RoomMusicService.extractYouTubeVideoId(value);
+    controller.dispose();
+    if (id == null) {
+      if (value != null && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Please enter a valid YouTube video link.')),
+        );
+      }
+      return;
+    }
+    try {
+      await _musicService.setYouTubeVideo(widget.roomId, videoId: id, play: true);
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not start YouTube: $error')),
+      );
+    }
+  }
+
+  Future<void> _toggleRoomYouTube() async {
+    if (!_isOwner || _roomMusicState == null) return;
+    final next = _roomMusicState!.status == 'playing' ? 'paused' : 'playing';
+    try {
+      await _musicService.setPlayback(
+        widget.roomId,
+        status: next,
+        positionMs: _roomMusicState!.positionMs,
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Playback control failed: $error')),
+      );
+    }
+  }
+
+  Widget _roomMusicPanel() {
+    final state = _roomMusicState;
+    final controller = _youtubeController;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: const Color(0xFF24143B),
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: const Color(0xFF70459A).withValues(alpha: .55)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            const Icon(Icons.smart_display_rounded, color: Color(0xFFFF75B8), size: 19),
+            const SizedBox(width: 7),
+            const Expanded(child: Text('ROOM MUSIC • YOUTUBE',
+              style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: .7))),
+            if (_isOwner)
+              TextButton.icon(
+                onPressed: _addYouTubeVideo,
+                icon: const Icon(Icons.link_rounded, size: 16),
+                label: Text(state == null ? 'Add Video' : 'Change'),
+              ),
+            if (_isOwner && state != null)
+              IconButton(
+                tooltip: state.status == 'playing' ? 'Pause for everyone' : 'Play for everyone',
+                visualDensity: VisualDensity.compact,
+                onPressed: _toggleRoomYouTube,
+                icon: Icon(state.status == 'playing' ? Icons.pause_circle_filled : Icons.play_circle_fill,
+                  color: const Color(0xFFFF75B8)),
+              ),
+          ]),
+          if (controller != null)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: YoutubePlayer(controller: controller, aspectRatio: 16 / 9),
+            )
+          else
+            Container(
+              height: 58,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: const Color(0xFF180F2A),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                state == null ? 'The Room Owner can share a YouTube video.' :
+                  'Loading shared YouTube video...',
+                style: const TextStyle(color: Colors.white60, fontSize: 11),
+              ),
+            ),
+          if (state != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                state.status == 'playing' ? 'Playing for room members' :
+                  state.status == 'paused' ? 'Paused by Room Owner' : 'Playback stopped',
+                style: const TextStyle(color: Colors.white60, fontSize: 10),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   Future<void> _showKickOptions(String uid, String name) async {
@@ -609,6 +783,8 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
 
   @override
   void dispose() {
+    _musicSubscription?.cancel();
+    _youtubeController?.close();
     _service.leaveAllMySeats(widget.roomId);
     _messageController.dispose();
     _leaveAgora();
@@ -691,6 +867,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
             style: const TextStyle(color: Colors.orangeAccent, fontSize: 11))),
         if (_connecting) const Padding(padding: EdgeInsets.only(bottom: 8),
           child: LinearProgressIndicator(minHeight: 2, color: Color(0xFFFF4FA3))),
+        _roomMusicPanel(),
         Expanded(child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
           stream: _service.watchSeats(widget.roomId),
           builder: (context, snapshot) {
