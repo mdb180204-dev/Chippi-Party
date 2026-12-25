@@ -40,23 +40,14 @@ service cloud.firestore {
             && get(kickPath).data.expiresAt is timestamp
             && get(kickPath).data.expiresAt <= request.time));
     }
-    // Playback control has a dedicated access check to keep the rule evaluation
-    // bounded while still rejecting kicked or non-member Room Admins.
+    // The Room Owner may always control playback in an active room.
+    // A Room Admin must still be an active, non-kicked room member.
     function canControlRoomMusic(roomId) {
-      let roomPath = /databases/$(database)/documents/audioRooms/$(roomId);
-      let adminPath = /databases/$(database)/documents/audioRooms/$(roomId)/admins/$(request.auth.uid);
-      let memberPath = /databases/$(database)/documents/audioRooms/$(roomId)/members/$(request.auth.uid);
-      let kickPath = /databases/$(database)/documents/audioRooms/$(roomId)/kicks/$(request.auth.uid);
-      return signedIn()
-        && exists(roomPath)
-        && get(roomPath).data.isActive == true
-        && (get(roomPath).data.hostUid == request.auth.uid
-          || (exists(adminPath)
-            && exists(memberPath)
-            && (!exists(kickPath)
-              || (get(kickPath).data.permanent != true
-                && get(kickPath).data.expiresAt is timestamp
-                && get(kickPath).data.expiresAt <= request.time))));
+      return signedIn() && (
+        (roomOwner(roomId)
+          && get(/databases/$(database)/documents/audioRooms/$(roomId)).data.isActive == true)
+        || (roomAdmin(roomId) && canEnterRoom(roomId))
+      );
     }
 
     match /platformConfig/{id} { allow read: if signedIn(); allow write: if false; }
