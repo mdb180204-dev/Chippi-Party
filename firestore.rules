@@ -334,10 +334,6 @@ service cloud.firestore {
     }
   }
 }
-))
-        && (!('description' in request.resource.data) || (request.resource.data.description is string && request.resource.data.description.size() <= 160));
-      allow delete: if false;
-    }
 
     match /userIds/{publicId} {
       allow read: if signedIn();
