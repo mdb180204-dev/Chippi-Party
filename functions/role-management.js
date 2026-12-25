@@ -155,3 +155,27 @@ exports.reassignPublicIdentifier = onCall({ region: 'asia-south1' }, async (requ
 
   return result;
 });
+
+exports.listPublicIdFeedbackTickets = onCall({ region: 'asia-south1' }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
+  const actorSnap = await db.collection('platformRoles').doc(request.auth.uid).get();
+  const role = String(actorSnap.data()?.role || 'User');
+  if (!['Owner', 'Manager'].includes(role)) {
+    throw new HttpsError('permission-denied', 'Only the App Owner or a Manager can review ID feedback.');
+  }
+  const snap = await db.collection('supportTickets')
+    .where('category', '==', 'Feedback')
+    .where('status', 'in', ['open', 'in_progress'])
+    .orderBy('createdAt', 'desc')
+    .limit(50).get();
+  return {
+    tickets: snap.docs
+      .filter(d => /user\s*id|room\s*(number|no\.?)/i.test(String(d.data().message || '')))
+      .map(d => ({
+        ticketId: d.id,
+        userUid: String(d.data().userUid || ''),
+        message: String(d.data().message || ''),
+        createdAt: d.data().createdAt?.toMillis?.() || null
+      }))
+  };
+});
