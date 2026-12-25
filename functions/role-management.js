@@ -165,12 +165,13 @@ exports.listPublicIdFeedbackTickets = onCall({ region: 'asia-south1' }, async (r
   }
   const snap = await db.collection('supportTickets')
     .where('category', '==', 'Feedback')
-    .where('status', 'in', ['open', 'in_progress'])
-    .orderBy('createdAt', 'desc')
-    .limit(50).get();
+    .limit(200).get();
   return {
     tickets: snap.docs
-      .filter(d => /user\s*id|room\s*(number|no\.?)/i.test(String(d.data().message || '')))
+      .filter(d => ['open', 'in_progress'].includes(String(d.data().status || '')) &&
+        /(user\s*id|room\s*(number|no\.?)|আইডি|রুম)/iu.test(String(d.data().message || '')))
+      .sort((a, b) => (b.data().createdAt?.toMillis?.() || 0) - (a.data().createdAt?.toMillis?.() || 0))
+      .slice(0, 50)
       .map(d => ({
         ticketId: d.id,
         userUid: String(d.data().userUid || ''),
