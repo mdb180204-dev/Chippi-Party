@@ -375,23 +375,24 @@ service cloud.firestore {
           return request.resource.data.keys().hasOnly([
             'source','videoId','title','publisherUid','status','positionMs','volume','updatedBy','updatedAt'
           ])
-          && request.resource.data.source is string
+          && request.resource.data.source in ['youtube','phone']
           && request.resource.data.videoId is string
+          && (request.resource.data.source == 'phone'
+            ? request.resource.data.videoId == ''
+            : request.resource.data.videoId.matches('^[A-Za-z0-9_-]{11}$'))
           && request.resource.data.title is string
+          && request.resource.data.title.size() <= 100
           && request.resource.data.publisherUid is string
-          && request.resource.data.updatedBy is string
-          && request.resource.data.status is string
-          && request.resource.data.positionMs is number
+          && request.resource.data.publisherUid.size() <= 128
+          && request.resource.data.status in ['playing','paused','stopped']
+          && request.resource.data.positionMs is int
           && request.resource.data.positionMs >= 0
           && request.resource.data.positionMs <= 86400000
-          && request.resource.data.volume is number
+          && request.resource.data.volume is int
           && request.resource.data.volume >= 0
           && request.resource.data.volume <= 100
-          && request.resource.data.updatedAt is timestamp
-          && ((request.resource.data.source == 'phone'
-              && request.resource.data.videoId == '')
-            || (request.resource.data.source == 'youtube'
-              && request.resource.data.videoId.matches('^[A-Za-z0-9_-]{11}        }
+          && request.resource.data.updatedAt is timestamp;
+        }
         allow read: if playbackId == 'playback' && canEnterRoom(roomId);
         // Keep owner and active-admin grants separate so each branch is evaluated independently.
         allow create, update: if playbackId == 'playback'
