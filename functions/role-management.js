@@ -71,8 +71,8 @@ exports.reassignPublicIdentifier = onCall({ region: 'asia-south1' }, async (requ
   const feedbackTicketId = String(request.data?.feedbackTicketId || '').trim();
 
   if (!['user', 'room'].includes(identifierType) ||
-      !/^[A-Za-z0-9_-]{1,32}$/.test(currentPublicId) ||
-      !/^[A-Za-z0-9_-]{1,32}$/.test(newPublicId) ||
+      !/^[\\p{L}\\p{N}_ -]{1,32}$/u.test(currentPublicId) ||
+      !/^[\\p{L}\\p{N}_ -]{1,32}$/u.test(newPublicId) ||
       !/^[A-Za-z0-9_-]{1,128}$/.test(feedbackTicketId)) {
     throw new HttpsError('invalid-argument', 'A valid feedback ticket, current ID and new ID are required.');
   }
@@ -98,7 +98,7 @@ exports.reassignPublicIdentifier = onCall({ region: 'asia-south1' }, async (requ
     }
     const feedback = feedbackSnap.data() || {};
     if (!feedbackSnap.exists || feedback.category !== 'Feedback' ||
-        !String(feedback.message || '').toLowerCase().includes('id') ||
+        !/(user\\s*id|room\\s*(number|no\\.?)|আইডি|রুম)/iu.test(String(feedback.message || '')) ||
         !['open', 'in_progress'].includes(String(feedback.status || ''))) {
       throw new HttpsError('failed-precondition', 'An open User ID or Room Number feedback ticket is required.');
     }
