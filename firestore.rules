@@ -40,23 +40,6 @@ service cloud.firestore {
             && get(kickPath).data.expiresAt is timestamp
             && get(kickPath).data.expiresAt <= request.time));
     }
-    function canAdminControlRoomMusic(roomId) {
-      let roomPath = /databases/$(database)/documents/audioRooms/$(roomId);
-      let memberPath = /databases/$(database)/documents/audioRooms/$(roomId)/members/$(request.auth.uid);
-      let adminPath = /databases/$(database)/documents/audioRooms/$(roomId)/admins/$(request.auth.uid);
-      let kickPath = /databases/$(database)/documents/audioRooms/$(roomId)/kicks/$(request.auth.uid);
-      return signedIn()
-        && exists(roomPath)
-        && get(roomPath).data.isActive == true
-        && exists(memberPath)
-        && exists(adminPath)
-        && (!exists(kickPath)
-          || (get(kickPath).data.permanent != true
-            && get(kickPath).data.expiresAt is timestamp
-            && get(kickPath).data.expiresAt <= request.time));
-    }
-
-
 
     match /platformConfig/{id} { allow read: if signedIn(); allow write: if false; }
     match /platformRoles/{id} { allow read, write: if false; }
@@ -421,7 +404,8 @@ service cloud.firestore {
           && roomOwner(roomId)
           && validMusicCommand();
         allow create, update: if playbackId == 'playback'
-          && canAdminControlRoomMusic(roomId)
+          && canEnterRoom(roomId)
+          && roomAdmin(roomId)
           && validMusicCommand();
         allow delete: if playbackId == 'playback'
           && signedIn()
