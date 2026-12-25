@@ -325,13 +325,28 @@ service cloud.firestore {
             && !exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(resource.data.uid)));
       }
       match /music/{playbackId} {
-        // Room members can observe playback commands; only the Room Owner or an active Room Admin controls them.
+        // Room members can observe playback state; only the Room Owner or an active, non-kicked Room Admin controls it.
+        function activeMusicController(roomId) {
+          let roomPath = /databases/$(database)/documents/audioRooms/$(roomId);
+          let adminPath = /databases/$(database)/documents/audioRooms/$(roomId)/admins/$(request.auth.uid);
+          let memberPath = /databases/$(database)/documents/audioRooms/$(roomId)/members/$(request.auth.uid);
+          let kickPath = /databases/$(database)/documents/audioRooms/$(roomId)/kicks/$(request.auth.uid);
+          return signedIn()
+            && exists(roomPath)
+            && get(roomPath).data.isActive == true
+            && (
+              get(roomPath).data.hostUid == request.auth.uid
+              || (exists(adminPath)
+                && exists(memberPath)
+                && (!exists(kickPath)
+                  || (get(kickPath).data.permanent != true
+                    && get(kickPath).data.expiresAt is timestamp
+                    && get(kickPath).data.expiresAt <= request.time)))
+            );
+        }
         allow read: if playbackId == 'playback' && canEnterRoom(roomId);
         allow create, update: if playbackId == 'playback'
-          && signedIn()
-          && exists(/databases/$(database)/documents/audioRooms/$(roomId))
-          && get(/databases/$(database)/documents/audioRooms/$(roomId)).data.isActive == true
-          && (roomOwner(roomId) || (roomAdmin(roomId) && canEnterRoom(roomId)))
+          && activeMusicController(roomId)
           && request.resource.data.keys().hasOnly([
             'source','videoId','title','publisherUid','status','positionMs','volume','updatedBy','updatedAt'
           ])
@@ -353,11 +368,7 @@ service cloud.firestore {
           && request.resource.data.volume <= 100
           && request.resource.data.updatedBy == request.auth.uid
           && request.resource.data.updatedAt is timestamp;
-        allow delete: if playbackId == 'playback'
-          && signedIn()
-          && exists(/databases/$(database)/documents/audioRooms/$(roomId))
-          && get(/databases/$(database)/documents/audioRooms/$(roomId)).data.isActive == true
-          && (roomOwner(roomId) || (roomAdmin(roomId) && canEnterRoom(roomId)));
+        allow delete: if playbackId == 'playback' && activeMusicController(roomId);
       }
       match /messages/{messageId} {
         allow read: if canEnterRoom(roomId);
