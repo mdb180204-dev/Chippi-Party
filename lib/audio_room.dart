@@ -286,6 +286,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   final ImagePicker _imagePicker = ImagePicker();
   final List<String> _pendingMentions = [];
   String get _myId => FirebaseAuth.instance.currentUser?.uid ?? '';
+  bool get _canControlRoomMusic => _isOwner || _isAdmin;
 
   @override
   void initState() {
@@ -409,7 +410,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   }
 
   Future<void> _addYouTubeVideo() async {
-    if (!_isOwner) return;
+    if (!_canControlRoomMusic) return;
     final controller = TextEditingController();
     final value = await showDialog<String>(
       context: context,
@@ -456,7 +457,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   }
 
   Future<void> _pickPhoneAudio() async {
-    if (!_isOwner || !_joined) return;
+    if (!_canControlRoomMusic || !_joined) return;
     try {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.audio,
@@ -491,7 +492,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   }
 
   Future<void> _applyPhoneAudioStatus(String status) async {
-    if (!_isOwner || _roomMusicState == null ||
+    if (!_canControlRoomMusic || _roomMusicState == null ||
         _roomMusicState!.source != 'phone' || !_joined) return;
     try {
       final position = await _engine.getAudioMixingCurrentPosition();
@@ -515,7 +516,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   }
 
   Future<void> _toggleRoomYouTube() async {
-    if (!_isOwner || _roomMusicState == null) return;
+    if (!_canControlRoomMusic || _roomMusicState == null) return;
     final next = _roomMusicState!.status == 'playing' ? 'paused' : 'playing';
     if (_roomMusicState!.source == 'phone') {
       await _applyPhoneAudioStatus(next);
@@ -536,7 +537,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   }
 
   Future<void> _stopRoomYouTube() async {
-    if (!_isOwner || _roomMusicState == null) return;
+    if (!_canControlRoomMusic || _roomMusicState == null) return;
     if (_roomMusicState!.source == 'phone') {
       await _applyPhoneAudioStatus('stopped');
       return;
@@ -573,19 +574,19 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
             const SizedBox(width: 7),
             const Expanded(child: Text('ROOM MUSIC • YOUTUBE',
               style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: .7))),
-            if (_isOwner)
+            if (_canControlRoomMusic)
               TextButton.icon(
                 onPressed: _addYouTubeVideo,
                 icon: const Icon(Icons.link_rounded, size: 16),
                 label: Text(state == null ? 'YouTube' : 'Change'),
               ),
-            if (_isOwner)
+            if (_canControlRoomMusic)
               TextButton.icon(
                 onPressed: _pickPhoneAudio,
                 icon: const Icon(Icons.library_music_rounded, size: 16),
                 label: const Text('Phone Audio'),
               ),
-            if (_isOwner && state != null)
+            if (_canControlRoomMusic && state != null)
               IconButton(
                 tooltip: state.status == 'playing' ? 'Pause for everyone' : 'Play for everyone',
                 visualDensity: VisualDensity.compact,
@@ -593,7 +594,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
                 icon: Icon(state.status == 'playing' ? Icons.pause_circle_filled : Icons.play_circle_fill,
                   color: const Color(0xFFFF75B8)),
               ),
-            if (_isOwner && state != null)
+            if (_canControlRoomMusic && state != null)
               IconButton(
                 tooltip: 'Stop for everyone',
                 visualDensity: VisualDensity.compact,
@@ -621,7 +622,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
                 style: const TextStyle(color: Colors.white60, fontSize: 11),
               ),
             ),
-          if (_isOwner && state != null)
+          if (_canControlRoomMusic && state != null)
             Row(children: [
               const Icon(Icons.volume_down_rounded, size: 17, color: Colors.white60),
               Expanded(child: Slider(
