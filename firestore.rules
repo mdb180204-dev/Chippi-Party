@@ -235,7 +235,7 @@ service cloud.firestore {
         allow delete: if roomOwner(roomId);
       }
       match /kicks/{targetUid} {
-        allow read: if roomOwner(roomId) || (canEnterRoom(roomId) && roomAdmin(roomId));
+        allow read: if signedIn() && (targetUid == request.auth.uid || roomOwner(roomId) || (canEnterRoom(roomId) && roomAdmin(roomId));
         allow create, update: if signedIn()
           && targetUid != request.auth.uid
           && request.resource.data.keys().hasOnly([
