@@ -169,7 +169,7 @@ test('room members can read playback state; Room Owner and active Room Admin can
   await assertSucceeds(setDoc(doc(ownerDb, playbackPath), command));
   await assertSucceeds(getDoc(doc(memberDb, playbackPath)));
   await assertSucceeds(setDoc(doc(adminDb, playbackPath), {
-    ...command, updatedBy: 'admin', updatedAt: serverTimestamp(),
+    ...command, updatedBy: 'admin', updatedAt: Timestamp.now(),
   }));
   await assertFails(setDoc(doc(memberDb, playbackPath), {
     ...command, updatedBy: 'member', updatedAt: serverTimestamp(),
