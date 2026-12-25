@@ -134,9 +134,10 @@ test('only Room Owner can lift a kick', async () => {
   await assertSucceeds(deleteDoc(doc(ownerDb, 'audioRooms/room-1/kicks/member')));
 });
 
-test('room members can read playback state but only Room Owner can control it', async () => {
+test('room members can read playback state; Room Owner and active Room Admin can control it', async () => {
   await seedRoom();
   const ownerDb = env.authenticatedContext('owner').firestore();
+  const adminDb = env.authenticatedContext('admin').firestore();
   const memberDb = env.authenticatedContext('member').firestore();
   const playbackPath = 'audioRooms/room-1/music/playback';
   const command = {
@@ -151,6 +152,9 @@ test('room members can read playback state but only Room Owner can control it', 
   };
   await assertSucceeds(setDoc(doc(ownerDb, playbackPath), command));
   await assertSucceeds(getDoc(doc(memberDb, playbackPath)));
+  await assertSucceeds(setDoc(doc(adminDb, playbackPath), {
+    ...command, updatedBy: 'admin', updatedAt: serverTimestamp(),
+  }));
   await assertFails(setDoc(doc(memberDb, playbackPath), {
     ...command, updatedBy: 'member', updatedAt: serverTimestamp(),
   }));
