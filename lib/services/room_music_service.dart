@@ -32,6 +32,7 @@ class RoomMusicService {
       'videoId': videoId,
       'status': play ? 'playing' : 'paused',
       'positionMs': 0,
+      'volume': 100,
     });
   }
 
@@ -50,6 +51,13 @@ class RoomMusicService {
       'status': status,
       'positionMs': positionMs,
     });
+  }
+
+  Future<void> setVolume(String roomId, int volume) async {
+    if (volume < 0 || volume > 100) {
+      throw ArgumentError.value(volume, 'volume');
+    }
+    await _write(roomId, {'volume': volume});
   }
 
   Future<void> _write(String roomId, Map<String, dynamic> fields) async {
@@ -99,6 +107,7 @@ class RoomMusicState {
     required this.videoId,
     required this.status,
     required this.positionMs,
+    required this.volume,
     required this.updatedBy,
     this.updatedAt,
   });
@@ -107,6 +116,7 @@ class RoomMusicState {
   final String videoId;
   final String status;
   final int positionMs;
+  final int volume;
   final String updatedBy;
   final Timestamp? updatedAt;
 
@@ -115,6 +125,7 @@ class RoomMusicState {
         videoId: data['videoId'] as String? ?? '',
         status: data['status'] as String? ?? 'stopped',
         positionMs: (data['positionMs'] as num?)?.toInt() ?? 0,
+        volume: (data['volume'] as num?)?.toInt() ?? 100,
         updatedBy: data['updatedBy'] as String? ?? '',
         updatedAt: data['updatedAt'] as Timestamp?,
       );
