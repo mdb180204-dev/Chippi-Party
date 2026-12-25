@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'gift_screen.dart';
 import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -271,6 +273,8 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   int _myUid = 0;
   bool _localMicMuted = true;
   final TextEditingController _messageController = TextEditingController();
+  final ImagePicker _imagePicker = ImagePicker();
+  final List<String> _pendingMentions = [];
   String get _myId => FirebaseAuth.instance.currentUser?.uid ?? '';
 
   @override
@@ -499,12 +503,67 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
     }
   }
 
+  Future<void> _pickRoomImage() async {
+    try {
+      final picked = await _imagePicker.pickImage(source: ImageSource.gallery,
+        imageQuality: 55, maxWidth: 900, maxHeight: 900);
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
+      if (bytes.length > 350000) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Choose a smaller photo (under 350 KB after compression).')));
+        return;
+      }
+      await _service.sendMessage(widget.roomId, _messageController.text,
+        imageBase64: base64Encode(bytes), mentions: _pendingMentions);
+      _messageController.clear();
+      _pendingMentions.clear();
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Photo not sent: $error')));
+    }
+  }
+
+  Future<void> _mentionRoomMember() async {
+    try {
+      final targets = await _service.mentionTargets(widget.roomId);
+      if (!mounted) return;
+      final selected = await showModalBottomSheet<Map<String, String>>(
+        context: context, backgroundColor: const Color(0xFF24143B),
+        builder: (ctx) => SafeArea(child: ListView(
+          shrinkWrap: true, children: [
+            const ListTile(title: Text('Mention a room member', style: TextStyle(fontWeight: FontWeight.w800))),
+            ...targets.map((person) => ListTile(
+              leading: const CircleAvatar(child: Icon(Icons.person)),
+              title: Text(person['name'] ?? 'Chippi User'),
+              subtitle: Text(person['uid'] ?? '', maxLines: 1, overflow: TextOverflow.ellipsis),
+              onTap: () => Navigator.pop(ctx, person),
+            )),
+          ],
+        )),
+      );
+      if (selected == null) return;
+      final uid = selected['uid']!;
+      final name = selected['name'] ?? 'Chippi User';
+      if (!_pendingMentions.contains(uid)) _pendingMentions.add(uid);
+      final controller = _messageController;
+      controller.text = '${controller.text}${controller.text.isEmpty ? '' : ' '}@$name ';
+      controller.selection = TextSelection.collapsed(offset: controller.text.length);
+      if (mounted) setState(() {});
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not load room members: $error')));
+    }
+  }
+
   Future<void> _sendRoomMessage() async {
     final message = _messageController.text.trim();
     if (message.isEmpty) return;
     try {
-      await _service.sendMessage(widget.roomId, message);
+      await _service.sendMessage(widget.roomId, message, mentions: _pendingMentions);
       _messageController.clear();
+      _pendingMentions.clear();
+      if (mounted) setState(() {});
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Message not sent: ' + error.toString())));
@@ -849,19 +908,30 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
                     final data = docs[docs.length - 1 - index].data();
                     final sender = data['name'] as String? ?? 'Chippi User';
                     final message = data['text'] as String? ?? '';
+                    final image = data['imageBase64'] as String?;
                     final mine = data['uid'] == _myId;
-                    return Padding(padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: RichText(text: TextSpan(children: [
-                        TextSpan(text: sender + ': ', style: TextStyle(
-                          color: mine ? const Color(0xFFFF83BE) : const Color(0xFFBDA1FF),
-                          fontWeight: FontWeight.w800, fontSize: 10)),
-                        TextSpan(text: message, style: const TextStyle(color: Colors.white, fontSize: 10)),
-                      ])));
+                    return Padding(padding: const EdgeInsets.symmetric(vertical: 3),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        RichText(text: TextSpan(children: [
+                          TextSpan(text: sender + ': ', style: TextStyle(
+                            color: mine ? const Color(0xFFFF83BE) : const Color(0xFFBDA1FF),
+                            fontWeight: FontWeight.w800, fontSize: 10)),
+                          TextSpan(text: message, style: const TextStyle(color: Colors.white, fontSize: 10)),
+                        ])),
+                        if (image != null && image.isNotEmpty)
+                          Padding(padding: const EdgeInsets.only(top: 4), child: ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: Image.memory(base64Decode(image), width: 150, height: 100, fit: BoxFit.cover))),
+                      ]));
                   });
               },
             )),
             const SizedBox(height: 8),
             Row(children: [
+              IconButton(tooltip: 'Mention member', onPressed: _mentionRoomMember,
+                icon: const Icon(Icons.alternate_email_rounded, color: Color(0xFFCEAAFF))),
+              IconButton(tooltip: 'Send photo', onPressed: _pickRoomImage,
+                icon: const Icon(Icons.image_outlined, color: Color(0xFFFF83BE))),
               Expanded(child: TextField(controller: _messageController,
                 textInputAction: TextInputAction.send, onSubmitted: (_) => _sendRoomMessage(),
                 maxLength: 300,
