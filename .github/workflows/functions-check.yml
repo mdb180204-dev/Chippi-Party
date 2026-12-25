@@ -1,4 +1,4 @@
-name: Cloud Functions Syntax Check
+name: Cloud Functions and Firestore Rules Check
 
 on:
   pull_request:
@@ -8,6 +8,7 @@ on:
     paths:
       - "functions/**"
       - "firestore.rules"
+      - "firebase.json"
       - ".github/workflows/functions-check.yml"
   push:
     branches:
@@ -16,6 +17,7 @@ on:
     paths:
       - "functions/**"
       - "firestore.rules"
+      - "firebase.json"
       - ".github/workflows/functions-check.yml"
 
 jobs:
@@ -28,6 +30,29 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "20"
-      - name: Check Cloud Functions JavaScript syntax
+      - name: Check Cloud Functions JavaScript syntax and unit tests
         working-directory: functions
-        run: npm run lint
+        run: |
+          npm install
+          npm run lint
+
+  firestore-rules-emulator:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install Firestore emulator test tools
+        working-directory: functions
+        run: npm install --no-save @firebase/rules-unit-testing firebase-tools
+      - name: Run Firestore security rules tests in emulator
+        working-directory: functions
+        run: npx firebase emulators:exec --config ../firebase.json --only firestore --project demo-chippi-party "npm run test:firestore"
