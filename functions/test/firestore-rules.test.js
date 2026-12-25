@@ -142,6 +142,7 @@ test('room members can read playback state but only Room Owner can control it', 
   const command = {
     source: 'youtube',
     videoId: 'abcdefghijk',
+    title: '',
     status: 'playing',
     positionMs: 0,
     updatedBy: 'owner',
