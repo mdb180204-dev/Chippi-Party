@@ -221,7 +221,7 @@ service cloud.firestore {
         // Admins may only mute/unmute ordinary members, never edit seat ownership.
         // A member may only change their own muted flag.
         allow update: if roomOwner(roomId)
-          || (signedIn()
+          || (canEnterRoom(roomId)
             && roomAdmin(roomId)
             && resource.data.uid != null
             && resource.data.uid != get(/databases/$(database)/documents/audioRooms/$(roomId)).data.hostUid
