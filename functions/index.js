@@ -452,3 +452,6 @@ exports.getMyAgencyInvitations = onCall({ region: 'asia-south1' }, async (reques
   };
 });
 
+
+// Owner-only live configuration controls.
+Object.assign(exports, require('./platform-config'));
