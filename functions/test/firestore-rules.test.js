@@ -35,6 +35,11 @@ async function seedRoom() {
     await setDoc(doc(db, 'audioRooms/room-1/admins/other-admin'), {
       uid: 'other-admin', appointedBy: 'owner',
     });
+    for (const uid of ['member', 'admin', 'other-admin']) {
+      await setDoc(doc(db, `audioRooms/room-1/members/${uid}`), {
+        uid, name: uid, joinedAt: Timestamp.now(),
+      });
+    }
   });
 }
 
