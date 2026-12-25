@@ -3,7 +3,8 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
     function roomSettings() {
-      let config = get(/databases/$(database)/documents/platformConfig/global).data;
+      let configPath = /databases/$(database)/documents/platformConfig/global;
+      let config = exists(configPath) ? get(configPath).data : {};
       let settings = config.get('settings', {});
       return settings is map ? settings.get('rooms', {}) : {};
     }
