@@ -5,7 +5,7 @@ const {
   assertSucceeds,
   assertFails,
 } = require('@firebase/rules-unit-testing');
-const { doc, getDoc, setDoc, updateDoc, deleteDoc, Timestamp, serverTimestamp } = require('firebase/firestore');
+const { doc, getDoc, setDoc, updateDoc, deleteDoc, writeBatch, Timestamp, serverTimestamp } = require('firebase/firestore');
 const test = require('node:test');
 
 const projectId = 'demo-chippi-party';
@@ -41,6 +41,21 @@ async function seedRoom() {
       });
     }
   });
+}
+
+async function sendPrivateMessage(db, conversationId, messageId, message) {
+  const conversationRef = doc(db, `conversations/${conversationId}`);
+  const snapshot = await getDoc(conversationRef);
+  const counts = snapshot.data()?.messageCounts ?? {};
+  const nextCount = (counts[message.uid] ?? 0) + 1;
+  const batch = writeBatch(db);
+  batch.update(conversationRef, {
+    messageCounts: { ...counts, [message.uid]: nextCount },
+    lastMessage: message.text || 'Voice message',
+    updatedAt: serverTimestamp(),
+  });
+  batch.set(doc(db, `conversations/${conversationId}/messages/${messageId}`), message);
+  await batch.commit();
 }
 
 test.before(async () => {
@@ -149,7 +164,7 @@ test('room members can read playback state; Room Owner and active Room Admin can
     positionMs: 0,
     volume: 100,
     updatedBy: 'owner',
-    updatedAt: serverTimestamp(),
+    updatedAt: Timestamp.now(),
   };
   await assertSucceeds(setDoc(doc(ownerDb, playbackPath), command));
   await assertSucceeds(getDoc(doc(memberDb, playbackPath)));
@@ -169,6 +184,7 @@ test('conversation participants can exchange bounded voice messages; outsiders a
       participants: ['alice', 'bob'],
       participantNames: { alice: 'Alice', bob: 'Bob' },
       lastMessage: '',
+      messageCounts: {},
       createdAt: Timestamp.now(),
       updatedAt: Timestamp.now(),
     });
@@ -177,13 +193,13 @@ test('conversation participants can exchange bounded voice messages; outsiders a
   const bobDb = env.authenticatedContext('bob').firestore();
   const strangerDb = env.authenticatedContext('stranger').firestore();
   const voicePath = 'conversations/private-1/messages/voice-1';
-  await assertSucceeds(setDoc(doc(aliceDb, voicePath), {
+  await sendPrivateMessage(aliceDb, 'private-1', 'voice-1', {
     uid: 'alice',
     text: '',
     audioBase64: 'QUJDREVGRw==',
     audioDurationMs: 1800,
     createdAt: serverTimestamp(),
-  }));
+  });
   await assertSucceeds(getDoc(doc(bobDb, voicePath)));
   await assertFails(getDoc(doc(strangerDb, voicePath)));
   await assertFails(setDoc(doc(strangerDb, 'conversations/private-1/messages/voice-2'), {
@@ -207,14 +223,14 @@ test('voice messages exceeding the Firestore-safe size or duration are rejected'
   });
   const db = env.authenticatedContext('alice').firestore();
   const path = 'conversations/private-2/messages/too-large';
-  await assertFails(setDoc(doc(db, path), {
+  await assertFails(sendPrivateMessage(db, 'private-2', 'too-large', {
     uid: 'alice',
     text: '',
     audioBase64: 'A'.repeat(400001),
     audioDurationMs: 1000,
     createdAt: serverTimestamp(),
   }));
-  await assertFails(setDoc(doc(db, 'conversations/private-2/messages/too-long'), {
+  await assertFails(sendPrivateMessage(db, 'private-2', 'too-long', {
     uid: 'alice',
     text: '',
     audioBase64: 'QUJD',
@@ -222,3 +238,51 @@ test('voice messages exceeding the Firestore-safe size or duration are rejected'
     createdAt: serverTimestamp(),
   }));
 });
+
+test('unfollowed recipient allows only three outgoing messages until they follow back', async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'conversations/follow-limit'), {
+      participants: ['alice', 'bob'],
+      participantNames: { alice: 'Alice', bob: 'Bob' },
+      lastMessage: '',
+      messageCounts: {},
+      createdAt: Timestamp.now(),
+      updatedAt: Timestamp.now(),
+    });
+  });
+  const aliceDb = env.authenticatedContext('alice').firestore();
+  const bobDb = env.authenticatedContext('bob').firestore();
+
+  for (let i = 1; i <= 3; i++) {
+    await sendPrivateMessage(aliceDb, 'follow-limit', `alice-${i}`, {
+      uid: 'alice', text: `Message ${i}`, createdAt: serverTimestamp(),
+    });
+  }
+  await assertFails(sendPrivateMessage(aliceDb, 'follow-limit', 'alice-4', {
+    uid: 'alice', text: 'Fourth message', createdAt: serverTimestamp(),
+  }));
+
+  // Bob's replies have their own sender counter and do not unlock Alice.
+  for (let i = 1; i <= 3; i++) {
+    await sendPrivateMessage(bobDb, 'follow-limit', `bob-${i}`, {
+      uid: 'bob', text: `Reply ${i}`, createdAt: serverTimestamp(),
+    });
+  }
+  await assertFails(sendPrivateMessage(aliceDb, 'follow-limit', 'alice-still-blocked', {
+    uid: 'alice', text: 'Still blocked', createdAt: serverTimestamp(),
+  }));
+
+  // Follow-back is represented by Bob following Alice.
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'follows/bob/following/alice'), {
+      uid: 'alice', createdAt: Timestamp.now(),
+    });
+  });
+  await sendPrivateMessage(aliceDb, 'follow-limit', 'alice-after-followback', {
+    uid: 'alice', text: 'Now unlocked', createdAt: serverTimestamp(),
+  });
+  await sendPrivateMessage(aliceDb, 'follow-limit', 'alice-after-followback-2', {
+    uid: 'alice', text: 'Can keep chatting', createdAt: serverTimestamp(),
+  });
+});
+
