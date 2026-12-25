@@ -369,8 +369,7 @@ service cloud.firestore {
           && ((request.resource.data.source == 'phone'
               && request.resource.data.videoId == '')
             || (request.resource.data.source == 'youtube'
-              && request.resource.data.videoId.size() == 11
-              && request.resource.data.videoId.matches('[A-Za-z0-9_-]+')))
+              && request.resource.data.videoId.size() == 11))
           && request.resource.data.title is string
           && request.resource.data.title.size() <= 100
           && request.resource.data.publisherUid is string
