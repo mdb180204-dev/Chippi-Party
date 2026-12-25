@@ -6,6 +6,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 
 import 'audio_room.dart';
+import 'chat_screen.dart';
 import 'wallet_screen.dart';
 import 'profile_screen.dart';
 import 'services/auth_service.dart';
@@ -959,56 +960,5 @@ class MessagesScreen extends StatelessWidget {
   const MessagesScreen({super.key, required this.onExplore});
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFF120B24),
-      appBar: AppBar(
-        title: const Text('Messages', style: TextStyle(fontWeight: FontWeight.w800)),
-        backgroundColor: const Color(0xFF24143B),
-      ),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 86, height: 86,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: const LinearGradient(colors: [Color(0xFF8C55FF), Color(0xFFFF4FA3)]),
-                  boxShadow: const [BoxShadow(color: Color(0x553F1A70), blurRadius: 22)],
-                ),
-                child: const Icon(Icons.forum_rounded, size: 40, color: Colors.white),
-              ),
-              const SizedBox(height: 18),
-              const Text('Your conversations will appear here',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 8),
-              const Text(
-                'Find a friend in Discover to view their profile. Direct messaging will be enabled when its private chat service and access rules are ready.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white60, height: 1.45),
-              ),
-              const SizedBox(height: 18),
-              FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFFFF4FA3),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-                ),
-                onPressed: onExplore,
-                icon: const Icon(Icons.explore_rounded),
-                label: const Text('Explore people'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => ChatScreen(onExplore: onExplore);
 }
-
-
-
