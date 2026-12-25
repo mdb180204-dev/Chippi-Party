@@ -68,11 +68,13 @@ exports.reassignPublicIdentifier = onCall({ region: 'asia-south1' }, async (requ
   const identifierType = String(request.data?.identifierType || '').trim();
   const currentPublicId = String(request.data?.currentPublicId || '').trim();
   const newPublicId = String(request.data?.newPublicId || '').trim();
+  const feedbackTicketId = String(request.data?.feedbackTicketId || '').trim();
 
   if (!['user', 'room'].includes(identifierType) ||
       !/^[A-Za-z0-9_-]{1,32}$/.test(currentPublicId) ||
-      !/^[A-Za-z0-9_-]{1,32}$/.test(newPublicId)) {
-    throw new HttpsError('invalid-argument', 'Use a User ID or Room Number containing 1–32 letters, digits, underscores or hyphens.');
+      !/^[A-Za-z0-9_-]{1,32}$/.test(newPublicId) ||
+      !/^[A-Za-z0-9_-]{1,128}$/.test(feedbackTicketId)) {
+    throw new HttpsError('invalid-argument', 'A valid feedback ticket, current ID and new ID are required.');
   }
   if (currentPublicId === newPublicId) {
     return { success: true, unchanged: true, publicId: currentPublicId };
@@ -84,13 +86,21 @@ exports.reassignPublicIdentifier = onCall({ region: 'asia-south1' }, async (requ
   const oldRegistryRef = db.collection(registryCollection).doc(currentPublicId);
   const newRegistryRef = db.collection(registryCollection).doc(newPublicId);
   const actorRoleRef = db.collection('platformRoles').doc(actorUid);
+  const feedbackRef = db.collection('supportTickets').doc(feedbackTicketId);
   const auditRef = db.collection('adminAuditLogs').doc();
 
   const result = await db.runTransaction(async (tx) => {
     const actorSnap = await tx.get(actorRoleRef);
+    const feedbackSnap = await tx.get(feedbackRef);
     const actorRole = String(actorSnap.data()?.role || 'User');
     if (!['Owner', 'Manager'].includes(actorRole)) {
       throw new HttpsError('permission-denied', 'Only the App Owner or a Manager can change public IDs.');
+    }
+    const feedback = feedbackSnap.data() || {};
+    if (!feedbackSnap.exists || feedback.category !== 'Feedback' ||
+        !String(feedback.message || '').toLowerCase().includes('id') ||
+        !['open', 'in_progress'].includes(String(feedback.status || ''))) {
+      throw new HttpsError('failed-precondition', 'An open User ID or Room Number feedback ticket is required.');
     }
 
     const oldRegistrySnap = await tx.get(oldRegistryRef);
@@ -122,10 +132,19 @@ exports.reassignPublicIdentifier = onCall({ region: 'asia-south1' }, async (requ
       [registryField]: newPublicId,
       updatedAt: FieldValue.serverTimestamp()
     });
+    tx.update(feedbackRef, {
+      status: 'resolved',
+      resolvedBy: actorUid,
+      resolvedAt: FieldValue.serverTimestamp(),
+      resolution: identifierType === 'user' ? 'USER_PUBLIC_ID_CHANGED' : 'ROOM_PUBLIC_NUMBER_CHANGED',
+      previousPublicId: currentPublicId,
+      assignedPublicId: newPublicId
+    });
     tx.create(auditRef, {
       action: identifierType === 'user' ? 'USER_PUBLIC_ID_CHANGED' : 'ROOM_PUBLIC_NUMBER_CHANGED',
       actorUid,
       targetKey,
+      feedbackTicketId,
       oldPublicId: currentPublicId,
       newPublicId,
       reason: 'USER_FEEDBACK',
