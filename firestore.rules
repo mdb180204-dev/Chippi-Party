@@ -60,6 +60,11 @@ service cloud.firestore {
       allow read: if signedIn() && request.auth.uid == uid && collection in ['followers', 'following'];
       allow write: if false;
     }
+    match /messageBlocks/{senderUid}/recipients/{recipientUid} {
+      // Clients may inspect only their own outgoing block; only trusted server code writes it.
+      allow read: if signedIn() && request.auth.uid == senderUid;
+      allow write: if false;
+    }
     match /profileVisitors/{uid}/visits/{visitorUid} {
       allow read: if signedIn() && request.auth.uid == uid;
       allow write: if false;
@@ -198,8 +203,14 @@ service cloud.firestore {
         }
         function withinInitialMessageAllowance() {
           let conversation = get(/databases/$(database)/documents/conversations/$(conversationId)).data;
+          let recipientUid = conversation.participants[0] == request.auth.uid
+            ? conversation.participants[1]
+            : conversation.participants[0];
           let sentCount = conversation.get('messageCounts', {}).get(request.auth.uid, 0);
-          return recipientFollowedSenderBack() || sentCount < 3;
+          let unfollowBlockPath = /databases/$(database)/documents/messageBlocks/$(request.auth.uid)/recipients/$(recipientUid);
+          // A prior explicit unfollow always wins over the initial three-message allowance.
+          return !exists(unfollowBlockPath)
+            && (recipientFollowedSenderBack() || sentCount < 3);
         }
         allow read: if parentParticipant();
         allow create: if parentParticipant()
