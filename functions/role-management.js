@@ -11,9 +11,6 @@ exports.assignPlatformRole = onCall({ region: 'asia-south1' }, async (request) =
   if (!/^[A-Za-z0-9_-]{1,32}$/.test(targetPublicId) || !ASSIGNABLE_ROLES.includes(targetRole)) {
     throw new HttpsError('invalid-argument', 'Enter a valid User ID and assignable role.');
   }
-  const actorSnap = await db.collection('platformRoles').doc(actorUid).get();
-  const actorRole = String(actorSnap.data()?.role || 'User');
-  if (!canManageRole(actorRole, targetRole)) throw new HttpsError('permission-denied', 'You cannot assign this platform role.');
   const idSnap = await db.collection('userIds').doc(targetPublicId).get();
   if (!idSnap.exists || typeof idSnap.data()?.uid !== 'string') throw new HttpsError('not-found', 'User ID was not found.');
   const targetUid = idSnap.data().uid;
@@ -21,7 +18,10 @@ exports.assignPlatformRole = onCall({ region: 'asia-south1' }, async (request) =
   const roleRef = db.collection('platformRoles').doc(targetUid);
   const auditRef = db.collection('adminAuditLogs').doc();
   await db.runTransaction(async (tx) => {
+    const actorSnap = await tx.get(db.collection('platformRoles').doc(actorUid));
     const targetSnap = await tx.get(roleRef);
+    const actorRole = String(actorSnap.data()?.role || 'User');
+    if (!canManageRole(actorRole, targetRole)) throw new HttpsError('permission-denied', 'You cannot assign this platform role.');
     const current = targetSnap.data() || {};
     if (current.role && current.role !== 'User') throw new HttpsError('failed-precondition', 'This account already has a platform role.');
     tx.set(roleRef, { uid: targetUid, role: targetRole, parentUid: actorUid, assignedBy: actorUid, assignedAt: FieldValue.serverTimestamp() });
