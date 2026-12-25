@@ -358,7 +358,21 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
             _youtubeController = null;
             _currentYoutubeId = '';
           }
-          setState(() {});
+          // The phone that published this local audio mix is responsible for
+          // applying remote Owner/Admin pause, resume, and stop commands.
+          if (state.publisherUid == _myId &&
+              previous != null &&
+              previous.status != state.status &&
+              _engineInitialized) {
+            if (state.status == 'paused') {
+              await _engine.pauseAudioMixing();
+            } else if (state.status == 'playing') {
+              await _engine.resumeAudioMixing();
+            } else if (state.status == 'stopped') {
+              await _engine.stopAudioMixing();
+            }
+          }
+          if (mounted) setState(() {});
           return;
         }
         if (state.source != 'youtube') return;
