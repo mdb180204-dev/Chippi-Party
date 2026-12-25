@@ -183,7 +183,6 @@ service cloud.firestore {
           && request.resource.data.seatNumber >= 1
           && request.resource.data.seatNumber <= get(/databases/$(database)/documents/audioRooms/$(roomId)).data.seatCount
           && seatId.matches('^[1-9][0-9]?
-
         // The Room Owner manages seat locks and may perform all seat actions.
         // Admins may only mute/unmute ordinary members, never edit seat ownership.
         // A member may only change their own muted flag.
@@ -195,7 +194,7 @@ service cloud.firestore {
             && !exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(resource.data.uid))
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['muted'])
             && request.resource.data.muted is bool)
-          || (signedIn()
+          || (canEnterRoom(roomId)
             && resource.data.uid == request.auth.uid
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['muted'])
             && request.resource.data.muted is bool);
@@ -236,7 +235,6 @@ service cloud.firestore {
           && request.resource.data.seatNumber >= 1
           && request.resource.data.seatNumber <= get(/databases/$(database)/documents/audioRooms/$(roomId)).data.seatCount
           && seatId.matches('^[1-9][0-9]?
-
         // The Room Owner manages seat locks and may perform all seat actions.
         // Admins may only mute/unmute ordinary members, never edit seat ownership.
         // A member may only change their own muted flag.
@@ -265,14 +263,11 @@ service cloud.firestore {
       }
       match /messages/{messageId} {
         allow read: if signedIn();
-        allow create: if canEnterRoom(roomId)
-          && request.resource.data.keys().hasOnly(['uid','name','text','createdAt'])
+        allow create: if signedIn()
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.text is string
           && request.resource.data.text.size() > 0
-          && request.resource.data.text.size() <= 300
-          && request.resource.data.name is string
-          && request.resource.data.name.size() <= 40;
+          && request.resource.data.text.size() <= 300;
         allow update, delete: if false;
       }
     }
@@ -311,14 +306,11 @@ service cloud.firestore {
       }
       match /messages/{messageId} {
         allow read: if signedIn();
-        allow create: if canEnterRoom(roomId)
-          && request.resource.data.keys().hasOnly(['uid','name','text','createdAt'])
+        allow create: if signedIn()
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.text is string
           && request.resource.data.text.size() > 0
-          && request.resource.data.text.size() <= 300
-          && request.resource.data.name is string
-          && request.resource.data.name.size() <= 40;
+          && request.resource.data.text.size() <= 300;
         allow update, delete: if false;
       }
     }
