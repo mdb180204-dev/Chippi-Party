@@ -117,7 +117,10 @@ service cloud.firestore {
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['userId'])
           || ((!('userId' in resource.data) || resource.data.userId == '')
             && request.resource.data.userId is string
-            && request.resource.data.userId.matches('^[A-Za-z0-9_-]{1,32} || (request.resource.data.description is string && request.resource.data.description.size() <= 160));
+            && request.resource.data.userId.matches('^[A-Za-z0-9_-]{1,32}$')))
+        && (!('description' in request.resource.data)
+          || (request.resource.data.description is string
+            && request.resource.data.description.size() <= 160));
       allow delete: if false;
     }
 
