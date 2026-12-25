@@ -279,11 +279,25 @@ class AudioRoomService {
     }
   }
 
-  Future<void> sendMessage(String roomId, String message) async {
+  Future<void> sendMessage(String roomId, String message, {String? imageBase64}) async {
     final clean = message.trim();
-    if (clean.isEmpty) return;
+    final image = imageBase64?.trim();
+    if (clean.isEmpty && (image == null || image.isEmpty)) return;
     if (clean.length > 300) throw ArgumentError('Message is too long.');
-    await messages(roomId).add({'uid': _uid, 'name': _name, 'text': clean, 'createdAt': FieldValue.serverTimestamp()});
+    if (image != null && image.length > 500000) {
+      throw ArgumentError('Image is too large. Choose a smaller photo.');
+    }
+    final mentions = RegExp(r'@([A-Za-z0-9_]{2,32})')
+        .allMatches(clean).map((match) => match.group(1)!).toSet().take(10).toList();
+    final data = <String, dynamic>{
+      'uid': _uid,
+      'name': _name,
+      'text': clean,
+      'mentions': mentions,
+      'createdAt': FieldValue.serverTimestamp(),
+    };
+    if (image != null && image.isNotEmpty) data['imageBase64'] = image;
+    await messages(roomId).add(data);
   }
 
   Future<void> closeRoom(String roomId) async {
