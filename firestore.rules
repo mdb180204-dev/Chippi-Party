@@ -192,6 +192,7 @@ service cloud.firestore {
           && request.resource.data.seatNumber is int
           && request.resource.data.seatNumber >= 1
           && request.resource.data.seatNumber <= get(/databases/$(database)/documents/audioRooms/$(roomId)).data.seatCount
+          && seatId == string(request.resource.data.seatNumber)
           && request.resource.data.name is string
           && request.resource.data.name.size() <= 40
         );
