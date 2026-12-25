@@ -6,7 +6,7 @@
   },
   "main": "index.js",
   "scripts": {
-    "lint": "node --check index.js && node --check platform-config.js && node --check gift-settlement.js && node --test test/*.test.js"
+    "lint": "node --check index.js && node --check platform-config.js && node --check role-policy.js && node --check role-management.js && node --check gift-settlement.js && node --test test/*.test.js"
   },
   "dependencies": {
     "firebase-admin": "^12.7.0",
