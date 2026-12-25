@@ -161,3 +161,64 @@ test('room members can read playback state; Room Owner and active Room Admin can
   }));
   await assertFails(deleteDoc(doc(memberDb, playbackPath)));
 });
+
+
+test('conversation participants can exchange bounded voice messages; outsiders are denied', async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'conversations/private-1'), {
+      participants: ['alice', 'bob'],
+      participantNames: { alice: 'Alice', bob: 'Bob' },
+      lastMessage: '',
+      createdAt: Timestamp.now(),
+      updatedAt: Timestamp.now(),
+    });
+  });
+  const aliceDb = env.authenticatedContext('alice').firestore();
+  const bobDb = env.authenticatedContext('bob').firestore();
+  const strangerDb = env.authenticatedContext('stranger').firestore();
+  const voicePath = 'conversations/private-1/messages/voice-1';
+  await assertSucceeds(setDoc(doc(aliceDb, voicePath), {
+    uid: 'alice',
+    text: '',
+    audioBase64: 'QUJDREVGRw==',
+    audioDurationMs: 1800,
+    createdAt: serverTimestamp(),
+  }));
+  await assertSucceeds(getDoc(doc(bobDb, voicePath)));
+  await assertFails(getDoc(doc(strangerDb, voicePath)));
+  await assertFails(setDoc(doc(strangerDb, 'conversations/private-1/messages/voice-2'), {
+    uid: 'stranger',
+    text: '',
+    audioBase64: 'QUJD',
+    audioDurationMs: 1000,
+    createdAt: serverTimestamp(),
+  }));
+});
+
+test('voice messages exceeding the Firestore-safe size or duration are rejected', async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'conversations/private-2'), {
+      participants: ['alice', 'bob'],
+      participantNames: { alice: 'Alice', bob: 'Bob' },
+      lastMessage: '',
+      createdAt: Timestamp.now(),
+      updatedAt: Timestamp.now(),
+    });
+  });
+  const db = env.authenticatedContext('alice').firestore();
+  const path = 'conversations/private-2/messages/too-large';
+  await assertFails(setDoc(doc(db, path), {
+    uid: 'alice',
+    text: '',
+    audioBase64: 'A'.repeat(400001),
+    audioDurationMs: 1000,
+    createdAt: serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(db, 'conversations/private-2/messages/too-long'), {
+    uid: 'alice',
+    text: '',
+    audioBase64: 'QUJD',
+    audioDurationMs: 30001,
+    createdAt: serverTimestamp(),
+  }));
+});
