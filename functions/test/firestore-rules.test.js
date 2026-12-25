@@ -239,6 +239,52 @@ test('voice messages exceeding the Firestore-safe size or duration are rejected'
   }));
 });
 
+test('an explicit unfollow blocks both text and voice sends until refollow', async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'conversations/unfollow-block'), {
+      participants: ['alice', 'bob'],
+      participantNames: { alice: 'Alice', bob: 'Bob' },
+      lastMessage: '',
+      messageCounts: {},
+      createdAt: Timestamp.now(),
+      updatedAt: Timestamp.now(),
+    });
+    await setDoc(doc(db, 'follows/alice/following/bob'), { uid: 'bob' });
+  });
+  const aliceDb = env.authenticatedContext('alice').firestore();
+
+  // Before unfollow, the normal initial allowance applies.
+  await sendPrivateMessage(aliceDb, 'unfollow-block', 'before-unfollow', {
+    uid: 'alice', text: 'Hello', createdAt: serverTimestamp(),
+  });
+
+  // Trusted follow service records an explicit unfollow as a directional block.
+  await env.withSecurityRulesDisabled(async (context) => {
+    await deleteDoc(doc(context.firestore(), 'follows/alice/following/bob'));
+    await setDoc(doc(context.firestore(), 'messageBlocks/alice/recipients/bob'), {
+      senderUid: 'alice', recipientUid: 'bob', blockedAt: Timestamp.now(),
+    });
+  });
+
+  await assertFails(sendPrivateMessage(aliceDb, 'unfollow-block', 'blocked-text', {
+    uid: 'alice', text: 'Blocked text', createdAt: serverTimestamp(),
+  }));
+  await assertFails(sendPrivateMessage(aliceDb, 'unfollow-block', 'blocked-voice', {
+    uid: 'alice', text: '', audioBase64: 'QUJD', audioDurationMs: 1000,
+    createdAt: serverTimestamp(),
+  }));
+
+  // Following again clears the explicit block and normal eligibility resumes.
+  await env.withSecurityRulesDisabled(async (context) => {
+    await deleteDoc(doc(context.firestore(), 'messageBlocks/alice/recipients/bob'));
+    await setDoc(doc(context.firestore(), 'follows/alice/following/bob'), { uid: 'bob' });
+  });
+  await sendPrivateMessage(aliceDb, 'unfollow-block', 'after-refollow', {
+    uid: 'alice', text: 'Allowed after refollow', createdAt: serverTimestamp(),
+  });
+});
+
 test('unfollowed recipient allows only three outgoing messages until they follow back', async () => {
   await env.withSecurityRulesDisabled(async (context) => {
     await setDoc(doc(context.firestore(), 'conversations/follow-limit'), {
