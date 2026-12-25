@@ -322,6 +322,44 @@ service cloud.firestore {
             && resource.data.uid != get(/databases/$(database)/documents/audioRooms/$(roomId)).data.hostUid
             && !exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(resource.data.uid)));
       }
+      match /music/{playbackId} {
+        // Room members can observe playback commands; only the Room Owner controls them.
+        allow read: if playbackId == 'playback' && canEnterRoom(roomId);
+        allow create, update: if playbackId == 'playback'
+          && roomOwner(roomId)
+          && request.resource.data.keys().hasOnly([
+            'source','videoId','status','positionMs','updatedBy','updatedAt'
+          ])
+          && request.resource.data.source == 'youtube'
+          && request.resource.data.videoId is string
+          && request.resource.data.videoId.matches('^[A-Za-z0-9_-]{11}
+        allow create: if canEnterRoom(roomId)
+          && request.resource.data.keys().hasOnly(['uid','name','text','mentions','imageBase64','createdAt'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() <= 300
+          && (request.resource.data.text.size() > 0 || ('imageBase64' in request.resource.data))
+          && (!('imageBase64' in request.resource.data)
+            || (request.resource.data.imageBase64 is string
+              && request.resource.data.imageBase64.size() <= 500000))
+          && (!('mentions' in request.resource.data)
+            || (request.resource.data.mentions is list && request.resource.data.mentions.size() <= 10))
+          && request.resource.data.name is string
+          && request.resource.data.name.size() <= 40;
+        allow update, delete: if false;
+      }
+    }
+  }
+  }
+)
+          && request.resource.data.status in ['playing','paused','stopped']
+          && request.resource.data.positionMs is int
+          && request.resource.data.positionMs >= 0
+          && request.resource.data.positionMs <= 86400000
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if playbackId == 'playback' && roomOwner(roomId);
+      }
       match /messages/{messageId} {
         allow read: if canEnterRoom(roomId);
         allow create: if canEnterRoom(roomId)
