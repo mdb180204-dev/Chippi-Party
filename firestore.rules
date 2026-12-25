@@ -375,26 +375,7 @@ service cloud.firestore {
           ])
           && data.keys().hasAll([
             'source','videoId','title','publisherUid','status','positionMs','volume','updatedBy','updatedAt'
-          ])
-          && data.source is string
-          && (data.source == 'youtube' || data.source == 'phone')
-          && data.videoId is string
-          && (data.source == 'phone'
-            ? data.videoId == ''
-            : data.videoId.size() == 11)
-          && data.title is string
-          && data.title.size() <= 100
-          && data.publisherUid is string
-          && data.publisherUid.size() <= 128
-          && data.updatedBy is string
-          && (data.status == 'playing' || data.status == 'paused' || data.status == 'stopped')
-          && data.positionMs is int
-          && data.positionMs >= 0
-          && data.positionMs <= 86400000
-          && data.volume is int
-          && data.volume >= 0
-          && data.volume <= 100
-          && data.updatedAt is timestamp;
+          ]);
         }
         allow read: if canEnterRoom(roomId);
         // Playback is a single shared document. The room owner or an active,
