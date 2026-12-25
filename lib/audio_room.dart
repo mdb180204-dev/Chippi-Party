@@ -545,6 +545,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
       return;
     }
     try {
+      final position = await _youtubeController?.currentTime ?? 0;
       await _musicService.setPlayback(
         widget.roomId,
         status: next,
@@ -564,7 +565,6 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
       return;
     }
     try {
-      final position = await _youtubeController?.currentTime ?? 0;
       await _musicService.setPlayback(
         widget.roomId, status: 'stopped', positionMs: 0,
       );
