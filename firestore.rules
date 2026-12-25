@@ -367,7 +367,7 @@ service cloud.firestore {
             && resource.data.uid != get(/databases/$(database)/documents/audioRooms/$(roomId)).data.hostUid
             && !exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(resource.data.uid)));
       }
-      match /music/{playbackId} {
+      match /music/playback {
         function validMusicCommand() {
           let data = request.resource.data;
           return data.keys().hasOnly([
@@ -396,21 +396,17 @@ service cloud.firestore {
           && data.volume <= 100
           && data.updatedAt is timestamp;
         }
-        allow read: if playbackId == 'playback' && canEnterRoom(roomId);
+        allow read: if canEnterRoom(roomId);
         // Keep owner and active-admin grants separate so each branch is evaluated independently.
-        allow create, update: if playbackId == 'playback'
-          && signedIn()
+        allow create, update: if signedIn()
           && roomOwner(roomId)
           && validMusicCommand();
-        allow create, update: if playbackId == 'playback'
-          && canEnterRoom(roomId)
+        allow create, update: if canEnterRoom(roomId)
           && roomAdmin(roomId)
           && validMusicCommand();
-        allow delete: if playbackId == 'playback'
-          && signedIn()
+        allow delete: if signedIn()
           && roomOwner(roomId);
-        allow delete: if playbackId == 'playback'
-          && canEnterRoom(roomId)
+        allow delete: if canEnterRoom(roomId)
           && roomAdmin(roomId);
       }
       match /messages/{messageId} {
