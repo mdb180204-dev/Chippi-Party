@@ -182,6 +182,7 @@ service cloud.firestore {
           && request.resource.data.seatNumber is int
           && request.resource.data.seatNumber >= 1
           && request.resource.data.seatNumber <= get(/databases/$(database)/documents/audioRooms/$(roomId)).data.seatCount
+          && seatId == string(request.resource.data.seatNumber)
         ) || (
           canEnterRoom(roomId)
           && request.resource.data.keys().hasOnly(['uid','seatNumber','name','muted','locked','joinedAt'])
