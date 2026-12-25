@@ -346,7 +346,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
 
   void _watchRoomMusic() {
     _musicSubscription = _musicService.watchPlayback(widget.roomId).listen(
-      (state) {
+      (state) async {
         if (!mounted || state == null ||
             (state.source == 'youtube' && state.videoId.isEmpty)) return;
         final previous = _lastRoomMusicState;
@@ -545,7 +545,6 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
       return;
     }
     try {
-      final position = await _youtubeController?.currentTime ?? 0;
       await _musicService.setPlayback(
         widget.roomId,
         status: next,
