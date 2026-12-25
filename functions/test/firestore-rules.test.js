@@ -93,18 +93,20 @@ test('room chat is readable only after an active member establishes room presenc
   const strangerDb = env.authenticatedContext('stranger').firestore();
   const messageRef = doc(memberDb, 'audioRooms/room-1/messages/message-1');
 
-  await assertFails(getDoc(messageRef));
-  await assertFails(getDoc(doc(strangerDb, 'audioRooms/room-1/messages/message-1')));
-
-  await assertSucceeds(setDoc(doc(memberDb, 'audioRooms/room-1/members/new-member'), {
-    uid: 'new-member', name: 'new-member', joinedAt: serverTimestamp(),
-  }));
+  // Create the message first: a missing-document get is not a reliable
+  // authorization assertion for this test.
   await env.withSecurityRulesDisabled(async (context) => {
     await setDoc(doc(context.firestore(), 'audioRooms/room-1/messages/message-1'), {
       uid: 'owner', name: 'Room Owner', text: 'Welcome!', mentions: [],
       createdAt: Timestamp.now(),
     });
   });
+  await assertFails(getDoc(messageRef));
+  await assertFails(getDoc(doc(strangerDb, 'audioRooms/room-1/messages/message-1')));
+
+  await assertSucceeds(setDoc(doc(memberDb, 'audioRooms/room-1/members/new-member'), {
+    uid: 'new-member', name: 'new-member', joinedAt: serverTimestamp(),
+  }));
   await assertSucceeds(getDoc(messageRef));
   await assertSucceeds(setDoc(doc(memberDb, 'audioRooms/room-1/messages/member-message'), {
     uid: 'new-member', name: 'new-member', text: 'Hello!', mentions: [],
@@ -205,13 +207,13 @@ test('room members can read playback state; Room Owner and active Room Admin can
   const command = {
     source: 'youtube',
     videoId: 'abcdefghijk',
-    title: '',
+    title: 'Chippi Party room music',
     publisherUid: 'owner',
     status: 'playing',
     positionMs: 0,
     volume: 100,
     updatedBy: 'owner',
-    updatedAt: serverTimestamp(),
+    updatedAt: Timestamp.now(),
   };
   await assertSucceeds(setDoc(doc(ownerDb, playbackPath), command));
   await assertSucceeds(getDoc(doc(memberDb, playbackPath)));
