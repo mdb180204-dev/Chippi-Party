@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feat/wallet-visual-polish
+      - feat/room-music-youtube
       - fix/audio-room-firestore-access
     paths:
       - "functions/**"
