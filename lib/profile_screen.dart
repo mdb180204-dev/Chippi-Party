@@ -163,7 +163,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       countryListTheme: const CountryListThemeData(
                         backgroundColor: _panel,
                         textStyle: TextStyle(color: Colors.white),
-                        searchTextStyle: TextStyle(color: Colors.white),
                         inputDecoration: InputDecoration(
                           hintText: 'Search country',
                           hintStyle: TextStyle(color: Colors.white54),
