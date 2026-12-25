@@ -15,6 +15,7 @@ on:
       - fix/audio-room-firestore-access
     paths:
       - "functions/**"
+      - "firestore.rules"
       - ".github/workflows/functions-check.yml"
 
 jobs:
