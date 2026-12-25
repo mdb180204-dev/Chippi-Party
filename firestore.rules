@@ -349,7 +349,7 @@ service cloud.firestore {
           && request.resource.data.volume <= 100
           && request.resource.data.updatedBy == request.auth.uid
           && request.resource.data.updatedAt is timestamp
-          && request.resource.data.updatedAt <= request.time;
+          && request.resource.data.updatedAt == request.time;
         allow delete: if playbackId == 'playback' && canEnterRoom(roomId)
           && (roomOwner(roomId) || roomAdmin(roomId));
       }
