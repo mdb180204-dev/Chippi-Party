@@ -328,7 +328,7 @@ service cloud.firestore {
         allow create, update: if playbackId == 'playback'
           && roomOwner(roomId)
           && request.resource.data.keys().hasOnly([
-            'source','videoId','status','positionMs','updatedBy','updatedAt'
+            'source','videoId','status','positionMs','volume','updatedBy','updatedAt'
           ])
           && request.resource.data.source == 'youtube'
           && request.resource.data.videoId is string
@@ -356,6 +356,9 @@ service cloud.firestore {
           && request.resource.data.positionMs is int
           && request.resource.data.positionMs >= 0
           && request.resource.data.positionMs <= 86400000
+          && request.resource.data.volume is int
+          && request.resource.data.volume >= 0
+          && request.resource.data.volume <= 100
           && request.resource.data.updatedBy == request.auth.uid
           && request.resource.data.updatedAt == request.time;
         allow delete: if playbackId == 'playback' && roomOwner(roomId);
