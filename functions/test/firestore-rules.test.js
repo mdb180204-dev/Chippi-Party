@@ -5,7 +5,7 @@ const {
   assertSucceeds,
   assertFails,
 } = require('@firebase/rules-unit-testing');
-const { doc, getDoc, setDoc, updateDoc, deleteDoc, Timestamp, serverTimestamp } = require('firebase/firestore');
+const { doc, getDoc, setDoc, updateDoc, deleteDoc, writeBatch, Timestamp, serverTimestamp } = require('firebase/firestore');
 const test = require('node:test');
 
 const projectId = 'demo-chippi-party';
@@ -52,6 +52,27 @@ test.before(async () => {
 
 test.after(async () => {
   if (env) await env.cleanup();
+});
+
+test('a signed-in user can atomically create a room and reserve its public ID', async () => {
+  const db = env.authenticatedContext('room-owner').firestore();
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'roomIds/7654321'), {
+    roomDocId: 'new-room',
+    createdAt: serverTimestamp(),
+  });
+  batch.set(doc(db, 'audioRooms/new-room'), {
+    title: 'Test Room',
+    category: 'Chippi Room',
+    publicRoomId: '7654321',
+    channelName: 'chippi_test_channel',
+    hostUid: 'room-owner',
+    hostName: 'Room Owner',
+    seatCount: 16,
+    isActive: true,
+    createdAt: serverTimestamp(),
+  });
+  await assertSucceeds(batch.commit());
 });
 
 test('a member can read their own kick status before establishing room presence', async () => {
