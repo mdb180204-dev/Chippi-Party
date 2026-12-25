@@ -40,6 +40,24 @@ service cloud.firestore {
             && get(kickPath).data.expiresAt is timestamp
             && get(kickPath).data.expiresAt <= request.time));
     }
+    // Playback control has a dedicated access check to keep the rule evaluation
+    // bounded while still rejecting kicked or non-member Room Admins.
+    function canControlRoomMusic(roomId) {
+      let roomPath = /databases/$(database)/documents/audioRooms/$(roomId);
+      let adminPath = /databases/$(database)/documents/audioRooms/$(roomId)/admins/$(request.auth.uid);
+      let memberPath = /databases/$(database)/documents/audioRooms/$(roomId)/members/$(request.auth.uid);
+      let kickPath = /databases/$(database)/documents/audioRooms/$(roomId)/kicks/$(request.auth.uid);
+      return signedIn()
+        && exists(roomPath)
+        && get(roomPath).data.isActive == true
+        && (get(roomPath).data.hostUid == request.auth.uid
+          || (exists(adminPath)
+            && exists(memberPath)
+            && (!exists(kickPath)
+              || (get(kickPath).data.permanent != true
+                && get(kickPath).data.expiresAt is timestamp
+                && get(kickPath).data.expiresAt <= request.time))));
+    }
 
     match /platformConfig/{id} { allow read: if signedIn(); allow write: if false; }
     match /platformRoles/{id} { allow read, write: if false; }
@@ -326,8 +344,7 @@ service cloud.firestore {
         // Room members can observe playback commands; only the Room Owner controls them.
         allow read: if playbackId == 'playback' && canEnterRoom(roomId);
         allow create, update: if playbackId == 'playback'
-          && canEnterRoom(roomId)
-          && (roomOwner(roomId) || roomAdmin(roomId))
+          && canControlRoomMusic(roomId)
           && request.resource.data.keys().hasOnly([
             'source','videoId','title','publisherUid','status','positionMs','volume','updatedBy','updatedAt'
           ])
@@ -349,9 +366,8 @@ service cloud.firestore {
           && request.resource.data.volume <= 100
           && request.resource.data.updatedBy == request.auth.uid
           && request.resource.data.updatedAt is timestamp
-          && request.resource.data.updatedAt == request.time;
-        allow delete: if playbackId == 'playback' && canEnterRoom(roomId)
-          && (roomOwner(roomId) || roomAdmin(roomId));
+          && request.resource.data.updatedAt <= request.time;
+        allow delete: if playbackId == 'playback' && canControlRoomMusic(roomId);
       }
       match /messages/{messageId} {
         allow read: if canEnterRoom(roomId);
