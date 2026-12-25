@@ -6,6 +6,7 @@ on:
       - main
       - feat/wallet-visual-polish
       - fix/audio-room-firestore-access
+      - feat/room-music-youtube
     paths:
       - "functions/**"
       - "firestore.rules"
