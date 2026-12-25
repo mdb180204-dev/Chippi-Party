@@ -129,7 +129,7 @@ class AudioRoomService {
     final expiry = data['expiresAt'];
     final active = permanent || (expiry is Timestamp && expiry.toDate().isAfter(DateTime.now()));
     if (active) throw StateError('You are kicked from this room.');
-    await snap.reference.delete();
+    // Expired kick records are ignored. Only the Room Owner may delete kick records.
   }
 
   Future<void> appointAdmin(String roomId, {required String userId, required String name}) async {
@@ -154,7 +154,7 @@ class AudioRoomService {
       final expiry = data['expiresAt'];
       final active = permanent || (expiry is Timestamp && expiry.toDate().isAfter(DateTime.now()));
       if (active) throw StateError('You are kicked from this room.');
-      await kick.reference.delete();
+      // Keep the expired record; Firestore rules reserve kick deletion for the Room Owner.
     }
     final ref = seats(roomId).doc('$seatNumber');
     await _firestore.runTransaction((tx) async {
