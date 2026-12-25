@@ -97,6 +97,7 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
   bool _sending = false;
   bool _recording = false;
   DateTime? _recordingStartedAt;
+  String? _recordingPath;
   String get _uid => _auth.currentUser!.uid;
   DocumentReference<Map<String, dynamic>> get _conversation =>
       _db.collection('conversations').doc(widget.conversationId);
