@@ -648,6 +648,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
                   }
                   setState(() => _roomMusicState = RoomMusicState(
                     source: state.source, videoId: state.videoId, title: state.title,
+                    publisherUid: state.publisherUid,
                     status: state.status, positionMs: state.positionMs,
                     volume: volume, updatedBy: state.updatedBy, updatedAt: state.updatedAt,
                   ));
