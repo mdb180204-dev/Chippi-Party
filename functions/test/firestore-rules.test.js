@@ -27,7 +27,7 @@ async function seedRoom() {
       uid: null, seatNumber: 2, name: '', muted: true, locked: true,
     });
     await setDoc(doc(db, 'audioRooms/room-1/seats/3'), {
-      uid: 'member', seatNumber: 3, name: 'Member', muted: true, locked: false,
+      uid: 'other-member', seatNumber: 3, name: 'Other Member', muted: true, locked: false,
     });
     await setDoc(doc(db, 'audioRooms/room-1/admins/admin'), {
       uid: 'admin', appointedBy: 'owner',
