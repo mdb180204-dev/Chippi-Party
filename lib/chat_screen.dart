@@ -23,12 +23,18 @@ class ChatScreen extends StatelessWidget {
       appBar: AppBar(title: const Text('Messages'), backgroundColor: const Color(0xFF24143B)),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: FirebaseFirestore.instance.collection('conversations')
-            .where('participants', arrayContains: uid)
-            .orderBy('updatedAt', descending: true).snapshots(),
+            .where('participants', arrayContains: uid).snapshots(),
         builder: (context, snapshot) {
           if (snapshot.hasError) return Center(child: Text('Could not load messages: ${snapshot.error}'));
           if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-          final docs = snapshot.data!.docs;
+          final docs = snapshot.data!.docs.toList()
+            ..sort((a, b) {
+              final at = a.data()['updatedAt'];
+              final bt = b.data()['updatedAt'];
+              final aTime = at is Timestamp ? at : Timestamp(0, 0);
+              final bTime = bt is Timestamp ? bt : Timestamp(0, 0);
+              return bTime.compareTo(aTime);
+            });
           if (docs.isEmpty) {
             return Center(child: Padding(padding: const EdgeInsets.all(28), child: Column(
               mainAxisSize: MainAxisSize.min, children: [
