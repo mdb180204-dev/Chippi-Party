@@ -41,22 +41,6 @@ service cloud.firestore {
             && get(kickPath).data.expiresAt <= request.time));
     }
 
-    function canControlRoomMusic(roomId) {
-      let roomPath = /databases/$(database)/documents/audioRooms/$(roomId);
-      let adminPath = /databases/$(database)/documents/audioRooms/$(roomId)/admins/$(request.auth.uid);
-      let memberPath = /databases/$(database)/documents/audioRooms/$(roomId)/members/$(request.auth.uid);
-      let kickPath = /databases/$(database)/documents/audioRooms/$(roomId)/kicks/$(request.auth.uid);
-      return signedIn()
-        && exists(roomPath)
-        && get(roomPath).data.isActive == true
-        && (get(roomPath).data.hostUid == request.auth.uid
-          || (exists(adminPath)
-            && exists(memberPath)
-            && (!exists(kickPath)
-              || (get(kickPath).data.permanent != true
-                && get(kickPath).data.expiresAt is timestamp
-                && get(kickPath).data.expiresAt <= request.time))));
-    }
 
 
     match /platformConfig/{id} { allow read: if signedIn(); allow write: if false; }
@@ -344,7 +328,10 @@ service cloud.firestore {
         // Room members can observe playback commands; only the Room Owner or an active Room Admin controls them.
         allow read: if playbackId == 'playback' && canEnterRoom(roomId);
         allow create, update: if playbackId == 'playback'
-          && canControlRoomMusic(roomId)
+          && signedIn()
+          && exists(/databases/$(database)/documents/audioRooms/$(roomId))
+          && get(/databases/$(database)/documents/audioRooms/$(roomId)).data.isActive == true
+          && (roomOwner(roomId) || (roomAdmin(roomId) && canEnterRoom(roomId)))
           && request.resource.data.keys().hasOnly([
             'source','videoId','title','publisherUid','status','positionMs','volume','updatedBy','updatedAt'
           ])
