@@ -30,7 +30,26 @@ class RoomMusicService {
     await _write(roomId, {
       'source': 'youtube',
       'videoId': videoId,
+      'title': '',
       'status': play ? 'playing' : 'paused',
+      'positionMs': 0,
+      'volume': 100,
+    });
+  }
+
+  Future<void> setPhoneTrack(
+    String roomId, {
+    required String title,
+  }) async {
+    final cleanTitle = title.trim();
+    if (cleanTitle.isEmpty || cleanTitle.length > 100) {
+      throw ArgumentError('Audio title must be between 1 and 100 characters.');
+    }
+    await _write(roomId, {
+      'source': 'phone',
+      'videoId': '',
+      'title': cleanTitle,
+      'status': 'playing',
       'positionMs': 0,
       'volume': 100,
     });
@@ -105,6 +124,7 @@ class RoomMusicState {
   const RoomMusicState({
     required this.source,
     required this.videoId,
+    required this.title,
     required this.status,
     required this.positionMs,
     required this.volume,
@@ -114,6 +134,7 @@ class RoomMusicState {
 
   final String source;
   final String videoId;
+  final String title;
   final String status;
   final int positionMs;
   final int volume;
@@ -123,6 +144,7 @@ class RoomMusicState {
   factory RoomMusicState.fromMap(Map<String, dynamic> data) => RoomMusicState(
         source: data['source'] as String? ?? 'youtube',
         videoId: data['videoId'] as String? ?? '',
+        title: data['title'] as String? ?? '',
         status: data['status'] as String? ?? 'stopped',
         positionMs: (data['positionMs'] as num?)?.toInt() ?? 0,
         volume: (data['volume'] as num?)?.toInt() ?? 100,
