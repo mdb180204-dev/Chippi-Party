@@ -5,7 +5,7 @@ const {
   assertSucceeds,
   assertFails,
 } = require('@firebase/rules-unit-testing');
-const { doc, getDoc, setDoc, updateDoc, deleteDoc, Timestamp, serverTimestamp } = require('firebase/firestore');
+const { doc, getDoc, setDoc, updateDoc, deleteDoc, writeBatch, Timestamp, serverTimestamp } = require('firebase/firestore');
 const test = require('node:test');
 
 const projectId = 'demo-chippi-party';
@@ -52,6 +52,70 @@ test.before(async () => {
 
 test.after(async () => {
   if (env) await env.cleanup();
+});
+
+test('a signed-in user can atomically create a room and reserve its public ID', async () => {
+  const db = env.authenticatedContext('room-owner').firestore();
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'roomIds/7654321'), {
+    roomDocId: 'new-room',
+    createdAt: serverTimestamp(),
+  });
+  batch.set(doc(db, 'audioRooms/new-room'), {
+    title: 'Test Room',
+    category: 'Chippi Room',
+    publicRoomId: '7654321',
+    channelName: 'chippi_test_channel',
+    hostUid: 'room-owner',
+    hostName: 'Room Owner',
+    seatCount: 16,
+    isActive: true,
+    createdAt: serverTimestamp(),
+  });
+  await assertSucceeds(batch.commit());
+});
+
+test('a member can read their own kick status before establishing room presence', async () => {
+  await seedRoom();
+  const db = env.authenticatedContext('new-member').firestore();
+  await assertSucceeds(getDoc(doc(db, 'audioRooms/room-1/kicks/new-member')));
+  await assertSucceeds(setDoc(doc(db, 'audioRooms/room-1/members/new-member'), {
+    uid: 'new-member', name: 'New Member', joinedAt: serverTimestamp(),
+  }));
+  await assertSucceeds(getDoc(doc(db, 'audioRooms/room-1/seats/1')));
+});
+
+test('room chat is readable only after an active member establishes room presence', async () => {
+  await seedRoom();
+  // seedRoom() already has a user named "member" in the room. Use a fresh
+  // identity here so the pre-membership denial is actually tested.
+  const memberDb = env.authenticatedContext('chat-visitor-unique').firestore();
+  const strangerDb = env.authenticatedContext('stranger').firestore();
+  const messageRef = doc(memberDb, 'audioRooms/room-1/messages/message-1');
+
+  // Create the message first: a missing-document get is not a reliable
+  // authorization assertion for this test.
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'audioRooms/room-1/messages/message-1'), {
+      uid: 'owner', name: 'Room Owner', text: 'Welcome!', mentions: [],
+      createdAt: Timestamp.now(),
+    });
+  });
+  await assertFails(getDoc(messageRef));
+  await assertFails(getDoc(doc(strangerDb, 'audioRooms/room-1/messages/message-1')));
+
+  await assertSucceeds(setDoc(doc(memberDb, 'audioRooms/room-1/members/chat-visitor-unique'), {
+    uid: 'chat-visitor-unique', name: 'chat-visitor-unique', joinedAt: serverTimestamp(),
+  }));
+  await assertSucceeds(getDoc(messageRef));
+  await assertSucceeds(setDoc(doc(memberDb, 'audioRooms/room-1/messages/member-message'), {
+    uid: 'chat-visitor-unique', name: 'chat-visitor-unique', text: 'Hello!', mentions: [],
+    createdAt: serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(strangerDb, 'audioRooms/room-1/messages/outsider-message'), {
+    uid: 'stranger', name: 'stranger', text: 'Hello!', mentions: [],
+    createdAt: serverTimestamp(),
+  }));
 });
 
 test('only active room entrants can read seats', async () => {
@@ -143,13 +207,13 @@ test('room members can read playback state; Room Owner and active Room Admin can
   const command = {
     source: 'youtube',
     videoId: 'abcdefghijk',
-    title: '',
+    title: 'Chippi Party room music',
     publisherUid: 'owner',
     status: 'playing',
     positionMs: 0,
     volume: 100,
     updatedBy: 'owner',
-    updatedAt: serverTimestamp(),
+    updatedAt: Timestamp.now(),
   };
   await assertSucceeds(setDoc(doc(ownerDb, playbackPath), command));
   await assertSucceeds(getDoc(doc(memberDb, playbackPath)));

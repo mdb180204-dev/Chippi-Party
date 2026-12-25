@@ -279,6 +279,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   late RtcEngine _engine;
   bool _engineInitialized = false, _joined = false, _connecting = true;
   bool _isOwner = false, _isAdmin = false;
+  bool _roomAccessReady = false;
   String _connectionMessage = 'Connecting to audio room...';
   int _myUid = 0;
   bool _localMicMuted = true;
@@ -291,17 +292,36 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   @override
   void initState() {
     super.initState();
-    _loadPermissions();
-    _watchRoomMusic();
-    _connectAgora();
+    _initializeRoomAccess();
   }
 
-  Future<void> _loadPermissions() async {
+  // Establish the member record before starting listeners whose rules require
+  // room membership. Starting chat/seats/music streams first causes an initial
+  // permission-denied error that permanently terminates those snapshots.
+  Future<void> _initializeRoomAccess() async {
     try {
+      if (FirebaseAuth.instance.currentUser == null) {
+        throw StateError('Please login first.');
+      }
+      await _service.ensureCanEnterRoom(widget.roomId);
       final owner = await _service.isRoomOwner(widget.roomId);
       final admin = await _service.isRoomAdmin(widget.roomId);
-      if (mounted) setState(() { _isOwner = owner; _isAdmin = admin; });
-    } catch (_) {}
+      if (!mounted) return;
+      setState(() {
+        _isOwner = owner;
+        _isAdmin = admin;
+        _roomAccessReady = true;
+      });
+      _watchRoomMusic();
+      await _connectAgora();
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _connecting = false;
+          _connectionMessage = 'Connection failed: ' + error.toString();
+        });
+      }
+    }
   }
 
   Future<void> _connectAgora() async {
@@ -1050,7 +1070,9 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
         if (_connecting) const Padding(padding: EdgeInsets.only(bottom: 8),
           child: LinearProgressIndicator(minHeight: 2, color: Color(0xFFFF4FA3))),
         _roomMusicPanel(),
-        Expanded(child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        Expanded(child: !_roomAccessReady
+          ? const Center(child: CircularProgressIndicator())
+          : StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
           stream: _service.watchSeats(widget.roomId),
           builder: (context, snapshot) {
             if (snapshot.hasError) return const Center(child: Text('Could not load room seats.'));
@@ -1253,7 +1275,9 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
               Text('Live messages', style: TextStyle(color: Colors.white.withValues(alpha: .45), fontSize: 10)),
             ]),
             const SizedBox(height: 7),
-            SizedBox(height: 128, child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            SizedBox(height: 128, child: !_roomAccessReady
+              ? const Center(child: CircularProgressIndicator())
+              : StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
               stream: _service.messages(widget.roomId).orderBy('createdAt').limit(40).snapshots(),
               builder: (context, snapshot) {
                 if (snapshot.hasError) return const Center(child: Text('Chat is temporarily unavailable.',
