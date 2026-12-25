@@ -122,11 +122,6 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-)
-            && getAfter(/databases/$(database)/documents/userIds/$(request.resource.data.userId)).data.uid == request.auth.uid))
-        && (!('description' in request.resource.data) || (request.resource.data.description is string && request.resource.data.description.size() <= 160));
-      allow delete: if false;
-    }
     match /userIds/{publicId} {
       allow read: if signedIn();
       allow create: if signedIn()
