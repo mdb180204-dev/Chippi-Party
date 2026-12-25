@@ -339,8 +339,10 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   }
 
   Future<void> _leaveAgora() async {
-    if (!_engineInitialized) return;
-    try { if (_joined) await _engine.leaveChannel(); await _engine.release(); } catch (_) {}
+    if (_engineInitialized) {
+      try { if (_joined) await _engine.leaveChannel(); await _engine.release(); } catch (_) {}
+    }
+    try { await _service.leaveRoom(widget.roomId); } catch (_) {}
   }
 
 
