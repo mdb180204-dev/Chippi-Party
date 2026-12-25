@@ -142,15 +142,16 @@ class AudioRoomService {
       throw StateError('This room is no longer available.');
     }
     final kickSnap = await kicks(roomId).doc(_uid).get();
-    if (!kickSnap.exists) return;
-    final data = kickSnap.data()!;
-    final permanent = data['permanent'] == true;
-    final expiry = data['expiresAt'];
-    final active = permanent ||
-        (expiry is Timestamp && expiry.toDate().isAfter(DateTime.now()));
-    if (active) throw StateError('You are kicked from this room.');
+    if (kickSnap.exists) {
+      final data = kickSnap.data()!;
+      final permanent = data['permanent'] == true;
+      final expiry = data['expiresAt'];
+      final active = permanent ||
+          (expiry is Timestamp && expiry.toDate().isAfter(DateTime.now()));
+      if (active) throw StateError('You are kicked from this room.');
+    }
     // Keep a room-presence record so listeners (not only microphone-seat users)
-    // can be selected for @mentions.
+    // can be selected for @mentions. This must happen even when no kick record exists.
     await members(roomId).doc(_uid).set({
       'uid': _uid,
       'name': _name,
