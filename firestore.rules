@@ -160,11 +160,25 @@ service cloud.firestore {
       match /kicks/{targetUid} {
         allow read: if signedIn();
         allow create, update: if signedIn()
+          && targetUid != request.auth.uid
+          && request.resource.data.keys().hasOnly([
+            'uid','name','duration','permanent','expiresAt','createdBy','createdAt'
+          ])
           && request.resource.data.uid == targetUid
+          && request.resource.data.name is string
+          && request.resource.data.name.size() <= 40
+          && request.resource.data.duration in ['5 minutes','1 hour','1 day','1 month','Permanent']
+          && request.resource.data.permanent is bool
+          && request.resource.data.permanent == (request.resource.data.duration == 'Permanent')
+          && request.resource.data.createdBy == request.auth.uid
+          && (request.resource.data.permanent
+            ? request.resource.data.expiresAt == null
+            : (request.resource.data.expiresAt is timestamp
+              && request.resource.data.expiresAt > request.time))
           && (roomOwner(roomId) || (roomAdmin(roomId)
-            && targetUid != request.auth.uid
             && !exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(targetUid))
             && targetUid != get(/databases/$(database)/documents/audioRooms/$(roomId)).data.hostUid));
+        // Only the Room Owner may lift a Kick.
         allow delete: if roomOwner(roomId);
       }
       match /seats/{seatId} {
