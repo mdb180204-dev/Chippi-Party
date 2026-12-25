@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:file_picker/file_picker.dart';
 import 'gift_screen.dart';
 import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -344,8 +345,18 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   void _watchRoomMusic() {
     _musicSubscription = _musicService.watchPlayback(widget.roomId).listen(
       (state) {
-        if (!mounted || state == null || state.source != 'youtube' || state.videoId.isEmpty) return;
+        if (!mounted || state == null || state.videoId.isEmpty && state.source == 'youtube') return;
         _roomMusicState = state;
+        if (state.source == 'phone') {
+          if (_currentYoutubeId.isNotEmpty) {
+            _youtubeController?.close();
+            _youtubeController = null;
+            _currentYoutubeId = '';
+          }
+          setState(() {});
+          return;
+        }
+        if (state.source != 'youtube') return;
         if (_currentYoutubeId != state.videoId) {
           _youtubeController?.close();
           _currentYoutubeId = state.videoId;
@@ -360,6 +371,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
             ),
           );
           setState(() => _youtubeController = controller);
+          controller.setVolume(state.volume);
         } else {
           if (state.status == 'playing') {
             _youtubeController?.seekTo(seconds: state.positionMs / 1000);
@@ -373,11 +385,9 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
         }
       },
       onError: (error) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Room music sync error: $error')),
-          );
-        }
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Room music sync error: $error')),
+        );
       },
     );
   }
@@ -426,9 +436,72 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
     }
   }
 
+  Future<void> _pickPhoneAudio() async {
+    if (!_isOwner || !_joined) return;
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.audio,
+        allowMultiple: false,
+        withData: false,
+      );
+      if (result == null || result.files.isEmpty) return;
+      final file = result.files.single;
+      final path = file.path;
+      if (path == null || path.isEmpty) {
+        throw StateError('The selected audio file could not be opened.');
+      }
+      // Agora publishes this local file together with the live microphone.
+      // No audio bytes are uploaded to Firestore or Firebase Storage.
+      await _engine.stopAudioMixing();
+      await _engine.startAudioMixing(
+        filePath: path,
+        loopback: false,
+        cycle: 0,
+      );
+      await _engine.adjustAudioMixingPublishVolume(100);
+      await _engine.adjustAudioMixingPlayoutVolume(100);
+      await _musicService.setPhoneTrack(
+        widget.roomId,
+        title: file.name,
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not share phone audio: $error')),
+      );
+    }
+  }
+
+  Future<void> _applyPhoneAudioStatus(String status) async {
+    if (!_isOwner || _roomMusicState == null ||
+        _roomMusicState!.source != 'phone' || !_joined) return;
+    try {
+      final position = await _engine.getAudioMixingCurrentPosition();
+      if (status == 'playing') {
+        await _engine.resumeAudioMixing();
+      } else if (status == 'paused') {
+        await _engine.pauseAudioMixing();
+      } else {
+        await _engine.stopAudioMixing();
+      }
+      await _musicService.setPlayback(
+        widget.roomId,
+        status: status,
+        positionMs: position,
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Phone audio control failed: $error')),
+      );
+    }
+  }
+
   Future<void> _toggleRoomYouTube() async {
     if (!_isOwner || _roomMusicState == null) return;
     final next = _roomMusicState!.status == 'playing' ? 'paused' : 'playing';
+    if (_roomMusicState!.source == 'phone') {
+      await _applyPhoneAudioStatus(next);
+      return;
+    }
     try {
       final position = await _youtubeController?.currentTime ?? 0;
       await _musicService.setPlayback(
@@ -445,6 +518,10 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
 
   Future<void> _stopRoomYouTube() async {
     if (!_isOwner || _roomMusicState == null) return;
+    if (_roomMusicState!.source == 'phone') {
+      await _applyPhoneAudioStatus('stopped');
+      return;
+    }
     try {
       final position = await _youtubeController?.currentTime ?? 0;
       await _musicService.setPlayback(
@@ -480,7 +557,13 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
               TextButton.icon(
                 onPressed: _addYouTubeVideo,
                 icon: const Icon(Icons.link_rounded, size: 16),
-                label: Text(state == null ? 'Add Video' : 'Change'),
+                label: Text(state == null ? 'YouTube' : 'Change'),
+              ),
+            if (_isOwner)
+              TextButton.icon(
+                onPressed: _pickPhoneAudio,
+                icon: const Icon(Icons.library_music_rounded, size: 16),
+                label: const Text('Phone Audio'),
               ),
             if (_isOwner && state != null)
               IconButton(
@@ -512,7 +595,8 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Text(
-                state == null ? 'The Room Owner can share a YouTube video.' :
+                state == null ? 'The Room Owner can share a YouTube video or phone audio.' :
+                  state.source == 'phone' ? 'Phone audio: ${state.title}' :
                   'Loading shared YouTube video...',
                 style: const TextStyle(color: Colors.white60, fontSize: 11),
               ),
@@ -527,7 +611,12 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
                 inactiveColor: Colors.white24,
                 onChanged: (value) {
                   final volume = value.round();
-                  _youtubeController?.setVolume(volume);
+                  if (state.source == 'youtube') {
+                    _youtubeController?.setVolume(volume);
+                  } else if (_joined) {
+                    _engine.adjustAudioMixingPublishVolume(volume);
+                    _engine.adjustAudioMixingPlayoutVolume(volume);
+                  }
                   _musicService.setVolume(widget.roomId, volume);
                 },
               )),
@@ -826,6 +915,9 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   @override
   void dispose() {
     _musicSubscription?.cancel();
+    if (_engineInitialized && _isOwner && _roomMusicState?.source == 'phone') {
+      _engine.stopAudioMixing();
+    }
     _youtubeController?.close();
     _service.leaveAllMySeats(widget.roomId);
     _messageController.dispose();
