@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'identity_service.dart';
 
 class AuthService {
   final FirebaseAuth _auth = FirebaseAuth.instance;
@@ -20,7 +21,12 @@ class AuthService {
         idToken: googleAuth.idToken,
       );
 
-      return await _auth.signInWithCredential(credential);
+      final result = await _auth.signInWithCredential(credential);
+      // Allocate the public ID immediately after first authentication. New
+      // accounts always receive seven numeric digits; existing Owner-assigned
+      // custom IDs are preserved by IdentityService.
+      await IdentityService().ensureUserId();
+      return result;
     } catch (e) {
       throw Exception('Google login failed: $e');
     }

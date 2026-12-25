@@ -113,6 +113,20 @@ class AudioRoomService {
       hostName: user.displayName?.trim().isNotEmpty == true ? user.displayName!.trim() : 'Chippi User', seatCount: seatCount);
   }
 
+  /// Registers the signed-in user as an active room entrant. Firestore rules
+  /// use this presence record to authorize seat and room-message access.
+  Future<void> enterRoom(String roomId) async {
+    await members(roomId).doc(_uid).set({
+      'uid': _uid,
+      'name': _name,
+      'joinedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  Future<void> leaveRoom(String roomId) async {
+    await members(roomId).doc(_uid).delete();
+  }
+
   Future<bool> isRoomOwner(String roomId) async {
     final snap = await room(roomId).get();
     return snap.data()?['hostUid'] == _uid;
