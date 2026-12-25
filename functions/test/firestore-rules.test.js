@@ -144,6 +144,7 @@ test('room members can read playback state; Room Owner and active Room Admin can
     source: 'youtube',
     videoId: 'abcdefghijk',
     title: '',
+    publisherUid: 'owner',
     status: 'playing',
     positionMs: 0,
     volume: 100,
