@@ -894,7 +894,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
               Text('Live messages', style: TextStyle(color: Colors.white.withValues(alpha: .45), fontSize: 10)),
             ]),
             const SizedBox(height: 7),
-            SizedBox(height: 72, child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            SizedBox(height: 128, child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
               stream: _service.messages(widget.roomId).orderBy('createdAt').limit(40).snapshots(),
               builder: (context, snapshot) {
                 if (snapshot.hasError) return const Center(child: Text('Chat is temporarily unavailable.',
