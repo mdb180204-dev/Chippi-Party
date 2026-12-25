@@ -362,10 +362,13 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
           setState(() => _youtubeController = controller);
         } else {
           if (state.status == 'playing') {
+            _youtubeController?.seekTo(seconds: state.positionMs / 1000);
             _youtubeController?.playVideo();
           } else {
+            _youtubeController?.seekTo(seconds: state.positionMs / 1000);
             _youtubeController?.pauseVideo();
           }
+          _youtubeController?.setVolume(state.volume);
           setState(() {});
         }
       },
@@ -427,14 +430,29 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
     if (!_isOwner || _roomMusicState == null) return;
     final next = _roomMusicState!.status == 'playing' ? 'paused' : 'playing';
     try {
+      final position = await _youtubeController?.currentTime ?? 0;
       await _musicService.setPlayback(
         widget.roomId,
         status: next,
-        positionMs: _roomMusicState!.positionMs,
+        positionMs: (position * 1000).round(),
       );
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Playback control failed: $error')),
+      );
+    }
+  }
+
+  Future<void> _stopRoomYouTube() async {
+    if (!_isOwner || _roomMusicState == null) return;
+    try {
+      final position = await _youtubeController?.currentTime ?? 0;
+      await _musicService.setPlayback(
+        widget.roomId, status: 'stopped', positionMs: (position * 1000).round(),
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not stop room music: $error')),
       );
     }
   }
@@ -472,6 +490,13 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
                 icon: Icon(state.status == 'playing' ? Icons.pause_circle_filled : Icons.play_circle_fill,
                   color: const Color(0xFFFF75B8)),
               ),
+            if (_isOwner && state != null)
+              IconButton(
+                tooltip: 'Stop for everyone',
+                visualDensity: VisualDensity.compact,
+                onPressed: _stopRoomYouTube,
+                icon: const Icon(Icons.stop_circle, color: Colors.orangeAccent),
+              ),
           ]),
           if (controller != null)
             ClipRRect(
@@ -492,6 +517,22 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
                 style: const TextStyle(color: Colors.white60, fontSize: 11),
               ),
             ),
+          if (_isOwner && state != null)
+            Row(children: [
+              const Icon(Icons.volume_down_rounded, size: 17, color: Colors.white60),
+              Expanded(child: Slider(
+                value: state.volume.clamp(0, 100).toDouble(),
+                min: 0, max: 100,
+                activeColor: const Color(0xFFFF75B8),
+                inactiveColor: Colors.white24,
+                onChanged: (value) {
+                  final volume = value.round();
+                  _youtubeController?.setVolume(volume);
+                  _musicService.setVolume(widget.roomId, volume);
+                },
+              )),
+              const Icon(Icons.volume_up_rounded, size: 17, color: Colors.white60),
+            ]),
           if (state != null)
             Padding(
               padding: const EdgeInsets.only(top: 6),
