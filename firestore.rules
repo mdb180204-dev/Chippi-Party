@@ -164,7 +164,7 @@ service cloud.firestore {
         allow delete: if roomOwner(roomId);
       }
       match /kicks/{targetUid} {
-        allow read: if signedIn();
+        allow read: if roomOwner(roomId) || roomAdmin(roomId);
         allow create, update: if signedIn()
           && targetUid != request.auth.uid
           && request.resource.data.keys().hasOnly([
@@ -245,7 +245,7 @@ service cloud.firestore {
             && !exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(resource.data.uid)));
       }
       match /messages/{messageId} {
-        allow read: if signedIn();
+        allow read: if canEnterRoom(roomId);
         allow create: if canEnterRoom(roomId)
           && request.resource.data.keys().hasOnly(['uid','name','text','createdAt'])
           && request.resource.data.uid == request.auth.uid
