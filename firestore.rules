@@ -223,6 +223,17 @@ service cloud.firestore {
         // Admins may only mute/unmute ordinary members, never edit seat ownership.
         // A member may only change their own muted flag.
         allow update: if roomOwner(roomId)
+          // A member may claim an existing vacant, unlocked seat (not only create a missing seat).
+          || (canEnterRoom(roomId)
+            && resource.data.uid == null
+            && resource.data.locked == false
+            && request.resource.data.uid == request.auth.uid
+            && request.resource.data.locked == false
+            && request.resource.data.muted == true
+            && request.resource.data.seatNumber == resource.data.seatNumber
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid','name','muted','locked','joinedAt'])
+            && request.resource.data.name is string
+            && request.resource.data.name.size() <= 40)
           || (canEnterRoom(roomId)
             && roomAdmin(roomId)
             && resource.data.uid != null
