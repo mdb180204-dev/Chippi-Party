@@ -60,13 +60,21 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
       final ids = [current.uid, targetUid]..sort();
       final conversationId = ids.join('_');
       final ref = FirebaseFirestore.instance.collection('conversations').doc(conversationId);
-      await ref.set({
-        'participants': ids,
-        'participantNames': {current.uid: ownName, targetUid: targetName},
-        'lastMessage': '',
-        'updatedAt': FieldValue.serverTimestamp(),
-        'createdAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
+      final existing = await ref.get();
+      if (existing.exists) {
+        await ref.update({
+          'participantNames': {current.uid: ownName, targetUid: targetName},
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      } else {
+        await ref.set({
+          'participants': ids,
+          'participantNames': {current.uid: ownName, targetUid: targetName},
+          'lastMessage': '',
+          'updatedAt': FieldValue.serverTimestamp(),
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      }
       if (!mounted) return;
       await Navigator.push(context, MaterialPageRoute(builder: (_) =>
         ChatConversationScreen(conversationId: conversationId, otherUid: targetUid, userName: targetName)));
