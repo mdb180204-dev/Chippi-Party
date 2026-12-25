@@ -1,6 +1,7 @@
 import 'owner_configuration_screen.dart';
 import 'public_id_management_screen.dart';
 import 'package:cloud_functions/cloud_functions.dart';
+import 'package:country_picker/country_picker.dart';
 import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -98,6 +99,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         return;
       }
 
+      await IdentityService().ensureUserId();
       final currentProfile = await _profileRef.get();
       final currentData = currentProfile.data() ?? <String, dynamic>{};
       await _profileRef.set({
@@ -152,7 +154,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 const SizedBox(height: 18),
                 TextField(controller: name, maxLength: 30, decoration: const InputDecoration(labelText: 'Name', prefixIcon: Icon(Icons.person))),
                 const SizedBox(height: 10),
-                TextField(controller: country, maxLength: 40, decoration: const InputDecoration(labelText: 'Country', prefixIcon: Icon(Icons.public))),
+                InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () {
+                    showCountryPicker(
+                      context: context,
+                      showPhoneCode: false,
+                      countryListTheme: const CountryListThemeData(
+                        backgroundColor: _panel,
+                        textStyle: TextStyle(color: Colors.white),
+                        searchTextStyle: TextStyle(color: Colors.white),
+                        inputDecoration: InputDecoration(
+                          hintText: 'Search country',
+                          hintStyle: TextStyle(color: Colors.white54),
+                          prefixIcon: Icon(Icons.search, color: _pink),
+                        ),
+                      ),
+                      onSelect: (selected) => setSheetState(() => country.text = selected.name),
+                    );
+                  },
+                  child: InputDecorator(
+                    decoration: const InputDecoration(labelText: 'Country', prefixIcon: Icon(Icons.public), suffixIcon: Icon(Icons.arrow_drop_down)),
+                    child: Text(country.text, style: const TextStyle(color: Colors.white)),
+                  ),
+                ),
                 const SizedBox(height: 12),
                 TextField(controller: description, maxLength: 160, maxLines: 3,
                   decoration: const InputDecoration(labelText: 'About me', alignLabelWithHint: true,
@@ -188,6 +213,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     }
                     setSheetState(() => saving = true);
                     try {
+                      // Allocate the mandatory public ID and registry before the
+                      // profile write so first-save timing cannot race initState.
+                      await IdentityService().ensureUserId();
                       await _profileRef.set({
                         'name': cleanName,
                         'country': cleanCountry,
