@@ -279,7 +279,25 @@ class AudioRoomService {
     }
   }
 
-  Future<void> sendMessage(String roomId, String message, {String? imageBase64}) async {
+  Future<List<Map<String, String>>> mentionTargets(String roomId) async {
+    final roomSnapshot = await room(roomId).get();
+    final roomData = roomSnapshot.data() ?? <String, dynamic>{};
+    final targets = <String, Map<String, String>>{};
+    final hostUid = (roomData['hostUid'] ?? '').toString();
+    if (hostUid.isNotEmpty) {
+      targets[hostUid] = {'uid': hostUid, 'name': (roomData['hostName'] ?? 'Room Owner').toString()};
+    }
+    final seatSnapshot = await seats(roomId).get();
+    for (final doc in seatSnapshot.docs) {
+      final data = doc.data();
+      final uid = (data['uid'] ?? '').toString();
+      if (uid.isEmpty) continue;
+      targets[uid] = {'uid': uid, 'name': (data['name'] ?? 'Chippi User').toString()};
+    }
+    return targets.values.toList();
+  }
+
+  Future<void> sendMessage(String roomId, String message, {String? imageBase64, List<String> mentions = const []}) async {
     final clean = message.trim();
     final image = imageBase64?.trim();
     if (clean.isEmpty && (image == null || image.isEmpty)) return;
@@ -287,13 +305,12 @@ class AudioRoomService {
     if (image != null && image.length > 500000) {
       throw ArgumentError('Image is too large. Choose a smaller photo.');
     }
-    final mentions = RegExp(r'@([A-Za-z0-9_]{2,32})')
-        .allMatches(clean).map((match) => match.group(1)!).toSet().take(10).toList();
+    final cleanMentions = mentions.where((uid) => uid.isNotEmpty && uid != _uid).toSet().take(10).toList();
     final data = <String, dynamic>{
       'uid': _uid,
       'name': _name,
       'text': clean,
-      'mentions': mentions,
+      'mentions': cleanMentions,
       'createdAt': FieldValue.serverTimestamp(),
     };
     if (image != null && image.isNotEmpty) data['imageBase64'] = image;
