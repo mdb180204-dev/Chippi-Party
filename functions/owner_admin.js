@@ -1,6 +1,6 @@
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { getFirestore, FieldValue, FieldPath } = require('firebase-admin/firestore');
-const { normalizePublicIdentifier, assertActive } = require('./identity_utils');
+const { normalizePublicIdentifier, assertActive, isActiveUserIdRegistryEntry } = require('./identity_utils');
 
 const db = getFirestore();
 const ASSIGNABLE_ROLES = ['User', 'Manager', 'Super Admin', 'Admin', 'BD', 'Agency', 'Host', 'Seller'];
@@ -16,7 +16,7 @@ async function assertOwner(uid) {
 async function resolveUser(publicId) {
   const id = normalizePublicIdentifier(publicId, 'User ID');
   const snap = await db.collection('userIds').doc(id).get();
-  if (!snap.exists || typeof snap.data()?.uid !== 'string') {
+  if (!snap.exists || !isActiveUserIdRegistryEntry(snap.data())) {
     throw new HttpsError('not-found', 'User ID was not found.');
   }
   return { uid: snap.data().uid, publicId: id };
