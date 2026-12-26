@@ -30,7 +30,7 @@ Module._load = function (request, parent, isMain) {
   return originalLoad.call(this, request, parent, isMain);
 };
 
-const { normalizePublicIdentifier, assertActive, validateGeneratedIdDigits } = require('../identity_utils');
+const { normalizePublicIdentifier, assertActive, validateGeneratedIdDigits, isActiveUserIdRegistryEntry } = require('../identity_utils');
 Module._load = originalLoad;
 
 test('normalizes Unicode identifiers to NFC and trims whitespace', () => {
@@ -70,4 +70,13 @@ test('rejects invalid generated ID lengths', () => {
   for (const digits of [0, 2, 13, 7.5, 'seven', null]) {
     assert.throws(() => validateGeneratedIdDigits(digits), (error) => error.code === 'invalid-argument');
   }
+});
+
+test('rejects retired or incomplete User ID registry entries', () => {
+  assert.equal(isActiveUserIdRegistryEntry({ uid: 'user-1' }), true);
+  assert.equal(isActiveUserIdRegistryEntry({ uid: 'user-1', retired: false }), true);
+  assert.equal(isActiveUserIdRegistryEntry({ uid: 'user-1', retired: true }), false);
+  assert.equal(isActiveUserIdRegistryEntry({ retired: true }), false);
+  assert.equal(isActiveUserIdRegistryEntry({ uid: '' }), false);
+  assert.equal(isActiveUserIdRegistryEntry(null), false);
 });
