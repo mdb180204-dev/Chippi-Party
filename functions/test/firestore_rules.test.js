@@ -10,7 +10,7 @@ const {
 } = require('@firebase/rules-unit-testing');
 const { doc, getDoc, setDoc, updateDoc } = require('firebase/firestore');
 
-const projectId = 'chippi-party-rules-test';
+const projectId = 'demo-chippi-party';
 let testEnv;
 
 before(async () => {
