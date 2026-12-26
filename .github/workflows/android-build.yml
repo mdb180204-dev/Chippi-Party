@@ -53,7 +53,7 @@ jobs:
           node --check owner_admin.js
           node --check coin_treasury.js
           node --check identity_utils.js
-          npm ci
+          npm install --no-package-lock
           npm test
 
       - name: Analyze Flutter code
