@@ -60,16 +60,27 @@ class AudioRoomService {
     if (cleanTitle.isEmpty || cleanTitle.length > 40) throw ArgumentError('Enter a room name (up to 40 characters).');
     final channel = 'chippi_${DateTime.now().microsecondsSinceEpoch}_${user.uid.hashCode.abs()}';
     final roomRef = _rooms.doc();
-    final candidates = <String>[];
-    final registryRefs = <DocumentReference<Map<String, dynamic>>>[];
-    final random = Random.secure();
-    for (var i = 0; i < 30; i++) {
-      final candidate = (1000000 + random.nextInt(9000000)).toString();
-      if (candidates.contains(candidate)) continue;
-      candidates.add(candidate);
-      registryRefs.add(_firestore.collection('roomIds').doc(candidate));
-    }
     final publicRoomId = await _firestore.runTransaction<String>((tx) async {
+      // Read the Owner-controlled policy in the same transaction as allocation.
+      final policyRef = _firestore.collection('platformConfig').doc('identifierPolicy');
+      final policySnap = await tx.get(policyRef);
+      final digits = (policySnap.data()?['roomIdDigits'] as num?)?.toInt() ?? 7;
+      if (digits < 3 || digits > 12) {
+        throw StateError('The configured Room ID length is invalid.');
+      }
+      final candidates = <String>[];
+      final registryRefs = <DocumentReference<Map<String, dynamic>>>[];
+      final random = Random.secure();
+      for (var i = 0; i < 30; i++) {
+        final buffer = StringBuffer(random.nextInt(9) + 1);
+        for (var j = 1; j < digits; j++) {
+          buffer.write(random.nextInt(10));
+        }
+        final candidate = buffer.toString();
+        if (candidates.contains(candidate)) continue;
+        candidates.add(candidate);
+        registryRefs.add(_firestore.collection('roomIds').doc(candidate));
+      }
       final snapshots = <DocumentSnapshot<Map<String, dynamic>>>[];
       for (final ref in registryRefs) {
         snapshots.add(await tx.get(ref));
