@@ -18,9 +18,14 @@ class IdentityService {
   static const int defaultDigits = 7;
 
   String _newNumericId(int digits) {
-    final min = pow(10, digits - 1).toInt();
-    final max = pow(10, digits).toInt();
-    return (_random.nextInt(max - min) + min).toString();
+    if (digits < 3 || digits > 12) {
+      throw StateError('The configured User ID length is invalid.');
+    }
+    final buffer = StringBuffer(_random.nextInt(9) + 1);
+    for (var i = 1; i < digits; i++) {
+      buffer.write(_random.nextInt(10));
+    }
+    return buffer.toString();
   }
 
   /// Creates a profile and reserves its public ID atomically.
@@ -49,10 +54,18 @@ class IdentityService {
         return currentId;
       }
 
+      // Read Owner-controlled generation policy inside the same transaction.
+      final policyRef = _db.collection('platformConfig').doc('identifierPolicy');
+      final policySnapshot = await transaction.get(policyRef);
+      final configuredDigits = (policySnapshot.data()?['userIdDigits'] as num?)?.toInt() ?? defaultDigits;
+      if (configuredDigits < 3 || configuredDigits > 12) {
+        throw StateError('The configured User ID length is invalid.');
+      }
+
       final candidates = <String>[];
       final refs = <DocumentReference<Map<String, dynamic>>>[];
       for (var i = 0; i < 30; i++) {
-        final candidate = _newNumericId(defaultDigits);
+        final candidate = _newNumericId(configuredDigits);
         if (candidates.contains(candidate)) continue;
         candidates.add(candidate);
         refs.add(_db.collection('userIds').doc(candidate));
