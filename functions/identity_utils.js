@@ -23,4 +23,12 @@ async function assertActive(uid) {
   }
 }
 
-module.exports = { normalizePublicIdentifier, assertActive };
+function validateGeneratedIdDigits(value, label = 'ID length') {
+  const digits = Number(value);
+  if (!Number.isInteger(digits) || digits < 3 || digits > 12) {
+    throw new HttpsError('invalid-argument', label + ' must be an integer from 3 to 12.');
+  }
+  return digits;
+}
+
+module.exports = { normalizePublicIdentifier, assertActive, validateGeneratedIdDigits };
