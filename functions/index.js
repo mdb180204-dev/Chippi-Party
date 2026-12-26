@@ -256,6 +256,40 @@ exports.requestDiamondExchange = onCall({ region: 'asia-south1' }, async (reques
   return { success: true, requestId: requestRef.id, status: 'pending' };
 });
 
+// Owner-controlled numeric length for automatically generated public IDs.
+// Manually assigned IDs may still be any valid Unicode identifier.
+exports.ownerSetPublicIdPolicy = onCall({ region: 'asia-south1' }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
+  await requireOwner(request.auth.uid);
+  const userIdDigits = Number(request.data?.userIdDigits);
+  const roomIdDigits = Number(request.data?.roomIdDigits);
+  if (!Number.isInteger(userIdDigits) || userIdDigits < 3 || userIdDigits > 12 ||
+      !Number.isInteger(roomIdDigits) || roomIdDigits < 3 || roomIdDigits > 12) {
+    throw new HttpsError('invalid-argument', 'User ID and Room ID lengths must each be between 3 and 12 digits.');
+  }
+  const ref = db.collection('platformConfig').doc('identifierPolicy');
+  const auditRef = db.collection('adminAuditLogs').doc();
+  await db.runTransaction(async (tx) => {
+    const oldSnap = await tx.get(ref);
+    tx.set(ref, {
+      userIdDigits,
+      roomIdDigits,
+      updatedAt: FieldValue.serverTimestamp(),
+      updatedBy: request.auth.uid,
+    }, { merge: true });
+    tx.set(auditRef, {
+      action: 'owner_changed_public_id_policy',
+      actorUid: request.auth.uid,
+      oldUserIdDigits: Number(oldSnap.data()?.userIdDigits || 7),
+      oldRoomIdDigits: Number(oldSnap.data()?.roomIdDigits || 7),
+      userIdDigits,
+      roomIdDigits,
+      createdAt: FieldValue.serverTimestamp(),
+    });
+  });
+  return { success: true, userIdDigits, roomIdDigits };
+});
+
 // Owner-only identifier administration. User and Room IDs use separate registries.
 async function requireOwner(uid) {
   await assertActive(uid);
