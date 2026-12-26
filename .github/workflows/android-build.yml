@@ -46,15 +46,32 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Check Cloud Functions JavaScript syntax
+      - name: Check Cloud Functions and run unit tests
+        working-directory: functions
         run: |
-          node --check functions/index.js
-          node --check functions/owner_admin.js
-          node --check functions/coin_treasury.js
-          node --check functions/identity_utils.js
+          node --check index.js
+          node --check owner_admin.js
+          node --check coin_treasury.js
+          node --check identity_utils.js
+          npm ci
+          npm test
 
-      - name: Build Signed Release APK
-        run: flutter build apk --release
+      - name: Analyze Flutter code
+        run: flutter analyze
+
+      - name: Build Signed Release APK with transient network retry
+        run: |
+          for attempt in 1 2 3; do
+            if flutter build apk --release; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Release build failed; waiting before retry $attempt/3."
+              sleep $((attempt * 30))
+            fi
+          done
+          echo "Release build failed after 3 attempts."
+          exit 1
 
       - name: Print APK SHA Fingerprints
         run: |
