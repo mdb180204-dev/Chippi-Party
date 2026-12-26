@@ -6,7 +6,8 @@
   },
   "main": "index.js",
   "scripts": {
-    "lint": "node --check index.js && node --check owner_admin.js && node --check coin_treasury.js && node --check identity_utils.js"
+    "lint": "node --check index.js && node --check owner_admin.js && node --check coin_treasury.js && node --check identity_utils.js && npm test",
+    "test": "node --test test/*.test.js"
   },
   "dependencies": {
     "firebase-admin": "^12.7.0",
