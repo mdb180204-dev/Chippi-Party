@@ -23,7 +23,14 @@ service cloud.firestore {
       return activeUser() &&
         exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(request.auth.uid));
     }
+    function roomModerator(roomId) {
+      return roomOwner(roomId) || roomAdmin(roomId);
+    }
 
+    match /platformConfig/{configId} {
+      allow read: if activeUser() && configId == 'identifierPolicy';
+      allow write: if false;
+    }
     match /accountBans/{uid} { allow read, write: if false; }
     match /platformRoles/{id} { allow read, write: if false; }
     match /adminAuditLogs/{id} { allow read, write: if false; }
@@ -174,7 +181,7 @@ service cloud.firestore {
           && (request.resource.data.uid == null || accountActive(request.resource.data.uid))
           && request.resource.data.muted is bool
           && request.resource.data.locked is bool
-          && ((roomOwner(roomId) || roomAdmin(roomId))
+          && (roomModerator(roomId)
             && request.resource.data.uid == null
             && (!exists(/databases/$(database)/documents/audioRooms/$(roomId)/seats/$(seatId))
               || resource.data.uid == null)
@@ -189,7 +196,7 @@ service cloud.firestore {
               && (roomOwner(roomId)
                 || (roomAdmin(roomId)
                   && request.resource.data.uid != get(/databases/$(database)/documents/audioRooms/$(roomId)).data.hostUid
-                  && !exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(request.resource.data.uid)))));
+                  && !exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(request.resource.data.uid))));
         allow delete: if activeUser()
           && (roomOwner(roomId)
             || (roomAdmin(roomId)

@@ -5,7 +5,7 @@ const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 // Initialize the Admin SDK before loading modules that call getFirestore().
 initializeApp();
 const db = getFirestore();
-const { normalizePublicIdentifier, assertActive } = require('./identity_utils');
+const { normalizePublicIdentifier, assertActive, validateGeneratedIdDigits } = require('./identity_utils');
 const allowedGiftPrices = new Set([100, 500, 1000, 5000, 10000, 50000, 100000, 500000, 1000000, 2000000]);
 
 exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, async (request) => {
@@ -18,7 +18,7 @@ exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, asy
     throw new HttpsError('invalid-argument', 'Invalid receiver or gift details.');
   }
   const idSnap = await db.collection('userIds').doc(receiverPublicId).get();
-  if (!idSnap.exists || typeof idSnap.data().uid !== 'string') throw new HttpsError('not-found', 'User ID was not found.');
+  if (!idSnap.exists || idSnap.data()?.retired === true || typeof idSnap.data()?.uid !== 'string') throw new HttpsError('not-found', 'User ID was not found or is no longer active.');
   const receiverUid = idSnap.data().uid;
   await Promise.all([assertActive(senderUid), assertActive(receiverUid)]);
   const senderRef = db.collection('wallets').doc(senderUid);
@@ -138,7 +138,7 @@ exports.followUser = onCall({ region: 'asia-south1' }, async (request) => {
   const targetPublicId = normalizePublicIdentifier(request.data.targetPublicId, 'User ID');
   
   const targetSnap = await db.collection('userIds').doc(targetPublicId).get();
-  if (!targetSnap.exists) throw new HttpsError('not-found', 'User ID was not found.');
+  if (!targetSnap.exists || targetSnap.data()?.retired === true || typeof targetSnap.data()?.uid !== 'string') throw new HttpsError('not-found', 'User ID was not found or is no longer active.');
   const targetUid = targetSnap.data().uid;
   await Promise.all([assertActive(followerUid), assertActive(targetUid)]);
   if (targetUid === followerUid) throw new HttpsError('failed-precondition', 'You cannot follow yourself.');
@@ -163,7 +163,7 @@ exports.unfollowUser = onCall({ region: 'asia-south1' }, async (request) => {
   const followerUid = request.auth.uid;
   const targetPublicId = normalizePublicIdentifier(request.data.targetPublicId, 'User ID');
   const targetSnap = await db.collection('userIds').doc(targetPublicId).get();
-  if (!targetSnap.exists) throw new HttpsError('not-found', 'User ID was not found.');
+  if (!targetSnap.exists || targetSnap.data()?.retired === true || typeof targetSnap.data()?.uid !== 'string') throw new HttpsError('not-found', 'User ID was not found or is no longer active.');
   const targetUid = targetSnap.data().uid;
   await Promise.all([assertActive(followerUid), assertActive(targetUid)]);
   const followingRef = db.collection('follows').doc(followerUid).collection('following').doc(targetUid);
@@ -183,7 +183,7 @@ exports.recordProfileVisit = onCall({ region: 'asia-south1' }, async (request) =
   const visitorUid = request.auth.uid;
   const targetPublicId = normalizePublicIdentifier(request.data.targetPublicId, 'User ID');
   const targetSnap = await db.collection('userIds').doc(targetPublicId).get();
-  if (!targetSnap.exists) throw new HttpsError('not-found', 'User ID was not found.');
+  if (!targetSnap.exists || targetSnap.data()?.retired === true || typeof targetSnap.data()?.uid !== 'string') throw new HttpsError('not-found', 'User ID was not found or is no longer active.');
   const targetUid = targetSnap.data().uid;
   await Promise.all([assertActive(visitorUid), assertActive(targetUid)]);
   if (targetUid === visitorUid) return { success: true, selfVisit: true };
@@ -208,7 +208,7 @@ exports.registerReferral = onCall({ region: 'asia-south1' }, async (request) => 
   const referrerPublicId = normalizePublicIdentifier(request.data.referrerPublicId, 'Referral ID');
   
   const referrerSnap = await db.collection('userIds').doc(referrerPublicId).get();
-  if (!referrerSnap.exists) throw new HttpsError('not-found', 'Referral user was not found.');
+  if (!referrerSnap.exists || referrerSnap.data()?.retired === true || typeof referrerSnap.data()?.uid !== 'string') throw new HttpsError('not-found', 'Referral user was not found or is no longer active.');
   const referrerUid = referrerSnap.data().uid;
   await Promise.all([assertActive(newUid), assertActive(referrerUid)]);
   if (referrerUid === newUid) throw new HttpsError('failed-precondition', 'You cannot use your own referral ID.');
@@ -256,6 +256,36 @@ exports.requestDiamondExchange = onCall({ region: 'asia-south1' }, async (reques
   return { success: true, requestId: requestRef.id, status: 'pending' };
 });
 
+// Owner-controlled numeric length for automatically generated public IDs.
+// Manually assigned IDs may still be any valid Unicode identifier.
+exports.ownerSetPublicIdPolicy = onCall({ region: 'asia-south1' }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
+  await requireOwner(request.auth.uid);
+  const userIdDigits = validateGeneratedIdDigits(request.data?.userIdDigits, 'User ID length');
+  const roomIdDigits = validateGeneratedIdDigits(request.data?.roomIdDigits, 'Room ID length');
+  const ref = db.collection('platformConfig').doc('identifierPolicy');
+  const auditRef = db.collection('adminAuditLogs').doc();
+  await db.runTransaction(async (tx) => {
+    const oldSnap = await tx.get(ref);
+    tx.set(ref, {
+      userIdDigits,
+      roomIdDigits,
+      updatedAt: FieldValue.serverTimestamp(),
+      updatedBy: request.auth.uid,
+    }, { merge: true });
+    tx.set(auditRef, {
+      action: 'owner_changed_public_id_policy',
+      actorUid: request.auth.uid,
+      oldUserIdDigits: Number(oldSnap.data()?.userIdDigits || 7),
+      oldRoomIdDigits: Number(oldSnap.data()?.roomIdDigits || 7),
+      userIdDigits,
+      roomIdDigits,
+      createdAt: FieldValue.serverTimestamp(),
+    });
+  });
+  return { success: true, userIdDigits, roomIdDigits };
+});
+
 // Owner-only identifier administration. User and Room IDs use separate registries.
 async function requireOwner(uid) {
   await assertActive(uid);
@@ -285,7 +315,7 @@ exports.ownerSetUserId = onCall({ region: 'asia-south1' }, async (request) => {
     const newRegistrySnap = await tx.get(newRegistryRef);
     const profileSnap = await tx.get(profileRef);
     if (!profileSnap.exists) throw new HttpsError('not-found', 'User profile was not found.');
-    if (newRegistrySnap.exists && newRegistrySnap.data()?.uid !== targetUid) {
+    if (newRegistrySnap.exists && (newRegistrySnap.data()?.retired === true || newRegistrySnap.data()?.uid !== targetUid)) {
       throw new HttpsError('already-exists', 'This User ID is already assigned.');
     }
     const oldId = String(profileSnap.data()?.userId || '');
@@ -293,7 +323,15 @@ exports.ownerSetUserId = onCall({ region: 'asia-south1' }, async (request) => {
       throw new HttpsError('aborted', 'The User ID changed. Refresh and try again.');
     }
     tx.set(newRegistryRef, { uid: targetUid, assignedBy: request.auth.uid, updatedAt: FieldValue.serverTimestamp() });
-    if (currentPublicId !== newId && currentRegistrySnap.data()?.uid === targetUid) tx.delete(currentRegistryRef);
+    if (currentPublicId !== newId) {
+      // Retire the old public ID permanently; never make it available to another account.
+      tx.update(currentRegistryRef, {
+        uid: FieldValue.delete(),
+        retired: true,
+        retiredAt: FieldValue.serverTimestamp(),
+        retiredBy: request.auth.uid,
+      });
+    }
     tx.set(profileRef, { userId: newId, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
     tx.set(auditRef, { action: 'owner_changed_user_id', actorUid: request.auth.uid, targetUid, oldId, newId, createdAt: FieldValue.serverTimestamp() });
   });
@@ -320,7 +358,7 @@ exports.ownerSetRoomId = onCall({ region: 'asia-south1' }, async (request) => {
     const newRegistrySnap = await tx.get(newRegistryRef);
     const roomSnap = await tx.get(roomRef);
     if (!roomSnap.exists) throw new HttpsError('not-found', 'Audio room was not found.');
-    if (newRegistrySnap.exists && newRegistrySnap.data()?.roomDocId !== roomDocId) {
+    if (newRegistrySnap.exists && (newRegistrySnap.data()?.retired === true || newRegistrySnap.data()?.roomDocId !== roomDocId)) {
       throw new HttpsError('already-exists', 'This Room ID is already assigned.');
     }
     const oldId = String(roomSnap.data()?.publicRoomId || '');
@@ -328,7 +366,16 @@ exports.ownerSetRoomId = onCall({ region: 'asia-south1' }, async (request) => {
       throw new HttpsError('aborted', 'The Room ID changed. Refresh and try again.');
     }
     tx.set(newRegistryRef, { roomDocId, hostUid: roomSnap.data()?.hostUid || '', assignedBy: request.auth.uid, updatedAt: FieldValue.serverTimestamp() });
-    if (currentPublicId !== newId && currentRegistrySnap.data()?.roomDocId === roomDocId) tx.delete(currentRegistryRef);
+    if (currentPublicId !== newId) {
+      // Keep a tombstone so an old Room ID can never be reassigned.
+      tx.update(currentRegistryRef, {
+        roomDocId: FieldValue.delete(),
+        hostUid: FieldValue.delete(),
+        retired: true,
+        retiredAt: FieldValue.serverTimestamp(),
+        retiredBy: request.auth.uid,
+      });
+    }
     tx.update(roomRef, { publicRoomId: newId, updatedAt: FieldValue.serverTimestamp() });
     tx.set(auditRef, { action: 'owner_changed_room_id', actorUid: request.auth.uid, roomDocId, oldId, newId, createdAt: FieldValue.serverTimestamp() });
   });

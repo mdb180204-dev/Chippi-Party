@@ -1,4 +1,5 @@
 import 'package:cloud_functions/cloud_functions.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 class OwnerIdentifierAdminScreen extends StatefulWidget {
@@ -10,15 +11,67 @@ class OwnerIdentifierAdminScreen extends StatefulWidget {
 class _OwnerIdentifierAdminScreenState extends State<OwnerIdentifierAdminScreen> {
   final _targetController = TextEditingController();
   final _idController = TextEditingController();
+  final _userDigitsController = TextEditingController(text: '7');
+  final _roomDigitsController = TextEditingController(text: '7');
   bool _roomId = false;
   bool _busy = false;
   String? _message;
 
   @override
+  void initState() {
+    super.initState();
+    _loadPolicy();
+  }
+
+  Future<void> _loadPolicy() async {
+    try {
+      final snapshot = await FirebaseFirestore.instance
+          .collection('platformConfig').doc('identifierPolicy').get();
+      final data = snapshot.data() ?? <String, dynamic>{};
+      if (!mounted) return;
+      _userDigitsController.text = ((data['userIdDigits'] as num?)?.toInt() ?? 7).toString();
+      _roomDigitsController.text = ((data['roomIdDigits'] as num?)?.toInt() ?? 7).toString();
+    } catch (_) {
+      if (mounted) setState(() => _message = 'Could not load the saved ID settings.');
+    }
+  }
+
+  @override
   void dispose() {
     _targetController.dispose();
     _idController.dispose();
+    _userDigitsController.dispose();
+    _roomDigitsController.dispose();
     super.dispose();
+  }
+
+  Future<void> _savePolicy() async {
+    final userDigits = int.tryParse(_userDigitsController.text.trim());
+    final roomDigits = int.tryParse(_roomDigitsController.text.trim());
+    if (userDigits == null || roomDigits == null ||
+        userDigits < 3 || userDigits > 12 || roomDigits < 3 || roomDigits > 12) {
+      setState(() => _message = 'Choose a number from 3 to 12 for each ID.');
+      return;
+    }
+    setState(() { _busy = true; _message = null; });
+    try {
+      final callable = FirebaseFunctions.instanceFor(region: 'asia-south1')
+          .httpsCallable('ownerSetPublicIdPolicy');
+      await callable.call(<String, dynamic>{
+        'userIdDigits': userDigits,
+        'roomIdDigits': roomDigits,
+      });
+      if (!mounted) return;
+      setState(() => _message = 'Default ID lengths saved. New accounts and rooms will use these lengths.');
+    } on FirebaseFunctionsException catch (e) {
+      if (!mounted) return;
+      setState(() => _message = e.message ?? 'Only the Owner can change ID settings.');
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _message = 'Could not save ID settings. Please try again.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _save() async {
@@ -64,6 +117,20 @@ class _OwnerIdentifierAdminScreenState extends State<OwnerIdentifierAdminScreen>
           const Text('Change a public User ID or Room ID. Only the Owner account can complete this action.',
               style: TextStyle(color: Colors.white70)),
           const SizedBox(height: 20),
+          const Text('Automatic ID Format', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          const Text('Choose the default numeric length for newly created IDs. Existing IDs do not change.', style: TextStyle(color: Colors.white70)),
+          const SizedBox(height: 12),
+          Row(children: [
+            Expanded(child: TextField(controller: _userDigitsController, keyboardType: TextInputType.number, maxLength: 2,
+              decoration: const InputDecoration(labelText: 'User ID digits (3–12)', counterText: '', border: OutlineInputBorder()))),
+            const SizedBox(width: 12),
+            Expanded(child: TextField(controller: _roomDigitsController, keyboardType: TextInputType.number, maxLength: 2,
+              decoration: const InputDecoration(labelText: 'Room ID digits (3–12)', counterText: '', border: OutlineInputBorder()))),
+          ]),
+          FilledButton.icon(onPressed: _busy ? null : _savePolicy, icon: const Icon(Icons.tune), label: const Text('Save Default ID Lengths')),
+          const Divider(height: 32, color: Colors.white24),
+
           SegmentedButton<bool>(
             segments: const [
               ButtonSegment(value: false, label: Text('User ID'), icon: Icon(Icons.person)),

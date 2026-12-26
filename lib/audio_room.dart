@@ -22,12 +22,15 @@ class AudioRoomScreen extends StatefulWidget {
 class _AudioRoomScreenState extends State<AudioRoomScreen> {
   final AudioRoomService _roomService = AudioRoomService();
   final TextEditingController _titleController = TextEditingController();
+  final TextEditingController _roomIdController = TextEditingController();
   int _selectedSeatCount = 16;
   bool _creatingRoom = false;
+  bool _lookingUpRoom = false;
 
   @override
   void dispose() {
     _titleController.dispose();
+    _roomIdController.dispose();
     super.dispose();
   }
 
@@ -68,6 +71,36 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
       );
     } finally {
       if (mounted) setState(() => _creatingRoom = false);
+    }
+  }
+
+  Future<void> _findRoomByPublicId() async {
+    if (_lookingUpRoom) return;
+    final publicId = _roomIdController.text.trim();
+    if (publicId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter a Room ID to search.')),
+      );
+      return;
+    }
+    setState(() => _lookingUpRoom = true);
+    try {
+      final room = await _roomService.findActiveRoomByPublicId(publicId);
+      if (!mounted) return;
+      if (room == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Room not found. It may be closed or the ID may have changed.')),
+        );
+        return;
+      }
+      _joinRoom(room);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not find room: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _lookingUpRoom = false);
     }
   }
 
@@ -152,6 +185,48 @@ class _AudioRoomScreenState extends State<AudioRoomScreen> {
                         : const Icon(Icons.add),
                     label: Text(_creatingRoom ? 'Creating...' : 'Create Room'),
                   ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 22),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: const Color(0xFF24143B),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.purpleAccent.withValues(alpha: 0.35)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Join with Room ID', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _roomIdController,
+                        maxLength: 32,
+                        textInputAction: TextInputAction.search,
+                        onSubmitted: (_) => _findRoomByPublicId(),
+                        decoration: const InputDecoration(
+                          hintText: 'Enter public Room ID',
+                          counterText: '',
+                          filled: true,
+                          fillColor: Color(0xFF170D29),
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      onPressed: _lookingUpRoom ? null : _findRoomByPublicId,
+                      child: _lookingUpRoom
+                          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.search),
+                    ),
+                  ],
                 ),
               ],
             ),
