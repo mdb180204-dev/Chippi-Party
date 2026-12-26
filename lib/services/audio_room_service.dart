@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'dart:math';
+import 'package:characters/characters.dart';
 
 import 'package:firebase_auth/firebase_auth.dart';
 
@@ -104,6 +105,39 @@ class AudioRoomService {
     });
     return AudioRoomInfo(id: roomRef.id, publicRoomId: publicRoomId, title: cleanTitle, channelName: channel, hostUid: user.uid,
       hostName: user.displayName?.trim().isNotEmpty == true ? user.displayName!.trim() : 'Chippi User', seatCount: seatCount);
+  }
+
+  /// Resolves a public Room ID through its registry, then verifies that the
+  /// room is still active and that its current ID matches the registry entry.
+  /// Retired IDs and stale/tampered registry entries never open a room.
+  Future<AudioRoomInfo?> findActiveRoomByPublicId(String rawPublicId) async {
+    final publicId = rawPublicId.trim();
+    if (publicId.isEmpty || publicId.runes.length > 32 ||
+        publicId.contains('/') || publicId.contains(String.fromCharCode(92))) {
+      throw ArgumentError('Enter a valid Room ID.');
+    }
+    final registrySnap = await _firestore.collection('roomIds').doc(publicId).get();
+    if (!registrySnap.exists) return null;
+    final registry = registrySnap.data() ?? <String, dynamic>{};
+    if (registry['retired'] == true) return null;
+    final roomDocId = registry['roomDocId'] as String?;
+    if (roomDocId == null || roomDocId.isEmpty) return null;
+
+    final roomSnap = await room(roomDocId).get();
+    final data = roomSnap.data();
+    if (!roomSnap.exists || data == null || data['isActive'] != true ||
+        data['publicRoomId'] != publicId) {
+      return null;
+    }
+    return AudioRoomInfo(
+      id: roomSnap.id,
+      publicRoomId: publicId,
+      title: data['title'] as String? ?? 'Chippi Audio Room',
+      channelName: data['channelName'] as String? ?? '',
+      hostUid: data['hostUid'] as String? ?? '',
+      hostName: data['hostName'] as String? ?? 'Chippi User',
+      seatCount: (data['seatCount'] as num?)?.toInt() ?? 16,
+    );
   }
 
   Future<bool> isRoomOwner(String roomId) async {
