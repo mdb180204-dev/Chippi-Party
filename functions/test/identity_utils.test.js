@@ -30,7 +30,7 @@ Module._load = function (request, parent, isMain) {
   return originalLoad.call(this, request, parent, isMain);
 };
 
-const { normalizePublicIdentifier, assertActive } = require('../identity_utils');
+const { normalizePublicIdentifier, assertActive, validateGeneratedIdDigits } = require('../identity_utils');
 Module._load = originalLoad;
 
 test('normalizes Unicode identifiers to NFC and trims whitespace', () => {
@@ -58,4 +58,16 @@ test('counts Unicode code points rather than UTF-16 code units', () => {
 test('blocks accounts with an active ban and permits active accounts', async () => {
   await assert.rejects(assertActive('banned-user'), (error) => error.code === 'permission-denied');
   await assert.doesNotReject(assertActive('active-user'));
+});
+
+test('accepts generated ID lengths from 3 through 12 digits', () => {
+  for (const digits of [3, 4, 5, 7, 12]) {
+    assert.equal(validateGeneratedIdDigits(digits), digits);
+  }
+});
+
+test('rejects invalid generated ID lengths', () => {
+  for (const digits of [0, 2, 13, 7.5, 'seven', null]) {
+    assert.throws(() => validateGeneratedIdDigits(digits), (error) => error.code === 'invalid-argument');
+  }
 });
