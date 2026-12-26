@@ -47,7 +47,7 @@ service cloud.firestore {
         && (roomOwner(roomId)
           || (roomAdmin(roomId)
             && request.resource.data.uid != get(/databases/$(database)/documents/audioRooms/$(roomId)).data.hostUid
-            && !exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(request.resource.data.uid)));
+            && !exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(request.resource.data.uid))));
     }
 
     match /platformConfig/{configId} {
