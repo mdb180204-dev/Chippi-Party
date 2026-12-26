@@ -24,6 +24,10 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/audioRooms/$(roomId)/admins/$(request.auth.uid));
     }
 
+    match /platformConfig/{configId} {
+      allow read: if activeUser() && configId == 'identifierPolicy';
+      allow write: if false;
+    }
     match /accountBans/{uid} { allow read, write: if false; }
     match /platformRoles/{id} { allow read, write: if false; }
     match /adminAuditLogs/{id} { allow read, write: if false; }
