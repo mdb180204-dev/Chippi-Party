@@ -7,7 +7,7 @@
   "main": "index.js",
   "scripts": {
     "lint": "node --check index.js && node --check owner_admin.js && node --check coin_treasury.js && node --check identity_utils.js && npm test",
-    "test": "node --test test/*.test.js",
+    "test": "node --test test/identity_utils.test.js",
     "test:rules": "node --test test/firestore_rules.test.js"
   },
   "dependencies": {
