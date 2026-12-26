@@ -1,4 +1,5 @@
 import 'package:cloud_functions/cloud_functions.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 class OwnerIdentifierAdminScreen extends StatefulWidget {
@@ -15,6 +16,25 @@ class _OwnerIdentifierAdminScreenState extends State<OwnerIdentifierAdminScreen>
   bool _roomId = false;
   bool _busy = false;
   String? _message;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPolicy();
+  }
+
+  Future<void> _loadPolicy() async {
+    try {
+      final snapshot = await FirebaseFirestore.instance
+          .collection('platformConfig').doc('identifierPolicy').get();
+      final data = snapshot.data() ?? <String, dynamic>{};
+      if (!mounted) return;
+      _userDigitsController.text = ((data['userIdDigits'] as num?)?.toInt() ?? 7).toString();
+      _roomDigitsController.text = ((data['roomIdDigits'] as num?)?.toInt() ?? 7).toString();
+    } catch (_) {
+      if (mounted) setState(() => _message = 'Could not load the saved ID settings.');
+    }
+  }
 
   @override
   void dispose() {
