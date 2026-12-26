@@ -44,7 +44,10 @@ class IdentityService {
         final registryRef = _db.collection('userIds').doc(currentId);
         final registrySnapshot = await transaction.get(registryRef);
         if (registrySnapshot.exists) {
-          if (registrySnapshot.data()?['uid'] == user.uid) return currentId;
+          if (registrySnapshot.data()?['uid'] == user.uid && registrySnapshot.data()?['retired'] != true) return currentId;
+          if (registrySnapshot.data()?['retired'] == true) {
+            throw StateError('This User ID has been retired and cannot be reused. Please contact support.');
+          }
           throw StateError('User ID registry conflict. Please contact support.');
         }
         transaction.set(registryRef, {
