@@ -1,0 +1,60 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const Module = require('node:module');
+
+class MockHttpsError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.code = code;
+  }
+}
+
+const originalLoad = Module._load;
+Module._load = function (request, parent, isMain) {
+  if (request === 'firebase-functions/v2/https') return { HttpsError: MockHttpsError };
+  if (request === 'firebase-admin/firestore') {
+    return {
+      getFirestore: () => ({
+        collection: (name) => ({
+          doc: (id) => ({
+            get: async () => ({
+              data: () => name === 'accountBans' && id === 'banned-user' ? { active: true } : { active: false },
+            }),
+          }),
+        }),
+      }),
+    };
+  }
+  return originalLoad.call(this, request, parent, isMain);
+};
+
+const { normalizePublicIdentifier, assertActive } = require('../identity_utils');
+Module._load = originalLoad;
+
+test('normalizes Unicode identifiers to NFC and trims whitespace', () => {
+  assert.equal(normalizePublicIdentifier('  Cafe\u0301  '), 'Café');
+});
+
+test('accepts numeric, alphanumeric, and custom readable IDs', () => {
+  for (const value of ['1234567', '1234', 'Chippi_One', 'Room-Alpha.2', 'নম্বর ১২']) {
+    assert.equal(normalizePublicIdentifier(value), value);
+  }
+});
+
+test('rejects empty, oversized, path-like, control, and unsupported identifiers', () => {
+  for (const value of ['', '   ', 'a'.repeat(33), 'room/id', 'room\\id', 'room\nname', 'room@name']) {
+    assert.throws(() => normalizePublicIdentifier(value), (error) => error.code === 'invalid-argument');
+  }
+});
+
+test('counts Unicode code points rather than UTF-16 code units', () => {
+  assert.equal(normalizePublicIdentifier('😀'.repeat(32)), '😀'.repeat(32));
+  assert.throws(() => normalizePublicIdentifier('😀'.repeat(33)), (error) => error.code === 'invalid-argument');
+});
+
+test('blocks accounts with an active ban and permits active accounts', async () => {
+  await assert.rejects(assertActive('banned-user'), (error) => error.code === 'permission-denied');
+  await assert.doesNotReject(assertActive('active-user'));
+});
