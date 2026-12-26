@@ -56,6 +56,9 @@ jobs:
           npm install --no-package-lock
           npm test
 
+      - name: Run Firestore security rules emulator tests
+        run: npx --yes firebase-tools@13.29.1 emulators:exec --only firestore --project demo-chippi-party "cd functions && npm run test:rules"
+
       - name: Analyze Flutter code
         run: flutter analyze
 
