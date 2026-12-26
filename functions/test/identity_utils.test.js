@@ -50,8 +50,9 @@ test('rejects empty, oversized, path-like, control, and unsupported identifiers'
 });
 
 test('counts Unicode code points rather than UTF-16 code units', () => {
-  assert.equal(normalizePublicIdentifier('😀'.repeat(32)), '😀'.repeat(32));
-  assert.throws(() => normalizePublicIdentifier('😀'.repeat(33)), (error) => error.code === 'invalid-argument');
+  const letter = String.fromCodePoint(0x10400);
+  assert.equal(normalizePublicIdentifier(letter.repeat(32)), letter.repeat(32));
+  assert.throws(() => normalizePublicIdentifier(letter.repeat(33)), (error) => error.code === 'invalid-argument');
 });
 
 test('blocks accounts with an active ban and permits active accounts', async () => {
