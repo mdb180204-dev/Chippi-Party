@@ -23,6 +23,10 @@ async function assertActive(uid) {
   }
 }
 
+function isActiveUserIdRegistryEntry(data) {
+  return !!data && data.retired !== true && typeof data.uid === 'string' && data.uid.length > 0;
+}
+
 function validateGeneratedIdDigits(value, label = 'ID length') {
   const digits = Number(value);
   if (!Number.isInteger(digits) || digits < 3 || digits > 12) {
@@ -31,4 +35,4 @@ function validateGeneratedIdDigits(value, label = 'ID length') {
   return digits;
 }
 
-module.exports = { normalizePublicIdentifier, assertActive, validateGeneratedIdDigits };
+module.exports = { normalizePublicIdentifier, assertActive, validateGeneratedIdDigits, isActiveUserIdRegistryEntry };
