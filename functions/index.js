@@ -5,7 +5,7 @@ const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 // Initialize the Admin SDK before loading modules that call getFirestore().
 initializeApp();
 const db = getFirestore();
-const { normalizePublicIdentifier, assertActive } = require('./identity_utils');
+const { normalizePublicIdentifier, assertActive, validateGeneratedIdDigits } = require('./identity_utils');
 const allowedGiftPrices = new Set([100, 500, 1000, 5000, 10000, 50000, 100000, 500000, 1000000, 2000000]);
 
 exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, async (request) => {
@@ -261,12 +261,8 @@ exports.requestDiamondExchange = onCall({ region: 'asia-south1' }, async (reques
 exports.ownerSetPublicIdPolicy = onCall({ region: 'asia-south1' }, async (request) => {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
   await requireOwner(request.auth.uid);
-  const userIdDigits = Number(request.data?.userIdDigits);
-  const roomIdDigits = Number(request.data?.roomIdDigits);
-  if (!Number.isInteger(userIdDigits) || userIdDigits < 3 || userIdDigits > 12 ||
-      !Number.isInteger(roomIdDigits) || roomIdDigits < 3 || roomIdDigits > 12) {
-    throw new HttpsError('invalid-argument', 'User ID and Room ID lengths must each be between 3 and 12 digits.');
-  }
+  const userIdDigits = validateGeneratedIdDigits(request.data?.userIdDigits, 'User ID length');
+  const roomIdDigits = validateGeneratedIdDigits(request.data?.roomIdDigits, 'Room ID length');
   const ref = db.collection('platformConfig').doc('identifierPolicy');
   const auditRef = db.collection('adminAuditLogs').doc();
   await db.runTransaction(async (tx) => {
