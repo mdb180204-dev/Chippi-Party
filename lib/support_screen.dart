@@ -1,4 +1,5 @@
 import 'package:cloud_functions/cloud_functions.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 class SupportScreen extends StatefulWidget {
@@ -10,6 +11,16 @@ class _SupportScreenState extends State<SupportScreen> {
   final message = TextEditingController();
   String category = 'Account';
   bool sending = false;
+  late final Future<String> supportContact = _loadSupportContact();
+  Future<String> _loadSupportContact() async {
+    try {
+      final snapshot = await FirebaseFirestore.instance.collection('platformConfig').doc('global').get();
+      final settings = snapshot.data()?['settings'];
+      final support = settings is Map ? settings['support'] : null;
+      final value = support is Map ? support['contactText'] : null;
+      return value?.toString().trim() ?? '';
+    } catch (_) { return ''; }
+  }
   static const categories = ['Account', 'Audio Room', 'Gift or Wallet', 'Safety', 'Feedback', 'Other'];
   @override
   void dispose() { message.dispose(); super.dispose(); }
@@ -44,7 +55,24 @@ class _SupportScreenState extends State<SupportScreen> {
       const SizedBox(height: 12),
       FilledButton.icon(onPressed: sending ? null : submit, icon: const Icon(Icons.send), label: Text(sending ? 'Submitting...' : 'Submit Ticket')),
       const SizedBox(height: 12),
-      const Text('Support tickets are stored securely for the platform team. Response time depends on staff availability.', style: TextStyle(color: Colors.white60)),
+      FutureBuilder<String>(
+        future: supportContact,
+        builder: (context, snapshot) {
+          final contact = snapshot.data?.trim() ?? '';
+          if (contact.isEmpty) return const Text('Support tickets are stored securely for the platform team. Response time depends on staff availability.', style: TextStyle(color: Colors.white60));
+          return Card(
+            color: const Color(0xFF24143B),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('Official Support Contact', style: TextStyle(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 6),
+                SelectableText(contact, style: const TextStyle(color: Colors.white70)),
+              ]),
+            ),
+          );
+        },
+      ),
     ]),
   );
 }

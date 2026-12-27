@@ -56,9 +56,23 @@ class AudioRoomService {
   Future<AudioRoomInfo> createRoom({required String title, required String category, required int seatCount}) async {
     final user = _auth.currentUser;
     if (user == null) throw StateError('Please login first.');
-    if (![3,5,10,16,20,30].contains(seatCount)) throw ArgumentError('Invalid seat count.');
-    const allowedCategories = ['Boss Room', 'Chippi Room', 'Birthday Room'];
-    if (!allowedCategories.contains(category)) throw ArgumentError('Invalid room category.');
+    final configSnap = await _firestore.collection('platformConfig').doc('global').get();
+    final settings = configSnap.data()?['settings'] as Map<String, dynamic>? ?? {};
+    final roomSettings = settings['rooms'] as Map<String, dynamic>? ?? {};
+    if (roomSettings['creationEnabled'] == false) {
+      throw StateError('Room creation is temporarily disabled by the platform Owner.');
+    }
+    final configuredSeats = (roomSettings['allowedSeatCounts'] as List<dynamic>?)
+        ?.whereType<num>().map((value) => value.toInt()).toSet() ?? {3, 5, 10, 16, 20, 30};
+    final configuredCategories = (roomSettings['allowedCategories'] as List<dynamic>?)
+        ?.whereType<String>().toSet() ?? {'Boss Room', 'Chippi Room', 'Birthday Room'};
+    if (![3,5,10,16,20,30].contains(seatCount) || !configuredSeats.contains(seatCount)) {
+      throw ArgumentError('This microphone seat option is not currently available.');
+    }
+    if (!{'Boss Room', 'Chippi Room', 'Birthday Room'}.contains(category) ||
+        !configuredCategories.contains(category)) {
+      throw ArgumentError('This room category is not currently available.');
+    }
     final cleanTitle = title.trim();
     if (cleanTitle.isEmpty || cleanTitle.length > 40) throw ArgumentError('Enter a room name (up to 40 characters).');
     final channel = 'chippi_${DateTime.now().microsecondsSinceEpoch}_${user.uid.hashCode.abs()}';

@@ -1,6 +1,8 @@
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 
 import 'audio_room.dart';
@@ -66,11 +68,105 @@ class AuthGate extends StatelessWidget {
         }
 
         if (snapshot.hasData) {
-          return const MainNavigation();
+          return const PlatformAccessGate();
         }
 
         return const GoogleLoginScreen();
       },
+    );
+  }
+}
+
+class PlatformAccessGate extends StatefulWidget {
+  const PlatformAccessGate({super.key});
+
+  @override
+  State<PlatformAccessGate> createState() => _PlatformAccessGateState();
+}
+
+class _PlatformAccessGateState extends State<PlatformAccessGate> {
+  late final Future<bool> _maintenanceFuture = _checkMaintenance();
+
+  Future<bool> _checkMaintenance() async {
+    try {
+      final roleResult = await FirebaseFunctions.instanceFor(region: 'asia-south1')
+          .httpsCallable('getMyPlatformRole').call();
+      final role = (roleResult.data as Map?)?['role']?.toString() ?? '';
+      if (role == 'Owner') return false;
+
+      final config = await FirebaseFirestore.instance
+          .collection('platformConfig').doc('global').get();
+      final settings = config.data()?['settings'];
+      if (settings is! Map) return false;
+      final maintenance = settings['maintenance'];
+      return maintenance is Map && maintenance['enabled'] == true;
+    } catch (_) {
+      // A temporary configuration read failure must not lock users out.
+      return false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<bool>(
+      future: _maintenanceFuture,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Scaffold(
+            backgroundColor: Color(0xFF120B24),
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+        if (snapshot.data == true) {
+          return const MaintenanceScreen();
+        }
+        return const MainNavigation();
+      },
+    );
+  }
+}
+
+class MaintenanceScreen extends StatelessWidget {
+  const MaintenanceScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF120B24),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+            future: FirebaseFirestore.instance.collection('platformConfig').doc('global').get(),
+            builder: (context, snapshot) {
+              final settings = snapshot.data?.data()?['settings'];
+              final maintenance = settings is Map ? settings['maintenance'] : null;
+              final message = maintenance is Map
+                  ? maintenance['message']?.toString()
+                  : null;
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.build_circle_outlined,
+                      color: Colors.pinkAccent, size: 76),
+                  const SizedBox(height: 20),
+                  const Text('Chippi Party is under maintenance',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 12),
+                  Text(
+                    message?.isNotEmpty == true
+                        ? message!
+                        : 'We are making improvements. Please try again later.',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white70),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
     );
   }
 }
