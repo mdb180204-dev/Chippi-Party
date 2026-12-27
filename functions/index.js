@@ -122,8 +122,11 @@ exports.followUser = onCall({ region: 'asia-south1' }, async (request) => {
   const followerProfile = followerProfileSnap.data() || {};
   const followingRef = db.collection('follows').doc(followerUid).collection('following').doc(targetUid);
   const followerRef = db.collection('follows').doc(targetUid).collection('followers').doc(followerUid);
+  const messageBlockRef = db.collection('messageBlocks').doc(followerUid).collection('recipients').doc(targetUid);
   await db.runTransaction(async (tx) => {
     const existing = await tx.get(followingRef);
+    // Following again removes the directional Inbox block created by an earlier unfollow.
+    tx.delete(messageBlockRef);
     if (existing.exists) return;
     tx.set(followingRef, { uid: targetUid, publicId: targetPublicId, name: String(targetProfile.name || 'Chippi Party User'), createdAt: FieldValue.serverTimestamp() });
     tx.set(followerRef, { uid: followerUid, publicId: String(followerProfile.userId || ''), name: String(followerProfile.name || 'Chippi Party User'), createdAt: FieldValue.serverTimestamp() });
@@ -143,9 +146,16 @@ exports.unfollowUser = onCall({ region: 'asia-south1' }, async (request) => {
   const targetUid = targetSnap.data().uid;
   const followingRef = db.collection('follows').doc(followerUid).collection('following').doc(targetUid);
   const followerRef = db.collection('follows').doc(targetUid).collection('followers').doc(followerUid);
+  const messageBlockRef = db.collection('messageBlocks').doc(followerUid).collection('recipients').doc(targetUid);
   await db.runTransaction(async (tx) => {
     const existing = await tx.get(followingRef);
     if (!existing.exists) return;
+    // Persist the unfollow event so the three-message first-contact allowance cannot bypass it.
+    tx.set(messageBlockRef, {
+      senderUid: followerUid,
+      recipientUid: targetUid,
+      blockedAt: FieldValue.serverTimestamp()
+    });
     tx.delete(followingRef);
     tx.delete(followerRef);
     tx.set(db.collection('users').doc(followerUid), { followingCount: FieldValue.increment(-1) }, { merge: true });
