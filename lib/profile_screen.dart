@@ -216,6 +216,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     }
                     setSheetState(() => saving = true);
                     try {
+                      // Ensure the user's public ID/profile document exists before updating profile fields.
+                      await IdentityService().ensureUserId();
                       await _profileRef.set({
                         'name': cleanName,
                         'country': selectedCountry,
