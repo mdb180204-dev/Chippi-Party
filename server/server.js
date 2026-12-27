@@ -54,7 +54,7 @@ app.get("/", (req, res) => {
 
 app.post("/rtc-token", requireFirebaseUser, async (req, res) => {
   try {
-    const { channelName, uid } = req.body;
+    const { channelName, roomId, uid } = req.body;
 
     if (!APP_ID || !APP_CERTIFICATE) {
       return res.status(500).json({ error: "Agora credentials are missing" });
@@ -68,6 +68,32 @@ app.post("/rtc-token", requireFirebaseUser, async (req, res) => {
       uid > 4294967295
     ) {
       return res.status(400).json({ error: "Invalid channelName or uid" });
+    }
+
+    if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(roomId)) {
+      return res.status(400).json({ error: "Invalid roomId" });
+    }
+
+    // Verify room/channel binding and active kick status on the trusted server.
+    const roomRef = db().collection("audioRooms").doc(roomId);
+    const [roomSnap, kickSnap] = await Promise.all([
+      roomRef.get(),
+      roomRef.collection("kicks").doc(req.user.uid).get()
+    ]);
+    if (!roomSnap.exists || roomSnap.get("isActive") !== true ||
+        roomSnap.get("channelName") !== channelName) {
+      return res.status(403).json({ error: "Audio room is unavailable" });
+    }
+    if (kickSnap.exists) {
+      const kick = kickSnap.data() || {};
+      const expiresAt = kick.expiresAt;
+      const permanent = kick.permanent === true;
+      const activeTimedKick = expiresAt && typeof expiresAt.toMillis === "function" &&
+        expiresAt.toMillis() > Date.now();
+      if (permanent || activeTimedKick) {
+        return res.status(403).json({ error: "You are currently kicked from this room" });
+      }
+      await kickSnap.ref.delete();
     }
 
     const currentTime = Math.floor(Date.now() / 1000);

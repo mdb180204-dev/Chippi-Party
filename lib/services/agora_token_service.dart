@@ -10,6 +10,7 @@ class AgoraTokenService {
 
   static Future<Map<String, dynamic>> getToken({
     required String channelName,
+    required String roomId,
     required int uid,
   }) async {
     final user = FirebaseAuth.instance.currentUser;
@@ -37,6 +38,7 @@ class AgoraTokenService {
 
       request.write(jsonEncode({
         'channelName': channelName,
+        'roomId': roomId,
         'uid': uid,
       }));
 
