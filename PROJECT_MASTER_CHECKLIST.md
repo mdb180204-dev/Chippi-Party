@@ -118,3 +118,12 @@ Record each result as **Pass / Fail / Not run**, with commit SHA, workflow run o
 - No PRs were merged, closed or deleted during this audit. No production Firebase/Render/Agora deployment was performed.
 - Main is not yet a complete integration of all requested features. Analyzer success or a branch APK does not prove that.
 - Next priority: finish main CI retry; reconcile #45/#46 into one Inbox + Room Music branch; validate room-access chain #37–#47 in dependency order; validate identity #11/#49/#50; reconcile recharge/wallet legacy PRs with current currency rules.
+
+
+## Consolidation work started — 2026-12-27
+
+- PR #45 is now the proposed canonical branch for Inbox + Room Music rule integration.
+- Its latest commit is `d45cf69285f23ee1492d12c90d59aa077fc9636a`. The two distinct final rules changes from #45 and #46 were reconciled in one `firestore.rules` implementation: keep #45's follow/unfollow message counter and block logic; retain #46's active room + admitted member + non-kicked Admin music-control restriction; preserve validated YouTube/phone command fields and only the `music/playback` document.
+- PR #45 description updated to document that it supersedes the overlapping rules-only purpose of #46. PR #46 remains open and unchanged until CI and diff review pass; it has not been merged or closed.
+- CI runs triggered on the consolidated branch: Functions/Firestore run **52160262033**, Android Build **52160261969**, and duplicate Functions/Firestore run **52160256114**. At the time of this update, all were still in progress; no result is claimed.
+- Next gate: inspect all emulator test results (including Inbox first 3 text+voice messages, follow-back, explicit unfollow block, room Owner/Admin/member music permissions), Android build, and then decide whether #46 can safely be closed as superseded.
