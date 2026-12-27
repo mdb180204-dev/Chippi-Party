@@ -38,10 +38,10 @@ jobs:
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           echo "$KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
-          printf 'storePassword=%s\n' "$KEYSTORE_PASSWORD" > android/key.properties
-          printf 'keyPassword=%s\n' "$KEY_PASSWORD" >> android/key.properties
-          printf 'keyAlias=%s\n' "$KEY_ALIAS" >> android/key.properties
-          printf 'storeFile=upload-keystore.jks\n' >> android/key.properties
+          printf 'storePassword=%s\\n' "$KEYSTORE_PASSWORD" > android/key.properties
+          printf 'keyPassword=%s\\n' "$KEY_PASSWORD" >> android/key.properties
+          printf 'keyAlias=%s\\n' "$KEY_ALIAS" >> android/key.properties
+          printf 'storeFile=upload-keystore.jks\\n' >> android/key.properties
 
       - name: Install dependencies
         run: flutter pub get
@@ -62,10 +62,10 @@ jobs:
       - name: Analyze Flutter code
         run: flutter analyze
 
-      - name: Build Signed Release APK with transient network retry
+      - name: Build Signed ARM64 Release APK with transient network retry
         run: |
           for attempt in 1 2 3; do
-            if flutter build apk --release; then
+            if flutter build apk --release --target-platform android-arm64; then
               exit 0
             fi
             if [ "$attempt" -lt 3 ]; then
@@ -81,8 +81,8 @@ jobs:
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
           "$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk
 
-      - name: Upload APK
+      - name: Upload ARM64 APK
         uses: actions/upload-artifact@v4
         with:
-          name: chippi-party-release-apk
+          name: chippi-party-arm64-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
