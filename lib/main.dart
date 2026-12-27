@@ -1,7 +1,7 @@
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_functions/cloud_functions.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import 'audio_room.dart';
@@ -55,6 +55,33 @@ class ChippiPartyApp extends StatelessWidget {
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key});
 
+  Future<Map<String, dynamic>> _loadAccountStatus(String uid) async {
+    // Read only the signed-in user's own status documents. This avoids making
+    // login depend on a deployed Cloud Function (which requires Blaze billing).
+    final firestore = FirebaseFirestore.instance;
+    final results = await Future.wait([
+      firestore.collection('accountBans').doc(uid).get(),
+      firestore.collection('platformRoles').doc(uid).get(),
+    ]);
+    final ban = results[0].data() ?? <String, dynamic>{};
+    final roleData = results[1].data() ?? <String, dynamic>{};
+    final role = (roleData['role'] as String?) ?? 'User';
+    return {
+      'banned': ban['active'] == true,
+      'reason': ban['active'] == true ? (ban['reason'] as String? ?? '') : '',
+      'role': role,
+      'hierarchy': {
+        'parentUid': (roleData['parentUid'] as String?) ?? '',
+        'canViewTeamFinancials': ['Manager', 'Super Admin', 'Admin', 'BD', 'Agency'].contains(role),
+        'visibleFields': role == 'BD'
+            ? ['usdBalance', 'diamondBalance']
+            : ['Manager', 'Super Admin', 'Admin', 'Agency'].contains(role)
+                ? ['usdBalance']
+                : <String>[],
+      },
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<User?>(
@@ -68,10 +95,7 @@ class AuthGate extends StatelessWidget {
 
         if (snapshot.hasData) {
           return FutureBuilder<Map<String, dynamic>>(
-            future: FirebaseFunctions.instanceFor(region: 'asia-south1')
-                .httpsCallable('getMyAccountStatus')
-                .call()
-                .then((result) => Map<String, dynamic>.from(result.data as Map)),
+            future: _loadAccountStatus(snapshot.data!.uid),
             builder: (context, status) {
               if (status.connectionState == ConnectionState.waiting) {
                 return const Scaffold(body: Center(child: CircularProgressIndicator()));
