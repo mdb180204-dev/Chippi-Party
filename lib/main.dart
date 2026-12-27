@@ -77,8 +77,42 @@ class AuthGate extends StatelessWidget {
                 return const Scaffold(body: Center(child: CircularProgressIndicator()));
               }
               if (status.hasError) {
-                return const Scaffold(
-                  body: Center(child: Text('Unable to verify account status. Please check your connection and retry.')),
+                final error = status.error;
+                return Scaffold(
+                  backgroundColor: const Color(0xFF120B24),
+                  body: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.cloud_off, color: Colors.orangeAccent, size: 56),
+                          const SizedBox(height: 16),
+                          const Text(
+                            'Unable to verify account status.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                          ),
+                          const SizedBox(height: 12),
+                          const Text(
+                            'The account-status service could not be reached. Please share the diagnostic details below with support.',
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 12),
+                          SelectableText(
+                            error?.toString() ?? 'Unknown account-status error',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(color: Colors.orangeAccent, fontSize: 12),
+                          ),
+                          const SizedBox(height: 20),
+                          FilledButton(
+                            onPressed: () => FirebaseAuth.instance.signOut(),
+                            child: const Text('Sign out and retry'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 );
               }
               if (status.data?['banned'] == true) {
