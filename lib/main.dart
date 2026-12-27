@@ -1,7 +1,7 @@
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_functions/cloud_functions.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import 'audio_room.dart';
@@ -55,6 +55,33 @@ class ChippiPartyApp extends StatelessWidget {
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key});
 
+  Future<Map<String, dynamic>> _loadAccountStatus(String uid) async {
+    // Read only the signed-in user's own status documents. This avoids making
+    // login depend on a deployed Cloud Function (which requires Blaze billing).
+    final firestore = FirebaseFirestore.instance;
+    final results = await Future.wait([
+      firestore.collection('accountBans').doc(uid).get(),
+      firestore.collection('platformRoles').doc(uid).get(),
+    ]);
+    final ban = results[0].data() ?? <String, dynamic>{};
+    final roleData = results[1].data() ?? <String, dynamic>{};
+    final role = (roleData['role'] as String?) ?? 'User';
+    return {
+      'banned': ban['active'] == true,
+      'reason': ban['active'] == true ? (ban['reason'] as String? ?? '') : '',
+      'role': role,
+      'hierarchy': {
+        'parentUid': (roleData['parentUid'] as String?) ?? '',
+        'canViewTeamFinancials': ['Manager', 'Super Admin', 'Admin', 'BD', 'Agency'].contains(role),
+        'visibleFields': role == 'BD'
+            ? ['usdBalance', 'diamondBalance']
+            : ['Manager', 'Super Admin', 'Admin', 'Agency'].contains(role)
+                ? ['usdBalance']
+                : <String>[],
+      },
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<User?>(
@@ -68,17 +95,48 @@ class AuthGate extends StatelessWidget {
 
         if (snapshot.hasData) {
           return FutureBuilder<Map<String, dynamic>>(
-            future: FirebaseFunctions.instanceFor(region: 'asia-south1')
-                .httpsCallable('getMyAccountStatus')
-                .call()
-                .then((result) => Map<String, dynamic>.from(result.data as Map)),
+            future: _loadAccountStatus(snapshot.data!.uid),
             builder: (context, status) {
               if (status.connectionState == ConnectionState.waiting) {
                 return const Scaffold(body: Center(child: CircularProgressIndicator()));
               }
               if (status.hasError) {
-                return const Scaffold(
-                  body: Center(child: Text('Unable to verify account status. Please check your connection and retry.')),
+                final error = status.error;
+                return Scaffold(
+                  backgroundColor: const Color(0xFF120B24),
+                  body: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.cloud_off, color: Colors.orangeAccent, size: 56),
+                          const SizedBox(height: 16),
+                          const Text(
+                            'Unable to verify account status.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                          ),
+                          const SizedBox(height: 12),
+                          const Text(
+                            'The account-status service could not be reached. Please share the diagnostic details below with support.',
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 12),
+                          SelectableText(
+                            error?.toString() ?? 'Unknown account-status error',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(color: Colors.orangeAccent, fontSize: 12),
+                          ),
+                          const SizedBox(height: 20),
+                          FilledButton(
+                            onPressed: () => FirebaseAuth.instance.signOut(),
+                            child: const Text('Sign out and retry'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 );
               }
               if (status.data?['banned'] == true) {
