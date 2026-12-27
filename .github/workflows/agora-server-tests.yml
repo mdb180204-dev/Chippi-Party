@@ -1,0 +1,35 @@
+name: Agora Server Tests
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'server/**'
+      - '.github/workflows/agora-server-tests.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'server/**'
+      - '.github/workflows/agora-server-tests.yml'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install server dependencies
+        run: npm install --no-audit --no-fund
+      - name: Run Agora webhook unit tests
+        run: npm test
+      - name: Check server JavaScript syntax
+        run: node --check server.js
