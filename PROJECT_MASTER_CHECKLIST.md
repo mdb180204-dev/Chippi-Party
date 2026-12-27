@@ -84,3 +84,37 @@ Record each result as **Pass / Fail / Not run**, with commit SHA, workflow run o
 - Rocket-event leftover/unallocated coins are discarded, not carried forward.
 - Inbox first-three-message allowance applies to combined text/voice per sender-recipient pair when there has been no unfollow; unfollow blocks both immediately.
 - Assistant is a badge only, not a permission-bearing role.
+
+
+## Detailed audit update — 2026-12-27
+
+### Verified repository facts
+- Open PR count at audit time: **44**. Main points to `ab2ba21f81e897c21974ff262aabf3b38ee2e72c` (the checklist commit).
+- PR #50 is a one-commit login diagnostic change limited to `lib/main.dart`, stacked on #49. Its Android Build #52106613977 passed, but the actual login root cause remains unknown until the diagnostic is exercised on-device.
+- PR #49 is a broad 16-file identity/retired-ID change with many follow-up commits, Firestore syntax repairs and emulator test wiring. End-to-end migration tests are still required.
+- PR #48 changes only `docs/rocket-event-spec.md`; it is a specification, not a runtime Rocket feature.
+- PR #45 and #46 are a confirmed divergence/overlap: both have 43 commits, both touch the same 11 files and share base `feat/room-music-youtube`. Their tips diverge by one unique commit on each side. #45 contains Inbox follow-back/unfollow changes and music-rule revisions; #46 contains a different music-rule revision and Inbox changes too. Do not merge blindly; reconcile Firestore rules and preserve all tests/behavior in one canonical branch.
+- PR #47 is a 10-commit targeted follow-up stacked on #44, touching room entry, Firestore rules and emulator tests.
+- PR #43 is stacked on #42 and has 59 commits touching security, roles, private inbox, photo/voice messaging, room membership and rules; it is not a small isolated rules patch.
+- PR #42 is stacked on #41 and changes nine UI files including Home, Profile, Wallet and Audio Room.
+- PR #40 is an 8-commit secure Agora follow-up stacked on #39; #39 is room UI, #38 Home, #37 Owner configuration.
+- PR #36 adds trusted Agora webhook membership/server-verified presence and still needs live webhook configuration and tests.
+- PR #33 is a 40-commit Daily Sign-in implementation stacked on #32; final branded assets, real-device synchronized entry-effect behavior, tests and deployment remain.
+- PR #32 is only a timezone/specification foundation; weekly Room Support payout workflow is not implemented.
+- PRs #22–#28 form a recharge/reversal chain with dependencies; review ancestry before merge.
+- PR #19 is a Crystal-era implementation. Later changes removed Crystal and obsolete Diamond-to-USD estimates; reconcile before any merge.
+- PR #11 is a broad identity/roles/treasury implementation and #49 depends on it. Inspect current final state against newer wallet/currency rules.
+- PR #4 and #5 overlap substantially in profile onboarding/shared room-seat foundation; avoid duplicating shared commits.
+- PR #3 is initial shared-seat work; #6 expanded room controls/chat. #9/#10 are early social/reference layers and need unique-requirement review.
+
+### Current CI result and diagnosed failure
+- Verify run **52159484550**: Functions check **passed**; Flutter dependency install and `flutter analyze` passed (“No issues found”); debug APK build was still running at last poll.
+- Android Build run **52159484541** on the same main commit: setup, dependencies and Flutter analyze passed, but signed Release APK build failed during Gradle dependency resolution. Exact error: Maven Central HTTP **429 Too Many Requests** resolving Kotlin 1.9.23 artifacts. This is an external dependency rate-limit/network failure, not a Dart analyzer/source compilation error.
+- GitHub accepted a retry of the failed Android job. At last poll, the retry was queued; result **pending**. Do not mark release build passed until completion and artifact upload.
+- Earlier Android Build #52106613977 (#50) and #52103112836 (#49) passed; these do not replace emulator/device/production verification.
+
+### Audit conclusion
+- Duplicate/overlapping work is confirmed, especially #45/#46 and stacked chains #37–#43 and #41–#47.
+- No PRs were merged, closed or deleted during this audit. No production Firebase/Render/Agora deployment was performed.
+- Main is not yet a complete integration of all requested features. Analyzer success or a branch APK does not prove that.
+- Next priority: finish main CI retry; reconcile #45/#46 into one Inbox + Room Music branch; validate room-access chain #37–#47 in dependency order; validate identity #11/#49/#50; reconcile recharge/wallet legacy PRs with current currency rules.
