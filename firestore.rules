@@ -391,21 +391,22 @@ service cloud.firestore {
           && request.resource.data.volume <= 100
           && request.resource.data.updatedAt is timestamp;
         }
-        function canControlMusic() {
-          let roomPath = /databases/$(database)/documents/audioRooms/$(roomId);
-          return signedIn()
-            && exists(roomPath)
-            && get(roomPath).data.isActive == true
-            && (get(roomPath).data.hostUid == request.auth.uid
-              || (canEnterRoom(roomId) && roomAdmin(roomId)));
-        }
         allow read: if playbackId == 'playback' && canEnterRoom(roomId);
-        // Only the active Room Owner or a currently admitted, non-kicked Room Admin may control playback.
-        // Ordinary members may read the shared state but cannot modify or delete it.
+        // Keep owner and active-admin grants separate so each branch is evaluated independently.
         allow create, update: if playbackId == 'playback'
-          && canControlMusic()
+          && signedIn()
+          && roomOwner(roomId)
           && validMusicCommand();
-        allow delete: if playbackId == 'playback' && canControlMusic();
+        allow create, update: if playbackId == 'playback'
+          && canEnterRoom(roomId)
+          && roomAdmin(roomId)
+          && validMusicCommand();
+        allow delete: if playbackId == 'playback'
+          && signedIn()
+          && roomOwner(roomId);
+        allow delete: if playbackId == 'playback'
+          && canEnterRoom(roomId)
+          && roomAdmin(roomId);
       }
       match /messages/{messageId} {
         allow read: if canEnterRoom(roomId);
