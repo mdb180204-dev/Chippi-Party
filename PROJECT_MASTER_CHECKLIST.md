@@ -1,0 +1,86 @@
+# Chippi Party — Master Project Checklist
+
+**Audit date:** 2026-12-27  
+**Repository:** `mdb180204-dev/Chippi-Party`  
+**Purpose:** Single source of truth for work status and to prevent duplicate implementation.
+
+> This is an inventory and control checklist, not a claim that every feature is complete. An open PR is not integrated code. A green CI build proves only the checks in that workflow; it does not prove production Firebase deployment or real-device behavior.
+
+## Working rules (effective immediately)
+
+1. Before starting a task, search this checklist, open PRs, branches, and recent commits.
+2. One feature area gets one integration owner/branch at a time. Do not create another PR for the same feature unless it fixes a clearly identified defect or is a deliberate follow-up with a documented dependency.
+3. Prefer extending the existing canonical PR/branch. Close or supersede stale duplicates only after checking their unique commits and dependencies.
+4. Do not merge stacked PRs out of order. Review base/head ancestry and changed files first.
+5. A feature is **Done** only after code review, relevant automated tests, security-rule/emulator tests, and required real Android/Firebase/Agora verification. Mark deployment separately.
+6. No production Firebase rules/functions/config changes are assumed or performed by a successful GitHub build.
+7. Keep scope Android + audio rooms only. No video live rooms or PK Battle.
+8. Do not add unapproved commission, exchange, or Diamond-to-USD rates. Keep wallet currencies to CC, Diamonds, and USD.
+
+## Current repository audit
+
+- The repository has many open PRs and feature branches. Several concern the same broad areas (especially room security/access, profile/wallet UI, and identity), so the risk of overlapping work is real.
+- Several PR descriptions explicitly say they are stacked on another PR or still need emulator/device checks. These must not be treated as independent completed features.
+- A successful Android CI run exists for the recent account-status diagnostic branch (run #52106613977, as previously checked). This does not resolve the actual sign-in failure until the diagnostic is tested on the user's Android device and its returned error is understood.
+- The README contains only the project name; this checklist is the first central project-status document.
+- No PR is declared merged or deployed by this checklist.
+
+## Canonical workstream checklist
+
+| Workstream | Current known work / PR references | Status | Next acceptance gate |
+|---|---|---|---|
+| Login and account status | #50 diagnostics; related account-status/Firestore branches | In progress | Install latest signed APK, reproduce login, capture exact callable error, fix root cause; test sign-in/sign-out and restricted accounts |
+| Public User ID / Room ID | #11 identity foundation; #49 retired-ID tombstones; custom format policy | In progress | Emulator tests for custom numeric/text IDs, separate namespaces, uniqueness, retired-ID rejection, migration and Owner-only changes |
+| Audio room core and UI | #3, #6, #39 | Overlapping / consolidate | Select one canonical room implementation; verify create/join/leave/rejoin, seat counts 3/5/10/16/20/30, chat, gifts, sharing and lifecycle on real Android |
+| Room access, Firestore rules and Agora | #14, #15, #30, #36, #40, #43, #47 plus related fix branches | High overlap / security-critical | Compare diffs and dependencies; retain one coherent rules/auth path; pass emulator adversarial tests and real Agora join/kick/leave tests |
+| Room music / YouTube / phone audio | #44, #46 and music rule fixes | In progress | Verify Owner/Admin authorization, sync behavior, local audio mixing and reconnect on real Android; confirm no video-room feature |
+| Inbox follow-back rules | #45 | Backend work in progress | Emulator tests: first 3 combined text/voice messages, follow-back unlock, unfollow immediate block; then build secure messaging UI |
+| Wallet / gift settlement | #35 and gift/accounting commits; #42 UI | Split backend/UI work | Verify Owner treasury → Manager/Super Admin → Seller → user; CC/Diamond/USD only; 20% receiver cashback; 1:1 gift CC-to-Diamonds; 60/40 split only where approved; idempotent retries and ledger tests |
+| Rocket event | #48 specification only | Spec only; runtime pending | Confirm exact milestone/reward policy and implement backend idempotent settlement, app-wide announcement, VIP frame/entry effect, and leftover-coin discard; test boundary cases |
+| Profile and social features | #4, #5, #9, #41, #42 | Overlapping / incomplete | Consolidate profile source; verify photo path without assuming Firebase Storage is enabled; visitors privacy, follow/unfollow and six-account/device requirements |
+| Roles, Owner controls and bans | #11, #37 and related Owner/Seller branches | In progress / deployment pending | Verify role hierarchy and server authorization; Owner-only assignment, ban/unban and Assistant badge-only; test every role boundary |
+| Daily Sign-in | #33 | Draft / incomplete | Verify reference design and reward sequence; no coin rewards; test Riyadh day boundary, idempotency, inventory and synchronized room entry effect |
+| Room Support / weekly rewards | #32 and related branch | Foundation only | Confirm authoritative Main Balance schema, room gift aggregation, eligibility, six-admin rule, highest milestone only, atomic payout and countdown |
+| Home / Discover / Game / Message | #38, #41, #42 | UI work split across PRs | Consolidate navigation and verify live data; do not present fake chats or nonfunctional transactions |
+| Release / deployment | Android CI and Firebase/Render/Agora setup | Partial | Final signed APK install; confirm Firebase Functions/rules, Render token service, Agora webhook/config and secrets separately |
+
+## PR overlap register — review before any new implementation
+
+- **Audio room authorization/security:** #30, #36, #40, #43, #47 and fixes #14/#15. These are related layers, not six separate feature requests. Review their diffs and stack order together.
+- **Audio room UI/core:** #3, #6, #39. Compare changed files and retain one integrated room flow.
+- **Profile / wallet / app navigation:** #4, #5, #9, #41, #42. Avoid redoing profile or wallet UI until the canonical branch is chosen.
+- **Music authorization:** #44 and #46 plus music rule-fix branches. Keep playback feature and authorization changes aligned.
+- **Identity:** #11 and #49. #49 explicitly depends on identity-service work; do not merge it ahead of its base.
+- **Rocket:** #48 is a specification only; do not count it as implemented.
+- **Inbox:** #45 describes backend enforcement; its own description says private messaging UI is still pending.
+
+## Required test record for every feature
+
+Record each result as **Pass / Fail / Not run**, with commit SHA, workflow run or emulator output, device/build version where applicable, and any defect reference:
+
+- Flutter analyze and unit tests
+- Cloud Functions syntax/unit tests
+- Firestore Emulator security-rule tests (including unauthorized and boundary cases)
+- Android signed release build
+- Real Android device test
+- Firebase/Render/Agora deployment and live integration test (when required)
+
+## Immediate next sequence
+
+1. Freeze new feature branches while the overlap review is performed.
+2. Map each open PR to its base branch, head SHA, changed files, unique commits, CI status, and dependencies.
+3. Choose a canonical integration chain for identity, room security/core, inbox, wallet/gifts, and UI.
+4. Mark superseded PRs only after confirming their unique work has been carried forward; do not delete or close branches blindly.
+5. Fix and verify login first, then consolidate room access/security, then continue the remaining feature gates.
+6. Publish a short status update against this checklist after each verified gate; do not repeat completed tasks.
+
+## Product rules that must remain unchanged
+
+- Android only; audio rooms only; no video live/video rooms and no PK Battle.
+- User ID and Room ID are separate namespaces; default 7 digits, Owner can assign custom numeric or text IDs; uniqueness applies within each namespace; retired IDs cannot be reused.
+- Room seat choices: 3, 5, 10, 16, 20, 30.
+- Wallet displays CC, Diamonds, USD only; no BDT or Crystal.
+- Gift recipient cashback: 20%, including self-gifting; gift conversion: 1,000 CC sent = 1,000 Diamonds; Host/App split: 60/40. Do not invent a Diamond-to-USD rate.
+- Rocket-event leftover/unallocated coins are discarded, not carried forward.
+- Inbox first-three-message allowance applies to combined text/voice per sender-recipient pair when there has been no unfollow; unfollow blocks both immediately.
+- Assistant is a badge only, not a permission-bearing role.
