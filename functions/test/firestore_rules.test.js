@@ -28,11 +28,27 @@ beforeEach(async () => {
     await setDoc(doc(db, 'userIds/retired-user'), { retired: true, retiredAt: new Date() });
     await setDoc(doc(db, 'roomIds/retired-room'), { retired: true, retiredAt: new Date() });
     await setDoc(doc(db, 'platformConfig/identifierPolicy'), { userIdDigits: 7, roomIdDigits: 7 });
+    await setDoc(doc(db, 'accountBans/user-a'), { active: false, reason: '' });
+    await setDoc(doc(db, 'accountBans/user-b'), { active: true, reason: 'Test restriction' });
+    await setDoc(doc(db, 'platformRoles/user-a'), { role: 'User', parentUid: null });
+    await setDoc(doc(db, 'platformRoles/user-b'), { role: 'Manager', parentUid: 'owner' });
   });
 });
 
 after(async () => {
   if (testEnv) await testEnv.cleanup();
+});
+
+
+test('users can read only their own account ban and role status for login', async () => {
+  const ownDb = testEnv.authenticatedContext('user-a').firestore();
+  await assertSucceeds(getDoc(doc(ownDb, 'accountBans/user-a')));
+  await assertSucceeds(getDoc(doc(ownDb, 'platformRoles/user-a')));
+  await assertFails(getDoc(doc(ownDb, 'accountBans/user-b')));
+  await assertFails(getDoc(doc(ownDb, 'platformRoles/user-b')));
+  await assertFails(setDoc(doc(ownDb, 'accountBans/user-a'), { active: false }));
+  await assertFails(setDoc(doc(ownDb, 'platformRoles/user-a'), { role: 'Owner' }));
+  await assertFails(getDoc(doc(testEnv.unauthenticatedContext().firestore(), 'accountBans/user-a')));
 });
 
 test('signed-in users can read ID policy but cannot change it', async () => {
