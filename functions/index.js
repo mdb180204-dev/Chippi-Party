@@ -5,6 +5,75 @@ const { calculateGiftSettlement } = require('./gift-settlement');
 
 initializeApp();
 const db = getFirestore();
+const { randomInt } = require('node:crypto');
+
+// Atomically assign each signed-in account a unique public numeric User ID.
+// Existing IDs are preserved; new accounts default to seven digits.
+exports.ensureUserId = onCall({ region: 'asia-south1' }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
+  const uid = request.auth.uid;
+  const banSnap = await db.collection('accountBans').doc(uid).get();
+  if (banSnap.data()?.active === true) {
+    throw new HttpsError('permission-denied', 'This account is restricted.');
+  }
+
+  const profileRef = db.collection('users').doc(uid);
+  const userId = await db.runTransaction(async (tx) => {
+    const profileSnap = await tx.get(profileRef);
+    const profile = profileSnap.data() || {};
+    const existingId = String(profile.userId || '').trim();
+
+    if (existingId) {
+      const existingRef = db.collection('userIds').doc(existingId);
+      const existingRegistry = await tx.get(existingRef);
+      if (existingRegistry.exists) {
+        const entry = existingRegistry.data() || {};
+        if (entry.retired === true || entry.uid !== uid) {
+          throw new HttpsError('failed-precondition', 'The existing User ID needs Owner review.');
+        }
+      } else {
+        tx.create(existingRef, { uid, createdAt: FieldValue.serverTimestamp(), restoredForExistingProfile: true });
+      }
+      return existingId;
+    }
+
+    const policySnap = await tx.get(db.collection('platformConfig').doc('identifierPolicy'));
+    const digitsValue = policySnap.data()?.userIdDigits ?? 7;
+    const digits = Number(digitsValue);
+    if (!Number.isInteger(digits) || digits !== 7) {
+      throw new HttpsError('failed-precondition', 'The default User ID setting must be seven digits.');
+    }
+
+    const candidates = [];
+    const refs = [];
+    for (let i = 0; i < 30; i++) {
+      const candidate = String(randomInt(1000000, 10000000));
+      if (candidates.includes(candidate)) continue;
+      candidates.push(candidate);
+      refs.push(db.collection('userIds').doc(candidate));
+    }
+    const snapshots = [];
+    for (const ref of refs) snapshots.push(await tx.get(ref));
+    const freeIndex = snapshots.findIndex((snap) => !snap.exists);
+    if (freeIndex < 0) {
+      throw new HttpsError('resource-exhausted', 'Could not allocate a User ID. Please try again.');
+    }
+
+    const allocatedId = candidates[freeIndex];
+    tx.create(refs[freeIndex], { uid, createdAt: FieldValue.serverTimestamp() });
+    tx.set(profileRef, {
+      name: String(profile.name || request.auth.token.name || 'Chippi Party User'),
+      country: String(profile.country || 'Bangladesh'),
+      gender: String(profile.gender || 'Not selected'),
+      userId: allocatedId,
+      updatedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
+    return allocatedId;
+  });
+
+  return { success: true, userId };
+});
+
 const allowedGiftPrices = new Set([100, 500, 1000, 5000, 10000, 50000, 100000, 500000, 1000000, 2000000]);
 
 exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, async (request) => {
