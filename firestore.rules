@@ -13,8 +13,6 @@ service cloud.firestore {
 
     match /platformRoles/{id} { allow read, write: if false; }
     match /adminAuditLogs/{id} { allow read, write: if false; }
-    // A signed-in user can read only their own Owner-managed restriction status.
-    // Clients are never allowed to create, modify, or delete restriction records.
     match /accountBans/{uid} {
       allow read: if signedIn() && request.auth.uid == uid;
       allow write: if false;
@@ -67,6 +65,9 @@ service cloud.firestore {
         (resource.data.senderUid == request.auth.uid || resource.data.receiverUid == request.auth.uid);
       allow write: if false;
     }
+
+    // Profile creation is independent of public-ID allocation so a temporary
+    // ID allocation failure or race cannot block the user's profile save.
     match /users/{uid} {
       allow read: if signedIn();
       allow create: if signedIn() && request.auth.uid == uid
@@ -77,14 +78,21 @@ service cloud.firestore {
         && request.resource.data.country is string
         && request.resource.data.country.size() <= 40
         && request.resource.data.gender in ['Male','Female','Other','Not selected']
-        && request.resource.data.userId is string
-        && request.resource.data.userId.matches('^[A-Za-z0-9_-]{1,32}$')
-        && getAfter(/databases/$(database)/documents/userIds/$(request.resource.data.userId)).data.uid == request.auth.uid;
+        && (!request.resource.data.keys().hasAny(['userId']) ||
+          (request.resource.data.userId is string
+            && request.resource.data.userId.matches('^[A-Za-z0-9_-]{1,32}$')
+            && getAfter(/databases/$(database)/documents/userIds/$(request.resource.data.userId)).data.uid == request.auth.uid));
       allow update: if signedIn() && request.auth.uid == uid
         && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['name','country','gender','birthDate','imageBase64','updatedAt']);
+          .hasOnly(['name','country','gender','birthDate','imageBase64','updatedAt','userId'])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['userId']) ||
+          (!resource.data.keys().hasAny(['userId'])
+            && request.resource.data.userId is string
+            && request.resource.data.userId.matches('^[A-Za-z0-9_-]{1,32}$')
+            && getAfter(/databases/$(database)/documents/userIds/$(request.resource.data.userId)).data.uid == request.auth.uid));
       allow delete: if false;
     }
+
     match /userIds/{publicId} {
       allow read: if signedIn();
       allow create: if signedIn()
