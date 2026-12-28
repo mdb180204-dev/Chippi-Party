@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -33,6 +34,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   void initState() {
     super.initState();
+    unawaited(_recoverLostPhotoSelection());
     IdentityService().ensureUserId().catchError((error) {
       debugPrint('User ID allocation failed: $error');
       return '';
@@ -44,9 +46,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return _db.collection('users').doc(uid);
   }
 
+  Future<void> _recoverLostPhotoSelection() async {
+    // Android may destroy the Flutter activity while the system photo picker
+    // is open. Recover the selected image when the app process is recreated.
+    try {
+      final response = await ImagePicker().retrieveLostData();
+      if (response.isEmpty) return;
+      final files = response.files;
+      if (files != null && files.isNotEmpty) {
+        await _processSelectedPhoto(files.first);
+      } else if (response.exception != null && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not recover selected photo: ${response.exception}')),
+        );
+      }
+    } catch (e) {
+      debugPrint('Lost photo recovery failed: $e');
+    }
+  }
+
   Future<void> _changePhoto() async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
+    if (FirebaseAuth.instance.currentUser == null) return;
     try {
       final picked = await ImagePicker().pickImage(
         source: ImageSource.gallery,
@@ -54,8 +74,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
         maxWidth: 1000,
         maxHeight: 1000,
       );
-      if (picked == null) return;
+      if (picked == null || !mounted) return;
+      await _processSelectedPhoto(picked);
+    } catch (e, stack) {
+      debugPrint('Gallery photo selection failed: $e\\n$stack');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not select photo: $e')),
+        );
+      }
+    }
+  }
 
+  Future<void> _processSelectedPhoto(XFile picked) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || !mounted) return;
+    try {
       final cropped = await ImageCropper().cropImage(
         sourcePath: picked.path,
         aspectRatio: const CropAspectRatio(ratioX: 1, ratioY: 1),
@@ -74,15 +108,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ],
       );
-      if (cropped == null) return;
+      if (cropped == null || !mounted) return;
 
       final bytes = await cropped.readAsBytes();
       if (bytes.length > 450000) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Image is larger than 450 KB. Please choose a smaller image and try again.')),
-          );
-        }
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Image is larger than 450 KB. Please choose a smaller image and try again.')),
+        );
         return;
       }
 
@@ -92,6 +124,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
         'name': (currentData['name'] ?? user.displayName ?? 'Chippi Party User').toString(),
         'country': (currentData['country'] ?? 'Bangladesh').toString(),
         'gender': (currentData['gender'] ?? 'Not selected').toString(),
+        'signature': (currentData['signature'] ?? '').toString(),
+        'birthDate': currentData['birthDate'],
         'imageBase64': base64Encode(bytes),
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
@@ -101,7 +135,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
           const SnackBar(content: Text('Profile photo updated successfully.')),
         );
       }
-    } catch (e) {
+    } catch (e, stack) {
+      debugPrint('Profile photo processing failed: $e\\n$stack');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Photo update failed: $e')),
