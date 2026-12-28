@@ -60,8 +60,16 @@ service cloud.firestore {
       allow read: if activeUser() && configId == 'identifierPolicy';
       allow write: if false;
     }
-    match /accountBans/{uid} { allow read, write: if false; }
-    match /platformRoles/{id} { allow read, write: if false; }
+    // Users may read only their own status documents for the login gate.
+    // All writes remain server-only.
+    match /accountBans/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
+    }
+    match /platformRoles/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
+    }
     match /adminAuditLogs/{id} { allow read, write: if false; }
     match /wallets/{uid} {
       allow read: if activeUser() && request.auth.uid == uid;
