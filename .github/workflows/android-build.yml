@@ -52,6 +52,8 @@ jobs:
           node --check functions/owner_admin.js
           node --check functions/coin_treasury.js
           node --check functions/identity_utils.js
+          node --check functions/gift_math.js
+          cd functions && npm test
 
       - name: Build Signed Release APK
         run: flutter build apk --release
