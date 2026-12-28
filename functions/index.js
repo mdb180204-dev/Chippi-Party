@@ -6,6 +6,7 @@ const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 initializeApp();
 const db = getFirestore();
 const { normalizePublicIdentifier, assertActive } = require('./identity_utils');
+const { calculateGiftCashback, calculateSelfGiftCcBalance } = require('./gift_math');
 const allowedGiftPrices = new Set([100, 500, 1000, 5000, 10000, 50000, 100000, 500000, 1000000, 2000000]);
 
 exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, async (request) => {
@@ -24,7 +25,7 @@ exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, asy
   const senderRef = db.collection('wallets').doc(senderUid);
   const receiverRef = db.collection('wallets').doc(receiverUid);
   const giftRef = db.collection('giftTransactions').doc();
-  const cashback = Math.floor(price * 0.20);
+  const cashback = calculateGiftCashback(price);
   await db.runTransaction(async (tx) => {
     const senderSnap = await tx.get(senderRef);
     const receiverSnap = senderUid === receiverUid ? senderSnap : await tx.get(receiverRef);
@@ -56,7 +57,7 @@ exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, asy
     if (senderUid === receiverUid) {
       tx.set(senderRef, {
         ...updatedReceiver,
-        ccBalance: senderBalance - price + cashback,
+        ccBalance: calculateSelfGiftCcBalance(senderBalance, price, cashback),
       }, { merge: true });
     } else {
       tx.set(senderRef, updatedSender, { merge: true });
