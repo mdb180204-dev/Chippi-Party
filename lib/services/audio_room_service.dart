@@ -60,16 +60,27 @@ class AudioRoomService {
     if (cleanTitle.isEmpty || cleanTitle.length > 40) throw ArgumentError('Enter a room name (up to 40 characters).');
     final channel = 'chippi_${DateTime.now().microsecondsSinceEpoch}_${user.uid.hashCode.abs()}';
     final roomRef = _rooms.doc();
-    final candidates = <String>[];
-    final registryRefs = <DocumentReference<Map<String, dynamic>>>[];
-    final random = Random.secure();
-    for (var i = 0; i < 30; i++) {
-      final candidate = (1000000 + random.nextInt(9000000)).toString();
-      if (candidates.contains(candidate)) continue;
-      candidates.add(candidate);
-      registryRefs.add(_firestore.collection('roomIds').doc(candidate));
-    }
     final publicRoomId = await _firestore.runTransaction<String>((tx) async {
+      // Read the Owner-controlled policy in the same transaction as allocation.
+      final policyRef = _firestore.collection('platformConfig').doc('identifierPolicy');
+      final policySnap = await tx.get(policyRef);
+      final digits = (policySnap.data()?['roomIdDigits'] as num?)?.toInt() ?? 7;
+      if (digits < 3 || digits > 12) {
+        throw StateError('The configured Room ID length is invalid.');
+      }
+      final candidates = <String>[];
+      final registryRefs = <DocumentReference<Map<String, dynamic>>>[];
+      final random = Random.secure();
+      for (var i = 0; i < 30; i++) {
+        final buffer = StringBuffer(random.nextInt(9) + 1);
+        for (var j = 1; j < digits; j++) {
+          buffer.write(random.nextInt(10));
+        }
+        final candidate = buffer.toString();
+        if (candidates.contains(candidate)) continue;
+        candidates.add(candidate);
+        registryRefs.add(_firestore.collection('roomIds').doc(candidate));
+      }
       final snapshots = <DocumentSnapshot<Map<String, dynamic>>>[];
       for (final ref in registryRefs) {
         snapshots.add(await tx.get(ref));
@@ -93,6 +104,39 @@ class AudioRoomService {
     });
     return AudioRoomInfo(id: roomRef.id, publicRoomId: publicRoomId, title: cleanTitle, channelName: channel, hostUid: user.uid,
       hostName: user.displayName?.trim().isNotEmpty == true ? user.displayName!.trim() : 'Chippi User', seatCount: seatCount);
+  }
+
+  /// Resolves a public Room ID through its registry, then verifies that the
+  /// room is still active and that its current ID matches the registry entry.
+  /// Retired IDs and stale/tampered registry entries never open a room.
+  Future<AudioRoomInfo?> findActiveRoomByPublicId(String rawPublicId) async {
+    final publicId = rawPublicId.trim();
+    if (publicId.isEmpty || publicId.runes.length > 32 ||
+        publicId.contains('/') || publicId.contains(String.fromCharCode(92))) {
+      throw ArgumentError('Enter a valid Room ID.');
+    }
+    final registrySnap = await _firestore.collection('roomIds').doc(publicId).get();
+    if (!registrySnap.exists) return null;
+    final registry = registrySnap.data() ?? <String, dynamic>{};
+    if (registry['retired'] == true) return null;
+    final roomDocId = registry['roomDocId'] as String?;
+    if (roomDocId == null || roomDocId.isEmpty) return null;
+
+    final roomSnap = await room(roomDocId).get();
+    final data = roomSnap.data();
+    if (!roomSnap.exists || data == null || data['isActive'] != true ||
+        data['publicRoomId'] != publicId) {
+      return null;
+    }
+    return AudioRoomInfo(
+      id: roomSnap.id,
+      publicRoomId: publicId,
+      title: data['title'] as String? ?? 'Chippi Audio Room',
+      channelName: data['channelName'] as String? ?? '',
+      hostUid: data['hostUid'] as String? ?? '',
+      hostName: data['hostName'] as String? ?? 'Chippi User',
+      seatCount: (data['seatCount'] as num?)?.toInt() ?? 16,
+    );
   }
 
   Future<bool> isRoomOwner(String roomId) async {

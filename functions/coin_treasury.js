@@ -1,7 +1,7 @@
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const db = getFirestore();
-const { normalizePublicIdentifier, assertActive } = require('./identity_utils');
+const { normalizePublicIdentifier, assertActive, isActiveUserIdRegistryEntry } = require('./identity_utils');
 
 async function roleOf(uid) {
   const snap = await db.collection('platformRoles').doc(uid).get();
@@ -61,7 +61,7 @@ exports.transferCc = onCall({ region: 'asia-south1' }, async (request) => {
   }
   
   const idSnap = await db.collection('userIds').doc(recipientPublicId).get();
-  if (!idSnap.exists || typeof idSnap.data()?.uid !== 'string') throw new HttpsError('not-found', 'Recipient User ID was not found.');
+  if (!idSnap.exists || !isActiveUserIdRegistryEntry(idSnap.data())) throw new HttpsError('not-found', 'Recipient User ID was not found or is no longer active.');
   const recipientUid = idSnap.data().uid;
   if (recipientUid === senderUid) throw new HttpsError('failed-precondition', 'You cannot transfer CC to yourself.');
   await assertActive(recipientUid);

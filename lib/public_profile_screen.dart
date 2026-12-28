@@ -25,20 +25,31 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
 
   Future<DocumentSnapshot<Map<String, dynamic>>> _loadProfile() async {
     final id = widget.publicUserId.trim();
-    if (!RegExp(r'^[A-Za-z0-9_-]{1,32}$').hasMatch(id)) {
+    if (id.runes.isEmpty ||
+        id.runes.length > 32 ||
+        !RegExp(r'^[\p{L}\p{N}\p{M} _.-]+$', unicode: true).hasMatch(id) ||
+        id.contains('/') ||
+        id.contains(String.fromCharCode(92))) {
       throw const FormatException('Invalid User ID.');
     }
     final registry = await FirebaseFirestore.instance.collection('userIds').doc(id).get();
-    if (!registry.exists || registry.data()?['uid'] is! String) {
-      throw StateError('User ID not found.');
+    final registryData = registry.data();
+    final registeredUid = registryData?['uid'];
+    if (!registry.exists ||
+        registryData?['retired'] == true ||
+        registeredUid is! String ||
+        registeredUid.isEmpty) {
+      throw StateError('User ID not found or no longer active.');
     }
-    final targetUid = registry.data()!['uid'] as String;
+    final targetUid = registeredUid;
     if (targetUid == FirebaseAuth.instance.currentUser?.uid) {
       throw StateError('This is your own profile.');
     }
     await SocialService().recordVisit(id);
+    final currentUid = FirebaseAuth.instance.currentUser?.uid;
+    if (currentUid == null) throw StateError('Please sign in first.');
     final followingRef = FirebaseFirestore.instance.collection('follows')
-        .doc(FirebaseAuth.instance.currentUser!.uid).collection('following').doc(targetUid);
+        .doc(currentUid).collection('following').doc(targetUid);
     _following = (await followingRef.get()).exists;
     return FirebaseFirestore.instance.collection('users').doc(targetUid).get();
   }
