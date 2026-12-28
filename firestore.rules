@@ -9,6 +9,12 @@ service cloud.firestore {
     function activeUser() {
       return signedIn() && accountActive(request.auth.uid);
     }
+    function validProfilePhoto(data) {
+      // 450 KB compressed JPEG becomes roughly 600 KB after Base64 encoding.
+      // Keep it below Firestore's 1 MiB document limit with room for other fields.
+      return !('imageBase64' in data) ||
+        (data.imageBase64 is string && data.imageBase64.size() <= 600000);
+    }
     function validPublicId(id) {
       // Backend enforces the 32-code-point Unicode policy. Rules additionally
       // reject empty IDs, oversized UTF-8 strings, and Firestore path separators.
@@ -124,10 +130,12 @@ service cloud.firestore {
         && request.resource.data.country is string
         && request.resource.data.country.size() <= 40
         && request.resource.data.gender in ['Male','Female','Other','Not selected']
+        && validProfilePhoto(request.resource.data)
         && (!('signature' in request.resource.data) || (request.resource.data.signature is string && request.resource.data.signature.size() <= 80));
       allow update: if activeUser() && request.auth.uid == uid
         && request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['name','country','gender','birthDate','imageBase64','signature','updatedAt'])
+        && validProfilePhoto(request.resource.data)
         && (!('signature' in request.resource.data) || (request.resource.data.signature is string && request.resource.data.signature.size() <= 80));
       allow delete: if false;
     }
