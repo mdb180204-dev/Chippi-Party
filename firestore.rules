@@ -117,16 +117,18 @@ service cloud.firestore {
       // A profile may be created or edited before public-ID allocation finishes.
       // Only trusted Admin SDK callables may assign or change userId.
       allow create: if activeUser() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['name','country','gender','birthDate','imageBase64','updatedAt'])
+        && request.resource.data.keys().hasOnly(['name','country','gender','birthDate','imageBase64','signature','updatedAt'])
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
         && request.resource.data.name.size() <= 30
         && request.resource.data.country is string
         && request.resource.data.country.size() <= 40
-        && request.resource.data.gender in ['Male','Female','Other','Not selected'];
+        && request.resource.data.gender in ['Male','Female','Other','Not selected']
+        && (!('signature' in request.resource.data) || (request.resource.data.signature is string && request.resource.data.signature.size() <= 80));
       allow update: if activeUser() && request.auth.uid == uid
         && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['name','country','gender','birthDate','imageBase64','updatedAt']);
+          .hasOnly(['name','country','gender','birthDate','imageBase64','signature','updatedAt'])
+        && (!('signature' in request.resource.data) || (request.resource.data.signature is string && request.resource.data.signature.size() <= 80));
       allow delete: if false;
     }
     match /userIds/{publicId} {
