@@ -27,6 +27,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   static const Color _panel = Color(0xFF24143B);
   static const Color _card = Color(0xFF302047);
   static const Color _pink = Color(0xFFFF4FA3);
+  static final List<String> _countries = ["Afghanistan","Albania","Algeria","Andorra","Angola","Antigua and Barbuda","Argentina","Armenia","Australia","Austria","Azerbaijan","Bahamas","Bahrain","Bangladesh","Barbados","Belarus","Belgium","Belize","Benin","Bhutan","Bolivia","Bosnia and Herzegovina","Botswana","Brazil","Brunei","Bulgaria","Burkina Faso","Burundi","Cabo Verde","Cambodia","Cameroon","Canada","Central African Republic","Chad","Chile","China","Colombia","Comoros","Congo","Costa Rica","Croatia","Cuba","Cyprus","Czechia","Democratic Republic of the Congo","Denmark","Djibouti","Dominica","Dominican Republic","Ecuador","Egypt","El Salvador","Equatorial Guinea","Eritrea","Estonia","Eswatini","Ethiopia","Fiji","Finland","France","Gabon","Gambia","Georgia","Germany","Ghana","Greece","Grenada","Guatemala","Guinea","Guinea-Bissau","Guyana","Haiti","Honduras","Hungary","Iceland","India","Indonesia","Iran","Iraq","Ireland","Israel","Italy","Jamaica","Japan","Jordan","Kazakhstan","Kenya","Kiribati","Kuwait","Kyrgyzstan","Laos","Latvia","Lebanon","Lesotho","Liberia","Libya","Liechtenstein","Lithuania","Luxembourg","Madagascar","Malawi","Malaysia","Maldives","Mali","Malta","Marshall Islands","Mauritania","Mauritius","Mexico","Micronesia","Moldova","Monaco","Mongolia","Montenegro","Morocco","Mozambique","Myanmar","Namibia","Nauru","Nepal","Netherlands","New Zealand","Nicaragua","Niger","Nigeria","North Korea","North Macedonia","Norway","Oman","Pakistan","Palau","Palestine","Panama","Papua New Guinea","Paraguay","Peru","Philippines","Poland","Portugal","Qatar","Romania","Russia","Rwanda","Saint Kitts and Nevis","Saint Lucia","Saint Vincent and the Grenadines","Samoa","San Marino","Sao Tome and Principe","Saudi Arabia","Senegal","Serbia","Seychelles","Sierra Leone","Singapore","Slovakia","Slovenia","Solomon Islands","Somalia","South Africa","South Korea","South Sudan","Spain","Sri Lanka","Sudan","Suriname","Sweden","Switzerland","Syria","Tajikistan","Tanzania","Thailand","Timor-Leste","Togo","Tonga","Trinidad and Tobago","Tunisia","Turkey","Turkmenistan","Tuvalu","Uganda","Ukraine","United Arab Emirates","United Kingdom","United States","Uruguay","Uzbekistan","Vanuatu","Vatican City","Venezuela","Vietnam","Yemen","Zambia","Zimbabwe"].toList()..sort();
   final _db = FirebaseFirestore.instance;
 
   @override
@@ -113,7 +114,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
     final name = TextEditingController(text: (data['name'] ?? user.displayName ?? '').toString());
-    final country = TextEditingController(text: (data['country'] ?? 'Bangladesh').toString());
+    final currentCountry = (data['country'] ?? 'Bangladesh').toString();
+    String selectedCountry = _countries.contains(currentCountry) ? currentCountry : 'Bangladesh';
+    final signature = TextEditingController(text: (data['signature'] ?? '').toString());
     final gender = ValueNotifier<String>((data['gender'] ?? 'Not selected').toString());
     DateTime? birthDate;
     final rawDate = data['birthDate'];
@@ -138,7 +141,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 const SizedBox(height: 18),
                 TextField(controller: name, maxLength: 30, decoration: const InputDecoration(labelText: 'Name', prefixIcon: Icon(Icons.person))),
                 const SizedBox(height: 10),
-                TextField(controller: country, maxLength: 40, decoration: const InputDecoration(labelText: 'Country', prefixIcon: Icon(Icons.public))),
+                StatefulBuilder(builder: (context, setCountryState) => DropdownButtonFormField<String>(
+                  value: selectedCountry,
+                  isExpanded: true,
+                  menuMaxHeight: 420,
+                  decoration: const InputDecoration(labelText: 'Country', prefixIcon: Icon(Icons.public)),
+                  items: _countries.map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+                  onChanged: (v) { if (v != null) setCountryState(() => selectedCountry = v); },
+                )),
+                const SizedBox(height: 12),
+                TextField(controller: signature, maxLength: 80, maxLines: 2, decoration: const InputDecoration(labelText: 'Signature', hintText: 'Write a short signature', prefixIcon: Icon(Icons.edit_note))),
                 const SizedBox(height: 12),
                 ValueListenableBuilder<String>(
                   valueListenable: gender,
@@ -163,16 +175,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 SizedBox(width: double.infinity, child: FilledButton(
                   onPressed: saving ? null : () async {
                     final cleanName = name.text.trim();
-                    final cleanCountry = country.text.trim();
-                    if (cleanName.isEmpty || cleanCountry.isEmpty) {
-                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Name and country are required.')));
+                    if (cleanName.isEmpty) {
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Name is required.')));
                       return;
                     }
                     setSheetState(() => saving = true);
                     try {
                       await _profileRef.set({
                         'name': cleanName,
-                        'country': cleanCountry,
+                        'country': selectedCountry,
+                        'signature': signature.text.trim(),
                         'gender': gender.value,
                         'birthDate': selectedDate == null ? null : Timestamp.fromDate(selectedDate!),
                         'updatedAt': FieldValue.serverTimestamp(),
@@ -238,6 +250,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           final name = (data['name'] ?? user.displayName ?? 'Chippi Party User').toString();
           final country = (data['country'] ?? 'Not set').toString();
           final gender = (data['gender'] ?? 'Not set').toString();
+          final signatureText = (data['signature'] ?? '').toString();
           final cc = (data['cc'] ?? 0).toString();
           final diamonds = (data['diamonds'] ?? 0).toString();
           final level = (data['level'] ?? 1).toString();
@@ -343,6 +356,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const SizedBox(height: 20),
               _sectionTitle('Personal Information'),
               _infoTile(Icons.public, 'Country', country),
+              if (signatureText.isNotEmpty) _infoTile(Icons.edit_note, 'Signature', signatureText),
               _infoTile(Icons.wc, 'Gender', gender),
               _infoTile(Icons.cake, 'Date of Birth', _dateText(data['birthDate'])),
               const SizedBox(height: 12),
