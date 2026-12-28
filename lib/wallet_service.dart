@@ -22,16 +22,15 @@ class WalletService {
   int calculateDiamonds(int giftPrice) =>
       giftPrice > 0 ? giftPrice : 0;
 
-  /// Company-funded gift bonus is separate Crystals (20%).
-  int calculateCrystals(int giftPrice) =>
+  /// Recipient receives 20% cashback in CC, including self-gifts.
+  int calculateCashback(int giftPrice) =>
       giftPrice > 0 ? (giftPrice * 20) ~/ 100 : 0;
 
-  /// Preview only: credit Diamonds and Crystals separately.
-  /// Crystals are NOT added to CC automatically.
+  /// Preview only: credit Diamonds 1:1 and 20% CC cashback.
   void receiveGift(int giftPrice) {
     if (giftPrice <= 0) return;
     diamondBalance += calculateDiamonds(giftPrice);
-    crystalBalance += calculateCrystals(giftPrice);
+    coinBalance += calculateCashback(giftPrice);
   }
 
   /// Confirmed conversion: 1 Crystal = 1 CC.
