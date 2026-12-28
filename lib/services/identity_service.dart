@@ -22,7 +22,7 @@ class IdentityService {
     }
 
     final callable = _functions.httpsCallable('ensureUserId');
-    final response = await callable.call<void>({});
+    final response = await callable.call<dynamic>({});
     final data = response.data;
     if (data is Map && data['userId'] is String &&
         (data['userId'] as String).isNotEmpty) {
