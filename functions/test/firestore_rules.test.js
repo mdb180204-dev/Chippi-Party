@@ -73,6 +73,19 @@ test('profile can be created and saved before public User ID allocation', async 
   }));
 });
 
+test('profile photo Base64 payloads are capped below Firestore document limits', async () => {
+  const db = testEnv.authenticatedContext('photo-user').firestore();
+  await assertSucceeds(setDoc(doc(db, 'users/photo-user'), {
+    name: 'Photo User',
+    country: 'Bangladesh',
+    gender: 'Not selected',
+    imageBase64: 'a'.repeat(600000),
+  }));
+  await assertFails(updateDoc(doc(db, 'users/photo-user'), {
+    imageBase64: 'a'.repeat(600001),
+  }));
+});
+
 test('clients cannot assign or change public User IDs directly', async () => {
   const db = testEnv.authenticatedContext('new-user').firestore();
   await assertSucceeds(setDoc(doc(db, 'users/new-user'), {
