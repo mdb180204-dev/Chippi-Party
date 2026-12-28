@@ -9,6 +9,12 @@ service cloud.firestore {
     function activeUser() {
       return signedIn() && accountActive(request.auth.uid);
     }
+    function validProfilePhoto(data) {
+      // 450 KB compressed JPEG becomes roughly 600 KB after Base64 encoding.
+      // Keep it below Firestore's 1 MiB document limit with room for other fields.
+      return !('imageBase64' in data) ||
+        (data.imageBase64 is string && data.imageBase64.size() <= 600000);
+    }
     function validPublicId(id) {
       // Backend enforces the 32-code-point Unicode policy. Rules additionally
       // reject empty IDs, oversized UTF-8 strings, and Firestore path separators.
@@ -114,29 +120,29 @@ service cloud.firestore {
     }
     match /users/{uid} {
       allow read: if signedIn();
+      // A profile may be created or edited before public-ID allocation finishes.
+      // Only trusted Admin SDK callables may assign or change userId.
       allow create: if activeUser() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['name','country','gender','birthDate','imageBase64','updatedAt','userId'])
+        && request.resource.data.keys().hasOnly(['name','country','gender','birthDate','imageBase64','signature','updatedAt'])
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
         && request.resource.data.name.size() <= 30
         && request.resource.data.country is string
         && request.resource.data.country.size() <= 40
         && request.resource.data.gender in ['Male','Female','Other','Not selected']
-        && request.resource.data.userId is string
-        && validPublicId(request.resource.data.userId)
-        && getAfter(/databases/$(database)/documents/userIds/$(request.resource.data.userId)).data.uid == request.auth.uid;
+        && validProfilePhoto(request.resource.data)
+        && (!('signature' in request.resource.data) || (request.resource.data.signature is string && request.resource.data.signature.size() <= 80));
       allow update: if activeUser() && request.auth.uid == uid
         && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['name','country','gender','birthDate','imageBase64','updatedAt']);
+          .hasOnly(['name','country','gender','birthDate','imageBase64','signature','updatedAt'])
+        && validProfilePhoto(request.resource.data)
+        && (!('signature' in request.resource.data) || (request.resource.data.signature is string && request.resource.data.signature.size() <= 80));
       allow delete: if false;
     }
     match /userIds/{publicId} {
+      // Public lookup only. Allocation and retirement are server-controlled.
       allow read: if signedIn();
-      allow create: if activeUser()
-        && validPublicId(publicId)
-        && request.resource.data.uid == request.auth.uid
-        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.userId == publicId;
-      allow update, delete: if false;
+      allow create, update, delete: if false;
     }
     match /roomIds/{publicId} {
       allow read: if signedIn();

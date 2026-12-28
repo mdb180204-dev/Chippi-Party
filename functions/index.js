@@ -6,6 +6,92 @@ const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 initializeApp();
 const db = getFirestore();
 const { normalizePublicIdentifier, assertActive, validateGeneratedIdDigits } = require('./identity_utils');
+const { randomInt } = require('node:crypto');
+
+function generatedNumericId(digits) {
+  if (!Number.isInteger(digits) || digits < 3 || digits > 12) {
+    throw new HttpsError('failed-precondition', 'The configured User ID length is invalid.');
+  }
+  const min = 10 ** (digits - 1);
+  const max = 10 ** digits;
+  return String(randomInt(min, max));
+}
+
+// Allocate the public ID and registry entry on the trusted server. This is
+// deliberately independent of client profile edits/photo saves.
+exports.ensureUserId = onCall({ region: 'asia-south1' }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in first.');
+  const uid = request.auth.uid;
+  await assertActive(uid);
+  const profileRef = db.collection('users').doc(uid);
+
+  const userId = await db.runTransaction(async (tx) => {
+    const profileSnap = await tx.get(profileRef);
+    const profile = profileSnap.data() || {};
+    const existingId = String(profile.userId || '').trim();
+
+    if (existingId) {
+      const registryRef = db.collection('userIds').doc(existingId);
+      const registrySnap = await tx.get(registryRef);
+      if (registrySnap.exists) {
+        const registry = registrySnap.data() || {};
+        if (registry.retired === true) {
+          throw new HttpsError('failed-precondition', 'This User ID has been retired and cannot be reused.');
+        }
+        if (registry.uid !== uid) {
+          throw new HttpsError('already-exists', 'The User ID registry conflicts with this profile.');
+        }
+        return existingId;
+      }
+      // Preserve legacy IDs when their registry entry is missing. Never
+      // overwrite a tombstone: retired entries are permanent.
+      tx.create(registryRef, {
+        uid,
+        createdAt: FieldValue.serverTimestamp(),
+        restoredForExistingProfile: true,
+      });
+      return existingId;
+    }
+
+    const policySnap = await tx.get(db.collection('platformConfig').doc('identifierPolicy'));
+    const configuredDigits = Number(policySnap.data()?.userIdDigits || 7);
+    if (!Number.isInteger(configuredDigits) || configuredDigits < 3 || configuredDigits > 12) {
+      throw new HttpsError('failed-precondition', 'The configured User ID length is invalid.');
+    }
+
+    const candidates = [];
+    const refs = [];
+    for (let i = 0; i < 30; i++) {
+      const candidate = generatedNumericId(configuredDigits);
+      if (candidates.includes(candidate)) continue;
+      candidates.push(candidate);
+      refs.push(db.collection('userIds').doc(candidate));
+    }
+    const snapshots = [];
+    for (const ref of refs) snapshots.push(await tx.get(ref));
+    const index = snapshots.findIndex((snap) => !snap.exists);
+    if (index < 0) {
+      throw new HttpsError('resource-exhausted', 'Could not allocate a User ID. Please try again.');
+    }
+
+    const allocatedId = candidates[index];
+    tx.create(refs[index], {
+      uid,
+      createdAt: FieldValue.serverTimestamp(),
+    });
+    tx.set(profileRef, {
+      name: String(profile.name || request.auth.token.name || 'Chippi Party User'),
+      country: String(profile.country || 'Bangladesh'),
+      gender: String(profile.gender || 'Not selected'),
+      userId: allocatedId,
+      updatedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
+    return allocatedId;
+  });
+
+  return { success: true, userId };
+});
+
 const allowedGiftPrices = new Set([100, 500, 1000, 5000, 10000, 50000, 100000, 500000, 1000000, 2000000]);
 
 exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, async (request) => {

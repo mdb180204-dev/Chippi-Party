@@ -3,6 +3,7 @@
 const { after, before, beforeEach, test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const path = require('node:path');
 const {
   initializeTestEnvironment,
   assertFails,
@@ -16,7 +17,7 @@ let testEnv;
 before(async () => {
   testEnv = await initializeTestEnvironment({
     projectId,
-    firestore: { rules: fs.readFileSync('../firestore.rules', 'utf8') },
+    firestore: { rules: fs.readFileSync(path.resolve(__dirname, '../../firestore.rules'), 'utf8') },
   });
 });
 
@@ -56,6 +57,65 @@ test('clients cannot write public ID tombstones directly', async () => {
   await assertFails(setDoc(doc(db, 'roomIds/new-retired-room'), { retired: true, retiredAt: new Date() }));
 });
 
+
+
+test('profile can be created and saved before public User ID allocation', async () => {
+  const db = testEnv.authenticatedContext('new-user').firestore();
+  await assertSucceeds(setDoc(doc(db, 'users/new-user'), {
+    name: 'New User',
+    country: 'Bangladesh',
+    gender: 'Not selected',
+    updatedAt: new Date(),
+  }));
+  await assertSucceeds(updateDoc(doc(db, 'users/new-user'), {
+    imageBase64: 'aGVsbG8=',
+    updatedAt: new Date(),
+  }));
+});
+
+test('profile photo Base64 payloads are capped below Firestore document limits', async () => {
+  const db = testEnv.authenticatedContext('photo-user').firestore();
+  await assertSucceeds(setDoc(doc(db, 'users/photo-user'), {
+    name: 'Photo User',
+    country: 'Bangladesh',
+    gender: 'Not selected',
+    imageBase64: 'a'.repeat(600000),
+  }));
+  await assertFails(updateDoc(doc(db, 'users/photo-user'), {
+    imageBase64: 'a'.repeat(600001),
+  }));
+});
+
+test('clients cannot assign or change public User IDs directly', async () => {
+  const db = testEnv.authenticatedContext('new-user').firestore();
+  await assertSucceeds(setDoc(doc(db, 'users/new-user'), {
+    name: 'New User',
+    country: 'Bangladesh',
+    gender: 'Not selected',
+  }));
+  await assertFails(updateDoc(doc(db, 'users/new-user'), { userId: '1234567' }));
+  await assertFails(setDoc(doc(db, 'userIds/1234567'), { uid: 'new-user' }));
+});
+
+test('profile edits and photo saves remain allowed after a server-assigned ID exists', async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'users/existing-user'), {
+      name: 'Before',
+      country: 'Bangladesh',
+      gender: 'Not selected',
+      userId: '1234567',
+    });
+    await setDoc(doc(db, 'userIds/1234567'), { uid: 'existing-user' });
+  });
+  const db = testEnv.authenticatedContext('existing-user').firestore();
+  await assertSucceeds(updateDoc(doc(db, 'users/existing-user'), {
+    name: 'After',
+    imageBase64: 'aGVsbG8=',
+    updatedAt: new Date(),
+  }));
+  await assertFails(updateDoc(doc(db, 'users/existing-user'), { userId: '7654321' }));
+});
 
 async function seedRoom({ adminUids = [], seats = [] } = {}) {
   await testEnv.withSecurityRulesDisabled(async (context) => {

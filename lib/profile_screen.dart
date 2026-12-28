@@ -35,6 +35,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       debugPrint('User ID allocation failed: $error');
       return '';
     });
+    // Android may destroy MainActivity while the system photo picker is open.
+    // Recover the selected file when this screen is recreated.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _recoverLostPhoto());
   }
 
   DocumentReference<Map<String, dynamic>> get _profileRef {
@@ -42,9 +45,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return _db.collection('users').doc(uid);
   }
 
+  Future<void> _recoverLostPhoto() async {
+    try {
+      final response = await ImagePicker().retrieveLostData();
+      if (response.isEmpty) return;
+      if (response.files != null && response.files!.isNotEmpty) {
+        await _cropAndSavePhoto(response.files!.first);
+      } else if (response.exception != null && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not recover selected photo: ${response.exception}')),
+        );
+      }
+    } catch (e) {
+      debugPrint('Lost photo recovery failed: $e');
+    }
+  }
+
   Future<void> _changePhoto() async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
     try {
       final picked = await ImagePicker().pickImage(
         source: ImageSource.gallery,
@@ -52,8 +69,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
         maxWidth: 1000,
         maxHeight: 1000,
       );
-      if (picked == null) return;
+      if (picked != null) await _cropAndSavePhoto(picked);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Photo selection failed: $e')),
+        );
+      }
+    }
+  }
 
+  Future<void> _cropAndSavePhoto(XFile picked) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    try {
       final cropped = await ImageCropper().cropImage(
         sourcePath: picked.path,
         aspectRatio: const CropAspectRatio(ratioX: 1, ratioY: 1),
@@ -75,10 +104,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (cropped == null) return;
 
       final bytes = await cropped.readAsBytes();
+      // Firestore documents have a 1 MiB limit; keep Base64 photo data
+      // comfortably below it because Spark projects cannot use Storage.
       if (bytes.length > 450000) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Image is larger than 450 KB. Please choose a smaller image and try again.')),
+            const SnackBar(content: Text('Image is too large to save safely. Please choose a smaller image and try again.')),
           );
         }
         return;
