@@ -86,7 +86,7 @@ service cloud.firestore {
           .hasOnly(['name','country','gender','birthDate','imageBase64','signature','updatedAt','userId'])
         // A missing legacy ID may be initialized once, but an assigned ID is immutable to clients.
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['userId'])
-          || ((!('userId' in resource.data) || resource.data.userId == '')
+          || ((!('userId' in resource.data) || resource.data.userId == '' || resource.data.userId == null)
             && request.resource.data.userId is string
             && request.resource.data.userId.matches('^[A-Za-z0-9_-]{1,32}
       allow delete: if false;
