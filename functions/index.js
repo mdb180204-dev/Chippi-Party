@@ -24,7 +24,7 @@ exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, asy
   const senderRef = db.collection('wallets').doc(senderUid);
   const receiverRef = db.collection('wallets').doc(receiverUid);
   const giftRef = db.collection('giftTransactions').doc();
-  const crystalsAwarded = Math.floor(price * 0.20);
+  const cashback = Math.floor(price * 0.20);
   await db.runTransaction(async (tx) => {
     const senderSnap = await tx.get(senderRef);
     const receiverSnap = senderUid === receiverUid ? senderSnap : await tx.get(receiverRef);
@@ -37,25 +37,27 @@ exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, asy
     const receiver = receiverSnap.data() || {};
     const senderBalance = Number(sender.ccBalance || 0);
     const diamondBalance = Number(receiver.diamondBalance || 0);
-    const crystalBalance = Number(receiver.crystalBalance || 0);
+    const receiverCcBalance = Number(receiver.ccBalance || 0);
     if (!Number.isSafeInteger(senderBalance) || senderBalance < price) throw new HttpsError('failed-precondition', 'Not enough CC balance.');
-    if (!Number.isSafeInteger(diamondBalance) || !Number.isSafeInteger(crystalBalance) ||
-        !Number.isSafeInteger(diamondBalance + price) || !Number.isSafeInteger(crystalBalance + crystalsAwarded)) {
+    if (!Number.isSafeInteger(receiverCcBalance) || !Number.isSafeInteger(diamondBalance) ||
+        !Number.isSafeInteger(diamondBalance + price) || !Number.isSafeInteger(receiverCcBalance + cashback)) {
       throw new HttpsError('failed-precondition', 'Wallet balance is invalid or exceeds the supported limit.');
     }
-    // Gift recipient receives Diamonds 1:1. The company-funded 20% bonus
-    // is credited separately as spendable Crystals, never as CC or Diamonds.
+    // Gift recipient receives Diamonds 1:1 and 20% cashback in CC.
     const updatedSender = {
       ccBalance: senderBalance - price,
       updatedAt: FieldValue.serverTimestamp(),
     };
     const updatedReceiver = {
+      ccBalance: receiverCcBalance + cashback,
       diamondBalance: diamondBalance + price,
-      crystalBalance: crystalBalance + crystalsAwarded,
       updatedAt: FieldValue.serverTimestamp(),
     };
     if (senderUid === receiverUid) {
-      tx.set(senderRef, { ...updatedSender, ...updatedReceiver }, { merge: true });
+      tx.set(senderRef, {
+        ...updatedReceiver,
+        ccBalance: senderBalance - price + cashback,
+      }, { merge: true });
     } else {
       tx.set(senderRef, updatedSender, { merge: true });
       tx.set(receiverRef, updatedReceiver, { merge: true });
@@ -63,8 +65,7 @@ exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, asy
     const createdAt = FieldValue.serverTimestamp();
     tx.set(giftRef, {
       senderUid, receiverUid, receiverPublicId, giftName, price,
-      diamonds: price, recipientCreditDiamonds: price,
-      crystalsAwarded, crystalBonusRate: 0.20,
+      diamonds: price, recipientCreditDiamonds: price, cashback, cashbackRate: 0.20,
       createdAt,
     });
     tx.set(db.collection('walletTransactions').doc(), {
@@ -74,17 +75,13 @@ exports.sendGift = onCall({ region: 'asia-south1', enforceAppCheck: false }, asy
     tx.set(db.collection('walletTransactions').doc(), {
       type: senderUid === receiverUid ? 'gift_self_received' : 'gift_received',
       uid: receiverUid, counterpartyUid: senderUid,
-      amountCC: 0, amountDiamonds: price, amountCrystals: crystalsAwarded,
+      amountCC: cashback, amountDiamonds: price,
       referenceId: giftRef.id, createdAt,
-    });
-    tx.set(db.collection('crystalTransactions').doc(), {
-      uid: receiverUid, type: 'gift_bonus_credit', amount: crystalsAwarded,
-      giftTransactionId: giftRef.id, source: 'company_gift_bonus', createdAt,
     });
   });
   return {
     success: true, giftTransactionId: giftRef.id, price,
-    diamonds: price, recipientCreditDiamonds: price, crystalsAwarded,
+    diamonds: price, recipientCreditDiamonds: price, cashback,
   };
 });
 
