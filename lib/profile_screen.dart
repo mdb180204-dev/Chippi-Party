@@ -30,15 +30,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
   static const Color _pink = Color(0xFFFF4FA3);
   static final List<String> _countries = ["Afghanistan","Albania","Algeria","Andorra","Angola","Antigua and Barbuda","Argentina","Armenia","Australia","Austria","Azerbaijan","Bahamas","Bahrain","Bangladesh","Barbados","Belarus","Belgium","Belize","Benin","Bhutan","Bolivia","Bosnia and Herzegovina","Botswana","Brazil","Brunei","Bulgaria","Burkina Faso","Burundi","Cabo Verde","Cambodia","Cameroon","Canada","Central African Republic","Chad","Chile","China","Colombia","Comoros","Congo","Costa Rica","Croatia","Cuba","Cyprus","Czechia","Democratic Republic of the Congo","Denmark","Djibouti","Dominica","Dominican Republic","Ecuador","Egypt","El Salvador","Equatorial Guinea","Eritrea","Estonia","Eswatini","Ethiopia","Fiji","Finland","France","Gabon","Gambia","Georgia","Germany","Ghana","Greece","Grenada","Guatemala","Guinea","Guinea-Bissau","Guyana","Haiti","Honduras","Hungary","Iceland","India","Indonesia","Iran","Iraq","Ireland","Israel","Italy","Jamaica","Japan","Jordan","Kazakhstan","Kenya","Kiribati","Kuwait","Kyrgyzstan","Laos","Latvia","Lebanon","Lesotho","Liberia","Libya","Liechtenstein","Lithuania","Luxembourg","Madagascar","Malawi","Malaysia","Maldives","Mali","Malta","Marshall Islands","Mauritania","Mauritius","Mexico","Micronesia","Moldova","Monaco","Mongolia","Montenegro","Morocco","Mozambique","Myanmar","Namibia","Nauru","Nepal","Netherlands","New Zealand","Nicaragua","Niger","Nigeria","North Korea","North Macedonia","Norway","Oman","Pakistan","Palau","Palestine","Panama","Papua New Guinea","Paraguay","Peru","Philippines","Poland","Portugal","Qatar","Romania","Russia","Rwanda","Saint Kitts and Nevis","Saint Lucia","Saint Vincent and the Grenadines","Samoa","San Marino","Sao Tome and Principe","Saudi Arabia","Senegal","Serbia","Seychelles","Sierra Leone","Singapore","Slovakia","Slovenia","Solomon Islands","Somalia","South Africa","South Korea","South Sudan","Spain","Sri Lanka","Sudan","Suriname","Sweden","Switzerland","Syria","Tajikistan","Tanzania","Thailand","Timor-Leste","Togo","Tonga","Trinidad and Tobago","Tunisia","Turkey","Turkmenistan","Tuvalu","Uganda","Ukraine","United Arab Emirates","United Kingdom","United States","Uruguay","Uzbekistan","Vanuatu","Vatican City","Venezuela","Vietnam","Yemen","Zambia","Zimbabwe"].toList()..sort();
   final _db = FirebaseFirestore.instance;
+  bool _assigningUserId = false;
+  String? _userIdError;
 
   @override
   void initState() {
     super.initState();
     unawaited(_recoverLostPhotoSelection());
-    IdentityService().ensureUserId().catchError((error) {
-      debugPrint('User ID allocation failed: $error');
-      return '';
-    });
+    unawaited(_ensurePublicUserId());
+  }
+
+  Future<void> _ensurePublicUserId() async {
+    if (_assigningUserId) return;
+    if (mounted) setState(() { _assigningUserId = true; _userIdError = null; });
+    try {
+      await IdentityService().ensureUserId();
+    } catch (error, stack) {
+      debugPrint('User ID allocation failed: $error\\n$stack');
+      if (mounted) setState(() => _userIdError = error.toString());
+    } finally {
+      if (mounted) setState(() => _assigningUserId = false);
+    }
   }
 
   DocumentReference<Map<String, dynamic>> get _profileRef {
@@ -365,6 +377,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ],
                     ),
                   ),
+                  if (_userIdError != null && data['userId'] == null) ...[
+                    const SizedBox(height: 8),
+                    Text('User ID could not be assigned: $_userIdError', style: const TextStyle(color: Colors.orangeAccent, fontSize: 11), textAlign: TextAlign.center),
+                    TextButton.icon(
+                      onPressed: _assigningUserId ? null : _ensurePublicUserId,
+                      icon: const Icon(Icons.refresh, size: 16),
+                      label: const Text('Retry User ID'),
+                    ),
+                  ],
                   if (user.email != null) ...[const SizedBox(height: 5), Text(user.email!, style: const TextStyle(color: Colors.white70))],
                   const SizedBox(height: 14),
                   FilledButton.tonalIcon(onPressed: () => _editProfile(data), icon: const Icon(Icons.edit), label: const Text('Edit Profile')),
