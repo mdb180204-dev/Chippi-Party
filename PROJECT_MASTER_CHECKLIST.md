@@ -85,7 +85,6 @@ Record each result as **Pass / Fail / Not run**, with commit SHA, workflow run o
 - Inbox first-three-message allowance applies to combined text/voice per sender-recipient pair when there has been no unfollow; unfollow blocks both immediately.
 - Assistant is a badge only, not a permission-bearing role.
 
-
 ## Detailed audit update — 2026-12-27
 
 ### Verified repository facts
@@ -93,7 +92,7 @@ Record each result as **Pass / Fail / Not run**, with commit SHA, workflow run o
 - PR #50 is a one-commit login diagnostic change limited to `lib/main.dart`, stacked on #49. Its Android Build #52106613977 passed, but the actual login root cause remains unknown until the diagnostic is exercised on-device.
 - PR #49 is a broad 16-file identity/retired-ID change with many follow-up commits, Firestore syntax repairs and emulator test wiring. End-to-end migration tests are still required.
 - PR #48 changes only `docs/rocket-event-spec.md`; it is a specification, not a runtime Rocket feature.
-- PR #45 and #46 are a confirmed divergence/overlap: both have 43 commits, both touch the same 11 files and share base `feat/room-music-youtube`. Their tips diverge by one unique commit on each side. #45 contains Inbox follow-back/unfollow changes and music-rule revisions; #46 contains a different music-rule revision and Inbox changes too. Do not merge blindly; reconcile Firestore rules and preserve all tests/behavior in one canonical branch.
+- PR #45 and #46 are a confirmed divergence/overlap: both have 43 commits, both touch the same 11 files and share base `feat/room-music-youtube`. Their tips diverge by one unique commit on each side. #45 contains Inbox follow/unfollow message counter and block logic; #46 contains a different music-rule revision and Inbox changes too. Do not merge blindly; reconcile Firestore rules and preserve all tests/behavior in one canonical branch.
 - PR #47 is a 10-commit targeted follow-up stacked on #44, touching room entry, Firestore rules and emulator tests.
 - PR #43 is stacked on #42 and has 59 commits touching security, roles, private inbox, photo/voice messaging, room membership and rules; it is not a small isolated rules patch.
 - PR #42 is stacked on #41 and changes nine UI files including Home, Profile, Wallet and Audio Room.
@@ -119,7 +118,6 @@ Record each result as **Pass / Fail / Not run**, with commit SHA, workflow run o
 - Main is not yet a complete integration of all requested features. Analyzer success or a branch APK does not prove that.
 - Next priority: finish main CI retry; reconcile #45/#46 into one Inbox + Room Music branch; validate room-access chain #37–#47 in dependency order; validate identity #11/#49/#50; reconcile recharge/wallet legacy PRs with current currency rules.
 
-
 ## Consolidation work started — 2026-12-27
 
 - PR #45 is now the proposed canonical branch for Inbox + Room Music rule integration.
@@ -127,3 +125,12 @@ Record each result as **Pass / Fail / Not run**, with commit SHA, workflow run o
 - PR #45 description updated to document that it supersedes the overlapping rules-only purpose of #46. PR #46 remains open and unchanged until CI and diff review pass; it has not been merged or closed.
 - CI runs triggered on the consolidated branch: Functions/Firestore run **52160262033**, Android Build **52160261969**, and duplicate Functions/Firestore run **52160256114**. At the time of this update, all were still in progress; no result is claimed.
 - Next gate: inspect all emulator test results (including Inbox first 3 text+voice messages, follow-back, explicit unfollow block, room Owner/Admin/member music permissions), Android build, and then decide whether #46 can safely be closed as superseded.
+
+## Profile + public User ID policy update — 2026-12-28
+
+- PR #53 adds the missing optional `signature` field to Firestore profile create/update allowlists and waits for `IdentityService.ensureUserId()` before saving profile edits. It remains Draft, open, unmerged, and undeployed.
+- `IdentityService` currently defines `defaultDigits = 7`, allocates a candidate numeric ID, checks the `userIds` registry in a Firestore transaction, and writes the registry entry and initial user profile together. Existing non-empty IDs are preserved; an existing ID with a missing registry entry is re-registered, while a conflicting registry entry fails closed.
+- Product acceptance rule: every newly registered user receives a unique 7-digit numeric public User ID automatically; existing users retain their current ID; only the Owner may change any user's ID later. User ID and Room ID remain separate namespaces.
+- Profile Save and ID initialization must be tested together: first-time profile creation, existing profile save, concurrent new-user ID allocation, collision/retry behavior, existing-ID preservation, registry consistency, and unauthorized self-ID changes.
+- Current code inspection confirms the intended default 7-digit generator and transactional registry check, but these acceptance tests have **not** been run. Do not mark the ID policy or Profile Save complete until emulator tests, CI, and Android device verification pass.
+- Firestore rules deployment has **not** occurred. The updated rules in PR #53 must be reviewed and tested before any deployment.
