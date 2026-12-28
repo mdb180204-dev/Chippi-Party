@@ -118,6 +118,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
         return;
       }
 
+      // Recovering or selecting a photo can happen before the asynchronous
+      // profile initialization in initState has completed. Ensure the public
+      // User ID and profile document exist before writing photo fields.
+      await IdentityService().ensureUserId();
       final currentProfile = await _profileRef.get();
       final currentData = currentProfile.data() ?? <String, dynamic>{};
       await _profileRef.set({
