@@ -101,6 +101,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
         return;
       }
 
+      // Ensure the profile document and its required public ID exist before
+      // saving a photo. Firestore rules intentionally require a valid User ID
+      // when a users/{uid} document is first created.
+      await IdentityService().ensureUserId();
+
       final currentProfile = await _profileRef.get();
       final currentData = currentProfile.data() ?? <String, dynamic>{};
       await _profileRef.set({
