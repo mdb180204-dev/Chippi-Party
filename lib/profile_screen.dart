@@ -4,7 +4,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 import 'services/auth_service.dart';
 import 'services/identity_service.dart';
@@ -70,9 +69,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     try {
       final picked = await ImagePicker().pickImage(
         source: ImageSource.gallery,
-        imageQuality: 82,
-        maxWidth: 1000,
-        maxHeight: 1000,
+        imageQuality: 70,
+        maxWidth: 720,
+        maxHeight: 720,
       );
       if (picked == null || !mounted) return;
       await _processSelectedPhoto(picked);
@@ -90,33 +89,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null || !mounted) return;
     try {
-      final cropped = await ImageCropper().cropImage(
-        sourcePath: picked.path,
-        aspectRatio: const CropAspectRatio(ratioX: 1, ratioY: 1),
-        compressFormat: ImageCompressFormat.jpg,
-        compressQuality: 78,
-        maxWidth: 720,
-        maxHeight: 720,
-        uiSettings: [
-          AndroidUiSettings(
-            toolbarTitle: 'Adjust Profile Photo',
-            toolbarColor: _panel,
-            toolbarWidgetColor: Colors.white,
-            activeControlsWidgetColor: _pink,
-            initAspectRatio: CropAspectRatioPreset.square,
-            lockAspectRatio: true,
-          ),
-        ],
-      );
-      if (cropped == null || !mounted) return;
-
-      final bytes = await cropped.readAsBytes();
+      // Avoid launching the separate native cropper activity. On some Android
+      // devices that activity can terminate the Flutter app after gallery pick.
+      // The image picker already resizes and compresses the selected image.
+      if (!mounted) return;
+      final bytes = await picked.readAsBytes();
       if (bytes.length > 450000) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Image is larger than 450 KB. Please choose a smaller image and try again.')),
         );
         return;
       }
+
+      // Ensure the profile document and its required public ID exist before
+      // saving a photo. Firestore rules intentionally require a valid User ID
+      // when a users/{uid} document is first created.
+      await IdentityService().ensureUserId();
 
       final currentProfile = await _profileRef.get();
       final currentData = currentProfile.data() ?? <String, dynamic>{};
