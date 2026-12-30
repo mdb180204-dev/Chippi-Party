@@ -79,14 +79,18 @@ service cloud.firestore {
         && request.resource.data.country.size() <= 40
         && request.resource.data.gender in ['Male','Female','Other','Not selected']
         && request.resource.data.userId is string
-        && request.resource.data.userId.matches('^[0-9]{7}
+        && request.resource.data.userId.matches('^[0-9]{7}$')
+        && (!('signature' in request.resource.data) || (request.resource.data.signature is string && request.resource.data.signature.size() <= 80))
+        && getAfter(/databases/$(database)/documents/userIds/$(request.resource.data.userId)).data.uid == request.auth.uid;
       allow update: if signedIn() && request.auth.uid == uid
         && request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['name','country','gender','birthDate','imageBase64','signature','updatedAt','userId'])
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['userId']) ||
           ((!resource.data.keys().hasAny(['userId']) || resource.data.userId == '' || resource.data.userId == null)
             && request.resource.data.userId is string
-            && request.resource.data.userId.matches('^[0-9]{7}
+            && request.resource.data.userId.matches('^[0-9]{7}$')
+            && getAfter(/databases/$(database)/documents/userIds/$(request.resource.data.userId)).data.uid == request.auth.uid))
+        && (!('signature' in request.resource.data) || (request.resource.data.signature is string && request.resource.data.signature.size() <= 80));
       allow delete: if false;
     }
 
