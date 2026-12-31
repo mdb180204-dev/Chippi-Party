@@ -100,7 +100,7 @@ test('room owners can create only unique seven-digit numeric public Room IDs', a
   const db = testEnv.authenticatedContext('user-a').firestore();
   const { runTransaction } = require('firebase/firestore');
   const room = doc(db, 'audioRooms/room-doc-a');
-  const registry = doc(db, 'roomIds/2345678');
+  const registry = doc(db, 'roomIds/1234567');
 
   await assertSucceeds(runTransaction(db, async (tx) => {
     const existing = await tx.get(registry);
@@ -108,7 +108,7 @@ test('room owners can create only unique seven-digit numeric public Room IDs', a
     tx.set(room, {
       title: 'Test Room',
       category: 'Chippi Room',
-      publicRoomId: '2345678',
+      publicRoomId: '1234567',
       channelName: 'chippi_test_channel',
       hostUid: 'user-a',
       hostName: 'User A',
