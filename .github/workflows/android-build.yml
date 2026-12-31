@@ -44,6 +44,12 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Install Firestore rules test dependencies
+        run: npm install --no-package-lock --prefix functions
+
+      - name: Run Account Status Firestore rules emulator tests
+        run: npx --yes firebase-tools@13.29.1 emulators:exec --only firestore --project demo-chippi-party-account-status "cd functions && npm run test:rules"
+
       - name: Analyze Flutter code
         run: flutter analyze
 
