@@ -96,6 +96,48 @@ test('existing profiles can receive one unique seven-digit public User ID', asyn
   await assertFails(updateDoc(profile, { userId: '7654321' }));
 });
 
+test('room owners can create only unique seven-digit numeric public Room IDs', async () => {
+  const db = testEnv.authenticatedContext('user-a').firestore();
+  const { runTransaction } = require('firebase/firestore');
+  const room = doc(db, 'audioRooms/room-doc-a');
+  const registry = doc(db, 'roomIds/2345678');
+
+  await assertSucceeds(runTransaction(db, async (tx) => {
+    const existing = await tx.get(registry);
+    assert.equal(existing.exists(), false);
+    tx.set(room, {
+      title: 'Test Room',
+      category: 'Chippi Room',
+      publicRoomId: '2345678',
+      channelName: 'chippi_test_channel',
+      hostUid: 'user-a',
+      hostName: 'User A',
+      seatCount: 16,
+      isActive: true,
+    });
+    tx.set(registry, { roomDocId: 'room-doc-a' });
+  }));
+
+  await assertSucceeds(getDoc(room));
+  await assertSucceeds(getDoc(registry));
+
+  const invalidRoom = doc(db, 'audioRooms/room-doc-b');
+  const invalidRegistry = doc(db, 'roomIds/CQ604t3jFkk2M4aKSFtj');
+  await assertFails(runTransaction(db, async (tx) => {
+    tx.set(invalidRoom, {
+      title: 'Invalid Room',
+      category: 'Chippi Room',
+      publicRoomId: 'CQ604t3jFkk2M4aKSFtj',
+      channelName: 'chippi_invalid_channel',
+      hostUid: 'user-a',
+      hostName: 'User A',
+      seatCount: 16,
+      isActive: true,
+    });
+    tx.set(invalidRegistry, { roomDocId: 'room-doc-b' });
+  }));
+});
+
 test('existing profiles cannot claim another user ID or a non-seven-digit ID', async () => {
   const db = testEnv.authenticatedContext('user-b').firestore();
 
