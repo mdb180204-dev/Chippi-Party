@@ -24,6 +24,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "20"
-      - name: Check Cloud Functions JavaScript syntax
+      - name: Install Cloud Functions dependencies
+        working-directory: functions
+        run: npm install --no-package-lock --include=dev
+      - name: Check Cloud Functions JavaScript syntax and tests
         working-directory: functions
         run: npm run lint
