@@ -32,6 +32,9 @@ before(async () => {
     await setDoc(doc(db, 'accountBans/user-b'), { active: true, reason: 'Test restriction' });
     await setDoc(doc(db, 'platformRoles/user-a'), { role: 'User', parentUid: null });
     await setDoc(doc(db, 'platformRoles/user-b'), { role: 'Manager', parentUid: 'owner' });
+    await setDoc(doc(db, 'users/user-a'), { name: 'User A', country: 'Bangladesh', gender: 'Not selected' });
+    await setDoc(doc(db, 'users/user-b'), { name: 'User B', country: 'France', gender: 'Not selected' });
+
   });
 });
 
@@ -68,4 +71,34 @@ test('unauthenticated clients cannot read account status', async () => {
 
   await assertFails(getDoc(doc(db, 'accountBans/user-a')));
   await assertFails(getDoc(doc(db, 'platformRoles/user-a')));
+});
+
+
+test('existing profiles can receive one unique seven-digit public User ID', async () => {
+  const db = testEnv.authenticatedContext('user-a').firestore();
+  const profile = doc(db, 'users/user-a');
+  const registry = doc(db, 'userIds/1234567');
+
+  await assertSucceeds((async () => {
+    const { runTransaction } = require('firebase/firestore');
+    await runTransaction(db, async (tx) => {
+      const profileSnap = await tx.get(profile);
+      const registrySnap = await tx.get(registry);
+      assert.equal(profileSnap.exists(), true);
+      assert.equal(registrySnap.exists(), false);
+      tx.set(registry, { uid: 'user-a' });
+      tx.set(profile, { userId: '1234567' }, { merge: true });
+    });
+  })());
+
+  await assertSucceeds(getDoc(profile));
+  await assertSucceeds(getDoc(registry));
+  await assertFails(updateDoc(profile, { userId: '7654321' }));
+});
+
+test('existing profiles cannot claim another user ID or a non-seven-digit ID', async () => {
+  const db = testEnv.authenticatedContext('user-b').firestore();
+
+  await assertFails(updateDoc(doc(db, 'users/user-b'), { userId: '1234567' }));
+  await assertFails(updateDoc(doc(db, 'users/user-b'), { userId: 'ABC1234' }));
 });
