@@ -244,7 +244,29 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _copyUserId(String userId) async {
     final normalizedId = userId.trim();
-    if (!RegExp(r'^\\d{7}
+    if (!RegExp(r'^\d{7}$').hasMatch(normalizedId)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Your 7-digit User ID is not ready yet.')),
+        );
+      }
+      return;
+    }
+    try {
+      await Clipboard.setData(ClipboardData(text: normalizedId));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('User ID copied successfully.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not copy User ID: $error')),
+        );
+      }
+    }
+  }
 
   Future<void> _signOut() async {
     try {
