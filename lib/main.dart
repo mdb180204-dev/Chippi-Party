@@ -224,10 +224,12 @@ class _GoogleLoginScreenState extends State<GoogleLoginScreen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(
-                Icons.mic,
-                size: 85,
-                color: Colors.purpleAccent,
+              Image.asset(
+                'assets/chippi_party_logo.jpg',
+                width: 250,
+                height: 250,
+                fit: BoxFit.contain,
+                errorBuilder: (_, __, ___) => const Icon(Icons.mic, size: 85, color: Colors.purpleAccent),
               ),
               const SizedBox(height: 20),
               const Text(
