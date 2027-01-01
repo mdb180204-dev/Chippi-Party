@@ -146,7 +146,7 @@ class AudioRoomService {
     await admins(roomId).doc(userId).delete();
   }
 
-  Future<void> joinSeat(String roomId, int seatNumber) async {
+  Future<void> joinSeat(String roomId, int seatNumber, {required int agoraUid}) async {
     final kick = await kicks(roomId).doc(_uid).get();
     if (kick.exists) {
       final data = kick.data()!;
@@ -183,7 +183,7 @@ class AudioRoomService {
           tx.delete(seatRefs[i]);
         }
       }
-      tx.set(ref, {'seatNumber': seatNumber, 'uid': _uid, 'name': _name, 'muted': true, 'locked': false, 'joinedAt': FieldValue.serverTimestamp()});
+      tx.set(ref, {'seatNumber': seatNumber, 'uid': _uid, 'agoraUid': agoraUid, 'name': _name, 'muted': true, 'locked': false, 'joinedAt': FieldValue.serverTimestamp()});
     });
   }
 
