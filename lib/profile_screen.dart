@@ -118,6 +118,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
         return;
       }
 
+      // Reserve the public ID before a photo write can create a profile.
+      await IdentityService().ensureUserId();
       final currentProfile = await _profileRef.get();
       final currentData = currentProfile.data() ?? <String, dynamic>{};
       await _profileRef.set({
@@ -216,6 +218,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     }
                     setSheetState(() => saving = true);
                     try {
+                      // Profile creation rules require a reserved public User ID.
+                      await IdentityService().ensureUserId();
                       await _profileRef.set({
                         'name': cleanName,
                         'country': selectedCountry,
