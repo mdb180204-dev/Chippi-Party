@@ -9,6 +9,7 @@ import 'gift_screen.dart';
 import 'wallet_screen.dart';
 import 'profile_screen.dart';
 import 'services/auth_service.dart';
+import 'services/identity_service.dart';
 import 'services/audio_room_service.dart';
 import 'public_profile_screen.dart';
 import 'social_screen.dart';
@@ -58,6 +59,9 @@ class AuthGate extends StatelessWidget {
   Future<Map<String, dynamic>> _loadAccountStatus(String uid) async {
     // Read only the signed-in user's own status records. No Cloud Function
     // deployment or Blaze billing is required for this login check.
+    // Allocate/preserve the public 7-digit ID immediately after sign-in,
+    // before the user reaches Home. The service is transactionally idempotent.
+    await IdentityService().ensureUserId();
     final firestore = FirebaseFirestore.instance;
     final results = await Future.wait([
       firestore.collection('accountBans').doc(uid).get(),
