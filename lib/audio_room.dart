@@ -911,6 +911,48 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
                     },
                   ),
                 ),
+                Container(
+                  height: 43,
+                  margin: const EdgeInsets.fromLTRB(10, 1, 10, 1),
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.20),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                    stream: _service.messages(widget.roomId)
+                        .orderBy('createdAt', descending: true).limit(2).snapshots(),
+                    builder: (context, snapshot) {
+                      if (snapshot.hasError) {
+                        return const Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text('Chat is temporarily unavailable.',
+                            maxLines: 1, style: TextStyle(color: Colors.white54, fontSize: 9)),
+                        );
+                      }
+                      final docs = snapshot.data?.docs ?? [];
+                      if (docs.isEmpty) {
+                        return const Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text('Welcome to the room! Say hello 👋',
+                            maxLines: 1, style: TextStyle(color: Colors.white70, fontSize: 10)),
+                        );
+                      }
+                      return Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: docs.reversed.map((doc) {
+                          final data = doc.data();
+                          final name = data['name'] as String? ?? 'Chippi User';
+                          final message = data['text'] as String? ?? '';
+                          return Text('$name: $message',
+                            maxLines: 1, overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white, fontSize: 9));
+                        }).toList(),
+                      );
+                    },
+                  ),
+                ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(9, 2, 9, 1),
                   child: SizedBox(
