@@ -304,6 +304,7 @@ class RoomSeatsScreen extends StatefulWidget {
 
 class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   final AudioRoomService _service = AudioRoomService();
+  final TextEditingController _messageController = TextEditingController();
   late RtcEngine _engine;
   bool _engineInitialized = false, _joined = false, _connecting = true;
   bool _isOwner = false, _isAdmin = false;
@@ -482,6 +483,22 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
     );
   }
 
+  Future<void> _sendRoomMessage() async {
+    final message = _messageController.text.trim();
+    if (message.isEmpty) return;
+    _messageController.clear();
+    try {
+      await _service.sendMessage(widget.roomId, message);
+    } catch (e) {
+      if (mounted) {
+        _messageController.text = message;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Message could not be sent: $e')),
+        );
+      }
+    }
+  }
+
   Future<void> _joinSeat(int seat) async {
     try {
       await _service.joinSeat(widget.roomId, seat);
@@ -509,7 +526,11 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   }
 
   @override
-  void dispose() { _leaveAgora(); super.dispose(); }
+  void dispose() {
+    _messageController.dispose();
+    _leaveAgora();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -588,6 +609,85 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
             );
           },
         )),
+        Container(
+          height: 190,
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+          decoration: const BoxDecoration(
+            color: Color(0xFF24143B),
+            border: Border(top: BorderSide(color: Colors.deepPurpleAccent)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Room Chat', style: TextStyle(
+                color: Colors.pinkAccent, fontWeight: FontWeight.bold, fontSize: 16,
+              )),
+              const SizedBox(height: 6),
+              Expanded(
+                child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                  stream: _service.messages(widget.roomId)
+                      .orderBy('createdAt', descending: true).limit(30).snapshots(),
+                  builder: (context, snapshot) {
+                    if (snapshot.hasError) {
+                      return const Center(child: Text('Chat could not load.',
+                        style: TextStyle(color: Colors.white70)));
+                    }
+                    if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+                      return const Center(child: Text('No messages yet. Say hello!',
+                        style: TextStyle(color: Colors.white60)));
+                    }
+                    final docs = snapshot.data!.docs;
+                    return ListView.builder(
+                      reverse: true,
+                      itemCount: docs.length,
+                      itemBuilder: (context, index) {
+                        final data = docs[index].data();
+                        final name = data['name'] as String? ?? 'Chippi User';
+                        final text = data['text'] as String? ?? '';
+                        final mine = data['uid'] == _myId;
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          child: RichText(text: TextSpan(children: [
+                            TextSpan(text: mine ? 'You: ' : '$name: ',
+                              style: const TextStyle(color: Colors.pinkAccent, fontWeight: FontWeight.bold)),
+                            TextSpan(text: text,
+                              style: const TextStyle(color: Colors.white)),
+                          ])),
+                        );
+                      },
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 6),
+              Row(children: [
+                Expanded(
+                  child: TextField(
+                    controller: _messageController,
+                    maxLength: 300,
+                    textInputAction: TextInputAction.send,
+                    onSubmitted: (_) => _sendRoomMessage(),
+                    decoration: InputDecoration(
+                      hintText: 'Write a message...',
+                      counterText: '',
+                      isDense: true,
+                      filled: true,
+                      fillColor: const Color(0xFF170D29),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(22)),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton(
+                  tooltip: 'Send message',
+                  onPressed: _sendRoomMessage,
+                  icon: const Icon(Icons.send, color: Colors.pinkAccent),
+                ),
+              ]),
+            ],
+          ),
+        ),
       ]),
     );
   }
