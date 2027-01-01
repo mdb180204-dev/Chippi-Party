@@ -874,25 +874,53 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
                                               mainAxisAlignment: MainAxisAlignment.center,
                                               mainAxisSize: MainAxisSize.min,
                                               children: [
-                                                CircleAvatar(
-                                                  radius: avatarRadius,
-                                                  backgroundColor: mine ? const Color(0xFF6D2A83) : const Color(0xFF39224F),
-                                                  child: Icon(
-                                                    locked ? Icons.lock : muted ? Icons.mic_off : occupied ? Icons.person : Icons.add,
+                                                Icon(Icons.workspace_premium_rounded,
+                                                  color: locked ? Colors.orangeAccent : const Color(0xFFFFD66B),
+                                                  size: tileHeight < 54 ? 12 : 16),
+                                                Container(
+                                                  width: double.infinity,
+                                                  constraints: BoxConstraints(
+                                                    maxWidth: tileHeight < 54 ? 36 : 48,
+                                                    minHeight: tileHeight < 54 ? 23 : 31),
+                                                  padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
+                                                  decoration: BoxDecoration(
+                                                    gradient: LinearGradient(
+                                                      begin: Alignment.topCenter,
+                                                      end: Alignment.bottomCenter,
+                                                      colors: locked
+                                                        ? const [Color(0xFF553A25), Color(0xFF24152B)]
+                                                        : const [Color(0xFF63318A), Color(0xFF210D3C)]),
+                                                    borderRadius: BorderRadius.circular(10),
+                                                    border: Border.all(
+                                                      color: locked ? Colors.orangeAccent : const Color(0xFFFFD66B),
+                                                      width: 1.4),
+                                                    boxShadow: [BoxShadow(
+                                                      color: const Color(0xFFFFC857).withValues(alpha: 0.22),
+                                                      blurRadius: 7, spreadRadius: 1)]),
+                                                  child: Center(child: Icon(
+                                                    locked ? Icons.lock_rounded
+                                                      : muted ? Icons.mic_off_rounded
+                                                      : occupied ? Icons.person_rounded : Icons.add_rounded,
                                                     color: locked ? Colors.orangeAccent : mine ? Colors.amberAccent : Colors.white,
-                                                    size: avatarRadius,
-                                                  ),
+                                                    size: tileHeight < 54 ? 17 : 22)),
                                                 ),
+                                                Container(
+                                                  width: tileHeight < 54 ? 31 : 42,
+                                                  height: 4,
+                                                  decoration: BoxDecoration(
+                                                    color: const Color(0xFFFFD66B),
+                                                    borderRadius: BorderRadius.circular(5),
+                                                    boxShadow: [BoxShadow(
+                                                      color: Colors.pinkAccent.withValues(alpha: 0.55),
+                                                      blurRadius: 5)])),
                                                 const SizedBox(height: 2),
                                                 Text(
-                                                  locked ? 'LOCKED' : occupied ? (mine ? 'YOU' : name) : 'SEAT ' + number.toString(),
-                                                  maxLines: 1,
-                                                  overflow: TextOverflow.ellipsis,
+                                                  locked ? 'LOCKED' : occupied ? (mine ? 'YOU' : name) : 'Join Seat',
+                                                  maxLines: 1, overflow: TextOverflow.ellipsis,
                                                   textAlign: TextAlign.center,
-                                                  style: TextStyle(color: Colors.white, fontSize: tileHeight < 54 ? 7 : 9, fontWeight: FontWeight.w700),
-                                                ),
-                                                if (!occupied && !locked && tileHeight > 60)
-                                                  const Text('Tap to join', style: TextStyle(color: Colors.white54, fontSize: 7)),
+                                                  style: TextStyle(color: Colors.white,
+                                                    fontSize: tileHeight < 54 ? 7 : 9,
+                                                    fontWeight: FontWeight.w700)),
                                               ],
                                             ),
                                           ),
