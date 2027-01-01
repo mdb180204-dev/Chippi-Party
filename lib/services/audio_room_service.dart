@@ -158,10 +158,17 @@ class AudioRoomService {
     }
     final ref = seats(roomId).doc('$seatNumber');
     await _firestore.runTransaction((tx) async {
+      // A member may occupy only one microphone seat in this room.
+      // Read both the requested seat and the member's existing seats before writing.
+      final existingSeats = await tx.get(seats(roomId).where('uid', isEqualTo: _uid));
       final snap = await tx.get(ref);
       final data = snap.data();
       if (data?['locked'] == true) throw StateError('This seat is locked.');
       if (data?['uid'] != null && data?['uid'] != _uid) throw StateError('This seat is occupied.');
+      final alreadyOnAnotherSeat = existingSeats.docs.any((doc) => doc.id != ref.id);
+      if (alreadyOnAnotherSeat) {
+        throw StateError('You are already on another microphone. Leave that seat first.');
+      }
       tx.set(ref, {'seatNumber': seatNumber, 'uid': _uid, 'name': _name, 'muted': true, 'locked': false, 'joinedAt': FieldValue.serverTimestamp()});
     });
   }
