@@ -173,10 +173,15 @@ class AudioRoomService {
       final data = seatSnaps[targetIndex].data();
       if (data?['locked'] == true) throw StateError('This seat is locked.');
       if (data?['uid'] != null && data?['uid'] != _uid) throw StateError('This seat is occupied.');
-      final alreadyOnAnotherSeat = seatSnaps.asMap().entries.any((entry) =>
-          entry.key != targetIndex && entry.value.data()?['uid'] == _uid);
-      if (alreadyOnAnotherSeat) {
-        throw StateError('You are already on another microphone. Leave that seat first.');
+      // Moving seats is allowed: clear the member's previous seat in the
+      // same transaction, then occupy the requested seat. This guarantees
+      // the member never holds two seats at once.
+      for (var i = 0; i < seatSnaps.length; i++) {
+        if (i == targetIndex) continue;
+        final previousSeat = seatSnaps[i];
+        if (previousSeat.data()?['uid'] == _uid) {
+          tx.delete(seatRefs[i]);
+        }
       }
       tx.set(ref, {'seatNumber': seatNumber, 'uid': _uid, 'name': _name, 'muted': true, 'locked': false, 'joinedAt': FieldValue.serverTimestamp()});
     });
