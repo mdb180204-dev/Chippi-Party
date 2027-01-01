@@ -158,14 +158,23 @@ class AudioRoomService {
     }
     final ref = seats(roomId).doc('$seatNumber');
     await _firestore.runTransaction((tx) async {
-      // A member may occupy only one microphone seat in this room.
-      // Read both the requested seat and the member's existing seats before writing.
-      final existingSeats = await tx.get(seats(roomId).where('uid', isEqualTo: _uid));
-      final snap = await tx.get(ref);
-      final data = snap.data();
+      // Read every seat in the room so concurrent seat claims conflict and retry.
+      final roomSnap = await tx.get(room(roomId));
+      final seatCount = (roomSnap.data()?['seatCount'] as num?)?.toInt() ?? 30;
+      final seatRefs = List.generate(seatCount, (i) => seats(roomId).doc('${i + 1}'));
+      final seatSnaps = <DocumentSnapshot<Map<String, dynamic>>>[];
+      for (final seatRef in seatRefs) {
+        seatSnaps.add(await tx.get(seatRef));
+      }
+      final targetIndex = seatNumber - 1;
+      if (targetIndex < 0 || targetIndex >= seatSnaps.length) {
+        throw ArgumentError('Invalid microphone seat.');
+      }
+      final data = seatSnaps[targetIndex].data();
       if (data?['locked'] == true) throw StateError('This seat is locked.');
       if (data?['uid'] != null && data?['uid'] != _uid) throw StateError('This seat is occupied.');
-      final alreadyOnAnotherSeat = existingSeats.docs.any((doc) => doc.id != ref.id);
+      final alreadyOnAnotherSeat = seatSnaps.asMap().entries.any((entry) =>
+          entry.key != targetIndex && entry.value.data()?['uid'] == _uid);
       if (alreadyOnAnotherSeat) {
         throw StateError('You are already on another microphone. Leave that seat first.');
       }
