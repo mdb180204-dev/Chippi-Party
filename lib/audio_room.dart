@@ -885,7 +885,6 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
                       return LayoutBuilder(
                         builder: (context, constraints) {
                           final tileHeight = ((constraints.maxHeight - ((rows - 1) * 5)) / rows).clamp(38.0, 86.0).toDouble();
-                          final avatarRadius = tileHeight < 54 ? 12.0 : tileHeight < 68 ? 16.0 : 20.0;
                           return GridView.builder(
                             physics: const NeverScrollableScrollPhysics(),
                             padding: const EdgeInsets.fromLTRB(8, 5, 8, 5),
@@ -1207,5 +1206,4 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
       ),
     );
   }
-}
 }
