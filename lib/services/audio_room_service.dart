@@ -158,10 +158,31 @@ class AudioRoomService {
     }
     final ref = seats(roomId).doc('$seatNumber');
     await _firestore.runTransaction((tx) async {
-      final snap = await tx.get(ref);
-      final data = snap.data();
+      // Read every seat in the room so concurrent seat claims conflict and retry.
+      final roomSnap = await tx.get(room(roomId));
+      final seatCount = (roomSnap.data()?['seatCount'] as num?)?.toInt() ?? 30;
+      final seatRefs = List.generate(seatCount, (i) => seats(roomId).doc('${i + 1}'));
+      final seatSnaps = <DocumentSnapshot<Map<String, dynamic>>>[];
+      for (final seatRef in seatRefs) {
+        seatSnaps.add(await tx.get(seatRef));
+      }
+      final targetIndex = seatNumber - 1;
+      if (targetIndex < 0 || targetIndex >= seatSnaps.length) {
+        throw ArgumentError('Invalid microphone seat.');
+      }
+      final data = seatSnaps[targetIndex].data();
       if (data?['locked'] == true) throw StateError('This seat is locked.');
       if (data?['uid'] != null && data?['uid'] != _uid) throw StateError('This seat is occupied.');
+      // Moving seats is allowed: clear the member's previous seat in the
+      // same transaction, then occupy the requested seat. This guarantees
+      // the member never holds two seats at once.
+      for (var i = 0; i < seatSnaps.length; i++) {
+        if (i == targetIndex) continue;
+        final previousSeat = seatSnaps[i];
+        if (previousSeat.data()?['uid'] == _uid) {
+          tx.delete(seatRefs[i]);
+        }
+      }
       tx.set(ref, {'seatNumber': seatNumber, 'uid': _uid, 'name': _name, 'muted': true, 'locked': false, 'joinedAt': FieldValue.serverTimestamp()});
     });
   }
