@@ -555,7 +555,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
 
   Future<void> _joinSeat(int seat) async {
     try {
-      await _service.joinSeat(widget.roomId, seat);
+      await _service.joinSeat(widget.roomId, seat, agoraUid: _myUid);
       if (_joined) await _engine.muteLocalAudioStream(false);
     } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); }
   }
@@ -587,11 +587,6 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
     _voiceLastUpdated.clear();
     _leaveAgora();
     super.dispose();
-  }
-
-  int _agoraUidForFirebaseUid(String uid) {
-    final value = uid.hashCode & 0x7fffffff;
-    return value == 0 ? 1 : value;
   }
 
   Widget _voiceWave(int agoraUid, double tileHeight) {
@@ -910,7 +905,9 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
                               final locked = data['locked'] == true;
                               final muted = data['muted'] == true;
                               final mine = uid == _myId;
-                              final agoraUid = occupied ? (mine ? _myUid : _agoraUidForFirebaseUid(uid)) : 0;
+                              final agoraUid = occupied
+                                  ? (mine ? _myUid : ((data['agoraUid'] as num?)?.toInt() ?? 0))
+                                  : 0;
                               final borderColor = locked ? Colors.orangeAccent : occupied ? Colors.pinkAccent : const Color(0xFFD7B66B);
                               return Material(
                                 color: Colors.transparent,
