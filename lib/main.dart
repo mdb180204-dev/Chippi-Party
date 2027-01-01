@@ -1,6 +1,7 @@
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import 'audio_room.dart';
@@ -54,6 +55,25 @@ class ChippiPartyApp extends StatelessWidget {
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key});
 
+  Future<Map<String, dynamic>> _loadAccountStatus(String uid) async {
+    // Read only the signed-in user's own status records. No Cloud Function
+    // deployment or Blaze billing is required for this login check.
+    final firestore = FirebaseFirestore.instance;
+    final results = await Future.wait([
+      firestore.collection('accountBans').doc(uid).get(),
+      firestore.collection('platformRoles').doc(uid).get(),
+    ]);
+    final ban = results[0].data() ?? <String, dynamic>{};
+    final roleData = results[1].data() ?? <String, dynamic>{};
+    final role = roleData['role'] as String? ?? 'User';
+    return {
+      'banned': ban['active'] == true,
+      'reason': ban['active'] == true ? (ban['reason'] as String? ?? '') : '',
+      'role': role,
+      'parentUid': roleData['parentUid'] as String? ?? '',
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<User?>(
@@ -66,7 +86,87 @@ class AuthGate extends StatelessWidget {
         }
 
         if (snapshot.hasData) {
-          return const MainNavigation();
+          return FutureBuilder<Map<String, dynamic>>(
+            future: _loadAccountStatus(snapshot.data!.uid),
+            builder: (context, status) {
+              if (status.connectionState == ConnectionState.waiting) {
+                return const Scaffold(
+                  backgroundColor: Color(0xFF120B24),
+                  body: Center(child: CircularProgressIndicator()),
+                );
+              }
+              if (status.hasError) {
+                return Scaffold(
+                  backgroundColor: const Color(0xFF120B24),
+                  body: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.cloud_off, color: Colors.orangeAccent, size: 52),
+                          const SizedBox(height: 16),
+                          const Text(
+                            'Unable to verify account status.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                          ),
+                          const SizedBox(height: 12),
+                          const Text(
+                            'Check your internet connection, then sign out and sign in again.',
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 12),
+                          SelectableText(
+                            status.error.toString(),
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(color: Colors.orangeAccent, fontSize: 12),
+                          ),
+                          const SizedBox(height: 20),
+                          FilledButton(
+                            onPressed: () => FirebaseAuth.instance.signOut(),
+                            child: const Text('Sign out and retry'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              }
+              if (status.data?['banned'] == true) {
+                final reason = status.data?['reason'] as String? ?? '';
+                return Scaffold(
+                  backgroundColor: const Color(0xFF120B24),
+                  body: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.block, color: Colors.redAccent, size: 56),
+                          const SizedBox(height: 16),
+                          const Text(
+                            'Account restricted',
+                            style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+                          ),
+                          if (reason.isNotEmpty) ...[
+                            const SizedBox(height: 12),
+                            Text(reason, textAlign: TextAlign.center),
+                          ],
+                          const SizedBox(height: 20),
+                          FilledButton(
+                            onPressed: () => FirebaseAuth.instance.signOut(),
+                            child: const Text('Sign out'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              }
+              return const MainNavigation();
+            },
+          );
         }
 
         return const GoogleLoginScreen();
