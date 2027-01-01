@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -311,12 +313,29 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   bool _speakerEnabled = true;
   String _connectionMessage = 'Connecting to audio room...';
   int _myUid = 0;
+  final Map<int, double> _voiceLevels = <int, double>{};
+  final Map<int, DateTime> _voiceLastUpdated = <int, DateTime>{};
+  Timer? _voiceCleanupTimer;
   String get _myId => FirebaseAuth.instance.currentUser?.uid ?? '';
 
   @override
   void initState() {
     super.initState();
     _loadPermissions();
+    _voiceCleanupTimer = Timer.periodic(const Duration(milliseconds: 250), (_) {
+      final now = DateTime.now();
+      final stale = _voiceLastUpdated.entries
+          .where((entry) => now.difference(entry.value).inMilliseconds > 700)
+          .map((entry) => entry.key)
+          .toList();
+      if (stale.isEmpty || !mounted) return;
+      setState(() {
+        for (final uid in stale) {
+          _voiceLastUpdated.remove(uid);
+          _voiceLevels.remove(uid);
+        }
+      });
+    });
     _connectAgora();
   }
 
@@ -342,7 +361,38 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
       _engine = createAgoraRtcEngine();
       await _engine.initialize(RtcEngineContext(appId: AgoraConfig.appId));
       _engineInitialized = true;
+      _engine.registerEventHandler(RtcEngineEventHandler(
+        onAudioVolumeIndication: (
+          RtcConnection connection,
+          List<AudioVolumeInfo> speakers,
+          int speakerNumber,
+          int totalVolume,
+        ) {
+          if (!mounted) return;
+          final now = DateTime.now();
+          setState(() {
+            for (final speaker in speakers) {
+              final reportedUid = speaker.uid ?? 0;
+              final uid = reportedUid == 0 ? _myUid : reportedUid;
+              final rawVolume = (speaker.volume ?? 0).clamp(0, 255).toDouble();
+              final level = rawVolume < 9 ? 0.0 : rawVolume / 255.0;
+              if (level == 0) {
+                _voiceLevels.remove(uid);
+                _voiceLastUpdated.remove(uid);
+              } else {
+                _voiceLevels[uid] = level;
+                _voiceLastUpdated[uid] = now;
+              }
+            }
+          });
+        },
+      ));
       await _engine.enableAudio();
+      await _engine.enableAudioVolumeIndication(
+        interval: 200,
+        smooth: 3,
+        reportVad: true,
+      );
       await _engine.muteLocalAudioStream(true);
       await _engine.joinChannel(
         token: tokenData['token'] as String,
@@ -362,7 +412,10 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
 
   Future<void> _leaveAgora() async {
     if (!_engineInitialized) return;
-    try { if (_joined) await _engine.leaveChannel(); await _engine.release(); } catch (_) {}
+    try {
+      if (_joined) await _engine.leaveChannel();
+      await _engine.release();
+    } catch (_) {}
   }
 
   Future<void> _showKickOptions(String uid, String name) async {
@@ -529,8 +582,49 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
   @override
   void dispose() {
     _messageController.dispose();
+    _voiceCleanupTimer?.cancel();
+    _voiceLevels.clear();
+    _voiceLastUpdated.clear();
     _leaveAgora();
     super.dispose();
+  }
+
+  int _agoraUidForFirebaseUid(String uid) {
+    final value = uid.hashCode & 0x7fffffff;
+    return value == 0 ? 1 : value;
+  }
+
+  Widget _voiceWave(int agoraUid, double tileHeight) {
+    final level = (_voiceLevels[agoraUid] ?? 0).clamp(0.0, 1.0);
+    if (level <= 0 || tileHeight < 58) return const SizedBox(height: 2);
+    const pattern = <double>[0.35, 0.62, 1.0, 0.68, 0.42];
+    return SizedBox(
+      height: 16,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: List.generate(pattern.length, (index) {
+          final height = 3.0 + (level * 12.0 * pattern[index]);
+          return AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOut,
+            width: 2.5,
+            height: height,
+            margin: const EdgeInsets.symmetric(horizontal: 1.2),
+            decoration: BoxDecoration(
+              color: index == 2 ? Colors.amberAccent : Colors.pinkAccent,
+              borderRadius: BorderRadius.circular(3),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.pinkAccent.withValues(alpha: 0.55),
+                  blurRadius: 4,
+                ),
+              ],
+            ),
+          );
+        }),
+      ),
+    );
   }
 
   Future<void> _sendQuickMessage(String value) async {
@@ -816,6 +910,7 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
                               final locked = data['locked'] == true;
                               final muted = data['muted'] == true;
                               final mine = uid == _myId;
+                              final agoraUid = occupied ? (mine ? _myUid : _agoraUidForFirebaseUid(uid)) : 0;
                               final borderColor = locked ? Colors.orangeAccent : occupied ? Colors.pinkAccent : const Color(0xFFD7B66B);
                               return Material(
                                 color: Colors.transparent,
@@ -921,6 +1016,8 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
                                                   style: TextStyle(color: Colors.white,
                                                     fontSize: tileHeight < 54 ? 7 : 9,
                                                     fontWeight: FontWeight.w700)),
+                                                if (occupied && !muted)
+                                                  _voiceWave(agoraUid, tileHeight),
                                               ],
                                             ),
                                           ),
