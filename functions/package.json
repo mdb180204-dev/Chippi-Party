@@ -6,10 +6,15 @@
   },
   "main": "index.js",
   "scripts": {
-    "lint": "node --check index.js && node --check gift-settlement.js && node --test test/*.test.js"
+    "lint": "node --check index.js && node --check gift-settlement.js && node --test test/gift-settlement.test.js",
+    "test:rules": "node --test test/account_status_rules.test.js"
   },
   "dependencies": {
     "firebase-admin": "^12.7.0",
     "firebase-functions": "^6.1.1"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^4.0.1",
+    "firebase": "^11.0.2"
   }
 }

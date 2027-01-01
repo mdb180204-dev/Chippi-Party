@@ -118,6 +118,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
         return;
       }
 
+      // Reserve the public ID before a photo write can create a profile.
+      await IdentityService().ensureUserId();
       final currentProfile = await _profileRef.get();
       final currentData = currentProfile.data() ?? <String, dynamic>{};
       await _profileRef.set({
@@ -216,6 +218,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     }
                     setSheetState(() => saving = true);
                     try {
+                      // Profile creation rules require a reserved public User ID.
+                      await IdentityService().ensureUserId();
                       await _profileRef.set({
                         'name': cleanName,
                         'country': selectedCountry,
@@ -243,11 +247,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _copyUserId(String userId) async {
-    await Clipboard.setData(ClipboardData(text: userId));
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('User ID copied.')),
-      );
+    final normalizedId = userId.trim();
+    if (!RegExp(r'^\d{7}$').hasMatch(normalizedId)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Your 7-digit User ID is not ready yet.')),
+        );
+      }
+      return;
+    }
+    try {
+      await Clipboard.setData(ClipboardData(text: normalizedId));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('User ID copied successfully.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not copy User ID: $error')),
+        );
+      }
     }
   }
 

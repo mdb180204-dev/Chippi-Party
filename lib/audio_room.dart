@@ -342,6 +342,43 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
       _engineInitialized = true;
       await _engine.enableAudio();
       await _engine.muteLocalAudioStream(true);
+
+      // Agora's joinChannel Future only confirms that the request was sent.
+      // Mark the room connected only from the native success callback.
+      _engine.registerEventHandler(
+        RtcEngineEventHandler(
+          onJoinChannelSuccess: (connection, elapsed) async {
+            if (!mounted) return;
+            setState(() {
+              _joined = true;
+              _connecting = false;
+              _connectionMessage = 'Connected to audio room';
+            });
+
+            // A member may have taken a seat while Agora was still connecting.
+            // Restore the microphone only if Firestore confirms that seat.
+            try {
+              final mySeats = await _service
+                  .seats(widget.roomId)
+                  .where('uid', isEqualTo: _myId)
+                  .get();
+              if (mySeats.docs.isNotEmpty && mounted) {
+                await _engine.muteLocalAudioStream(false);
+              }
+            } catch (error) {
+              debugPrint('Could not sync microphone seat state: $error');
+            }
+          },
+          onError: (error, message) {
+            if (!mounted) return;
+            setState(() {
+              _connecting = false;
+              _connectionMessage = 'Audio connection error: $message';
+            });
+          },
+        ),
+      );
+
       await _engine.joinChannel(
         token: tokenData['token'] as String,
         channelId: widget.channelName,
@@ -351,8 +388,6 @@ class _RoomSeatsScreenState extends State<RoomSeatsScreen> {
           clientRoleType: ClientRoleType.clientRoleBroadcaster,
         ),
       );
-      if (!mounted) return;
-      setState(() { _joined = true; _connecting = false; _connectionMessage = 'Connected to audio room'; });
     } catch (error) {
       if (mounted) setState(() { _connecting = false; _connectionMessage = 'Connection failed: ' + error.toString(); });
     }
